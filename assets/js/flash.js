@@ -1,8 +1,14 @@
 // Info notices dismiss themselves: five seconds from data-flash-timeout,
-// held while the pointer or focus is inside. Dismissing clicks the notice,
-// which runs the same phx-click as its close button: clear the flash on the
-// server (when there is one) and hide it with the same transition. Error
-// notices carry no timeout and stay until closed.
+// held while the pointer or focus is inside. Error notices carry no timeout
+// and stay until closed.
+//
+// Dismissing runs the notice's own phx-click, the same commands as its close
+// button (clear the flash on the server, hide it with the same transition),
+// through liveSocket.execJS, never by clicking it: a synthetic click bubbles
+// to the document, where it counts as a click outside every open dialog
+// (phx-click-away) and Edit menu (app.js), and closes them. A controller page
+// has no LiveView to run commands, and its flash was used up when the page
+// rendered, so there the notice is only removed.
 //
 // Both page kinds need this. A controller page (login, setup, settings)
 // renders its notice with the page, so the first scan finds it; a LiveView
@@ -83,7 +89,12 @@ function timer(el) {
   const dismiss = () => {
     if (stopped) return
     stop()
-    if (el.isConnected) el.click()
+    if (!el.isConnected) return
+    if (el.closest("[data-phx-session]") && window.liveSocket) {
+      window.liveSocket.execJS(el, el.getAttribute("phx-click"))
+    } else {
+      el.remove()
+    }
   }
 
   const restart = () => {

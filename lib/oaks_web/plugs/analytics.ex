@@ -25,8 +25,9 @@ defmodule OaksWeb.Plugs.Analytics do
 
   Other skip rules: non-GET methods, redirect responses (the page the
   browser is sent to counts instead, so a redirected visit counts once),
-  paths under `/api` and `/assets`, `/favicon.ico`, `/health`, and
-  bot/crawler User-Agents.
+  paths under `/api`, `/assets` and `/users` (login, setup and settings:
+  a setup link's path holds its token, and `/analytics` lists the paths
+  that errored), `/favicon.ico`, `/health`, and bot/crawler User-Agents.
 
   Inserts go through `Oaks.TaskSupervisor` so the request never blocks
   on the DB write and tests can synchronize on the supervisor's
@@ -38,7 +39,7 @@ defmodule OaksWeb.Plugs.Analytics do
 
   alias Oaks.Analytics
 
-  @skip_prefixes ["/api", "/assets"]
+  @skip_prefixes ["/api", "/assets", "/users"]
   @skip_exact ["/favicon.ico", "/health"]
   # 304 Not Modified is a 3xx but not a redirect: it's a revisit served
   # from the browser's cache, so it still counts.

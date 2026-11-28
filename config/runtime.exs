@@ -82,10 +82,12 @@ end
 
 if config_env() == :prod do
   # JSON log lines for Fly's log aggregation, with the request ID and the other
-  # metadata. Dev and test keep the text format from config.exs. It must be set
-  # here, not in prod.exs: LoggerJSON has to be compiled before its formatter
-  # function can be called.
-  config :logger, :default_handler, formatter: LoggerJSON.Formatters.Basic.new(metadata: :all)
+  # metadata, through LoggerJSON's Basic formatter minus each event's conn: a
+  # crash line never carries the visitor's IP address, user agent or path
+  # (OaksWeb.LogFormatter, rule W6). Dev and test keep the text format from
+  # config.exs. It must be set here, not in prod.exs: LoggerJSON has to be
+  # compiled before its formatter function can be called.
+  config :logger, :default_handler, formatter: OaksWeb.LogFormatter.new(metadata: :all)
 
   database_path =
     System.get_env("DATABASE_PATH") ||

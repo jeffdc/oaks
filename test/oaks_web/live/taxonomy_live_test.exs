@@ -213,6 +213,17 @@ defmodule OaksWeb.TaxonomyLiveTest do
       {:ok, view, _html} = live(conn, ~p"/taxonomy/#{ctx.q}")
       refute has_element?(view, ".oc-edit-menu")
     end
+
+    test "a visitor's forged delete events keep the taxon", %{conn: conn} = ctx do
+      taxon = taxon_fixture(level: "complex", parent_id: ctx.subsection.id)
+      {:ok, view, _html} = live(conn, ~p"/taxonomy/#{ctx.q}/#{ctx.q}/#{ctx.st}")
+
+      render_click(view, "request_delete_taxon", %{"id" => to_string(taxon.id)})
+      refute has_element?(view, "#delete-taxon-modal")
+      render_click(view, "confirm_delete_taxon")
+
+      assert Oaks.Taxonomy.get_taxon_by_id(taxon.id)
+    end
   end
 
   describe "delete taxon" do

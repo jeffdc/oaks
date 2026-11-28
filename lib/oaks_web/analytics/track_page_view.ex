@@ -51,7 +51,8 @@ defmodule OaksWeb.Analytics.TrackPageView do
 
   alias Oaks.Analytics
 
-  @skip_prefixes ["/api", "/assets"]
+  # The plug's skip rules (OaksWeb.Plugs.Analytics), /users included.
+  @skip_prefixes ["/api", "/assets", "/users"]
   @skip_exact ["/favicon.ico", "/health"]
 
   @doc false

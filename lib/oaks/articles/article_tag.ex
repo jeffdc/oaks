@@ -31,6 +31,9 @@ defmodule Oaks.Articles.ArticleTag do
     |> trim_strings()
     |> validate_required([:article_id, :tag])
     |> foreign_key_constraint(:article_id)
-    |> unique_constraint([:article_id, :tag], name: "idx_article_tags_pair")
+    # The index is idx_article_tags_pair, but SQLite reports a unique
+    # failure by its columns, which ecto_sqlite3 names
+    # article_tags_article_id_tag_index, the default.
+    |> unique_constraint([:article_id, :tag], error_key: :tag)
   end
 end

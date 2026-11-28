@@ -59,8 +59,8 @@ defmodule OaksWeb.HomeLiveTest do
     hybrid_name = "× #{unique_species_name()}"
     formula = "#{name} × palmeri"
 
-    subgenus = Taxonomy.get_taxon("subgenus", "Quercus")
-    section = taxon_fixture(name: "Quercus", level: "section", parent_id: subgenus.id)
+    subgenus = taxon_fixture(level: "subgenus")
+    section = taxon_fixture(level: "section", parent_id: subgenus.id)
     # Hybrids, so the page's featured oak is the species under test.
     macrocarpa = hybrid_fixture(scientific_name: "macrocarpa")
     palmeri = hybrid_fixture(scientific_name: "palmeri")
@@ -85,7 +85,11 @@ defmodule OaksWeb.HomeLiveTest do
 
     assert has_element?(view, "#oak-at-random .oc-sci-e", name)
     assert has_element?(view, "#oak-at-random", "Nutt.")
-    assert has_element?(view, ~s(#random-band a[href="/taxonomy/Quercus/Quercus"]))
+
+    assert has_element?(
+             view,
+             ~s(#random-band a[href="/taxonomy/#{subgenus.name}/#{section.name}"])
+           )
 
     assert html =~
              ~r{with\s*<span class="oc-sci oc-sci-regular[^"]*"><span class="oc-sci-n"><i class="oc-sci-e">macrocarpa</i>}

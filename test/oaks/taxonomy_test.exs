@@ -286,6 +286,12 @@ defmodule Oaks.TaxonomyTest do
       assert changeset.errors[:parent_id]
     end
 
+    test "a second genus is a changeset error, not a crash" do
+      assert {:error, changeset} = Taxonomy.create_taxon(%{name: "Lithocarpus", level: "genus"})
+
+      assert {"there is already a genus", _} = changeset.errors[:level]
+    end
+
     test "update refuses a parent that does not rank above", ctx do
       assert {:error, changeset} =
                Taxonomy.update_taxon(ctx.subgenus_q, %{"parent_id" => ctx.section_q.id})

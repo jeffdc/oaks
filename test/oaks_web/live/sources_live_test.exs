@@ -97,4 +97,17 @@ defmodule OaksWeb.SourcesLiveTest do
       assert has_element?(view, menu <> " button", "Delete source")
     end
   end
+
+  describe "delete" do
+    test "a visitor's forged delete events keep the source", %{conn: conn} do
+      source = source_fixture()
+      {:ok, view, _html} = live(conn, ~p"/sources")
+
+      render_click(view, "request_delete", %{"id" => to_string(source.id)})
+      refute has_element?(view, "#delete-source-modal")
+      render_click(view, "confirm_delete")
+
+      assert Oaks.Sources.get_source(source.id)
+    end
+  end
 end

@@ -9,6 +9,7 @@ defmodule Oaks.ArticlesTest do
 
   alias Oaks.Articles
   alias Oaks.Articles.Article
+  alias Oaks.Articles.ArticleTag
 
   defp unique_tag, do: "tag#{System.unique_integer([:positive])}"
 
@@ -265,6 +266,20 @@ defmodule Oaks.ArticlesTest do
       {:ok, updated} = Articles.update_article(article, %{tags: ["new"]})
 
       assert Articles.tags(updated) == ["new"]
+    end
+  end
+
+  describe "ArticleTag.changeset/2" do
+    test "a repeated tag on an article is a changeset error, not a crash" do
+      tag = unique_tag()
+      article = article_fixture(tags: [tag])
+
+      assert {:error, changeset} =
+               %ArticleTag{}
+               |> ArticleTag.changeset(%{article_id: article.id, tag: tag})
+               |> Repo.insert()
+
+      assert {"has already been taken", _} = changeset.errors[:tag]
     end
   end
 end

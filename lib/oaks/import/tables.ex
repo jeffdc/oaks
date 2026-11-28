@@ -6,9 +6,9 @@ defmodule Oaks.Import.Tables do
   Each entry names the body key (the table's name), the Ecto schema whose
   `changeset/2` every record goes through, the foreign keys that may point at
   other records in the body (`refs`: field => target table), the fields an
-  update may not change (`immutable_on_update`: the app cascades renames, the
-  import doesn't), and an optional `prepare` hook that adjusts a valid
-  changeset before it is written.
+  update may not change (`immutable_on_update`: renames go through the app),
+  and an optional `prepare` hook that adjusts a valid changeset before it is
+  written.
 
   The import is the one writer that bypasses the contexts, on purpose: it
   needs every write in one transaction that keeps going after an error, so

@@ -113,7 +113,9 @@ defmodule OaksWeb.AnalyticsIntegrationTest do
       assert pv.status == 404
     end
 
-    test "GET to a controller page tracks the 200", %{conn: conn} do
+    test "GET to a /users page inserts NO row (a setup link's path holds its token)", %{
+      conn: conn
+    } do
       conn
       |> put_req_header(
         "user-agent",
@@ -123,7 +125,7 @@ defmodule OaksWeb.AnalyticsIntegrationTest do
 
       await_tasks()
 
-      assert [%PageView{path: "/users/log-in", status: 200}] = Repo.all(PageView)
+      assert count_page_views() == 0
     end
 
     test "a redirect response inserts NO row (the page it leads to counts)", %{conn: conn} do

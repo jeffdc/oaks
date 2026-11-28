@@ -40,6 +40,8 @@ defmodule Oaks.Taxonomy.Taxon do
     |> validate_required(@required_fields)
     |> validate_inclusion(:level, @valid_levels)
     |> unique_constraint([:name, :level])
-    |> unique_constraint(:level, name: "idx_taxa_genus")
+    # The one-genus index is idx_taxa_genus, but SQLite reports a unique
+    # failure by its columns, which ecto_sqlite3 names taxa_level_index.
+    |> unique_constraint(:level, message: "there is already a genus")
   end
 end
