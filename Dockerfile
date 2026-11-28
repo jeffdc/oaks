@@ -33,6 +33,21 @@ RUN mkdir config
 COPY config/config.exs config/${MIX_ENV}.exs config/
 RUN mix deps.compile
 
+# A pinned, checksummed Tailwind binary, handed to the tailwind package with
+# MIX_TAILWIND_PATH (read by `config :tailwind, path:` in config/config.exs),
+# as flake.nix does for dev and CI. `mix tailwind` then always runs this file
+# and never makes its own unverified download, whatever the package's default
+# path naming. It is the linux-x64-musl build (Fly), so a build on another
+# platform (arm64) fails at `mix tailwind` rather than fetching a different,
+# unchecked binary. Keep the
+# version, in the URL and in the path, in sync with `config :tailwind` in
+# config/config.exs (heartwood's check-toolchain checks both). It comes before
+# the application code so a code change doesn't download it again.
+ENV MIX_TAILWIND_PATH=/usr/local/bin/tailwindcss-4.3.5
+ADD https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.5/tailwindcss-linux-x64-musl ${MIX_TAILWIND_PATH}
+RUN echo "bb050edd13f15006d872a9bb1772b908618a8df6806d30bf095cba26a09e640b  ${MIX_TAILWIND_PATH}" | sha256sum -c - && \
+    chmod +x "${MIX_TAILWIND_PATH}"
+
 # Copy application code
 COPY lib lib
 COPY priv priv
@@ -46,20 +61,6 @@ COPY config/runtime.exs config/
 
 # Compile first (needed for colocated hooks)
 RUN mix compile
-
-# A pinned, checksummed Tailwind binary, handed to the tailwind package with
-# MIX_TAILWIND_PATH (read by `config :tailwind, path:` in config/config.exs),
-# as flake.nix does for dev and CI. `mix tailwind` then always runs this file
-# and never makes its own unverified download, whatever the package's default
-# path naming. It is the linux-x64-musl build (Fly), so a build on another
-# platform (arm64) fails at `mix tailwind` rather than fetching a different,
-# unchecked binary. Keep the
-# version, in the URL and in the path, in sync with `config :tailwind` in
-# config/config.exs (heartwood's check-toolchain checks both).
-ENV MIX_TAILWIND_PATH=/usr/local/bin/tailwindcss-4.3.5
-ADD https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.5/tailwindcss-linux-x64-musl ${MIX_TAILWIND_PATH}
-RUN echo "bb050edd13f15006d872a9bb1772b908618a8df6806d30bf095cba26a09e640b  ${MIX_TAILWIND_PATH}" | sha256sum -c - && \
-    chmod +x "${MIX_TAILWIND_PATH}"
 
 # Build assets (esbuild is installed via mix from npm; tailwind is placed above)
 RUN mix assets.deploy
