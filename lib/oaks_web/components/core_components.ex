@@ -32,8 +32,10 @@ defmodule OaksWeb.CoreComponents do
   `flash_group/1` follow the connection, never a timer.
 
   `assets/js/flash.js` times every notice, on LiveView pages and controller
-  pages alike, from `data-flash-timeout`; dismissing calls the notice's own
-  click, as the close button does.
+  pages alike, from `data-flash-timeout`. Dismissing runs the notice's own
+  `phx-click` through `liveSocket.execJS`, as the close button does, never a
+  synthetic click: a click would bubble out and close any open dialog or
+  Edit menu as a click outside it.
 
   ## Examples
 
