@@ -11,6 +11,7 @@ Known bugs and ideas that belong to no plan. When one is picked up it moves into
 - **Sandbox noise in the test log.** Test runs log `Exqlite.Connection disconnected: client exited` in about 6 of 9 runs and `cannot find ownership process` in about 1 of 30, because LiveViews and Tasks outlive the sandbox owner (`test/support/data_case.ex`). Done when repeated `mix test` runs show neither message.
 - **Tests copy the login helper.** Seven test files each define `defp authenticated_conn`, duplicating ConnCase's `register_and_log_in_user`.
 - **The toast after an update never times out.** After any save, the flash (`CoreComponents.flash/1`, `.oc-flash`) stays up until Jeff closes it; it should dismiss itself after a few seconds (Jeff, 2026-11-28). It has only its close button today, so a timer needs a hook (the CSP allows no inline script). Decide whether error flashes should stay until closed.
+- **The species page's headings skip a level.** The library's `source_tabs` component (`DesignComponents.source_tabs/1`) labels each field of a source's text with an `<h3>`, and the tab section above it has only an `aria-label`, so the page goes from its `<h1>` title straight to `<h3>`, which makes its outline harder to follow with a screen reader. Found by Impeccable's scan (2026-11-28). Fix it in the component: a heading for the tab section, or `<h2>` field labels, keeping their look.
 
 ## Ideas
 
