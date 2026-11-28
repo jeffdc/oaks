@@ -133,10 +133,7 @@ defmodule Oaks.SearchTest do
       bicolor =
         species_fixture(
           scientific_name: "bicolor#{n}",
-          synonyms: [
-            "platanoides#{n} Sudw.",
-            %{"name" => "Q. discolor#{n}", "author" => "Michx."}
-          ]
+          synonyms: ["platanoides#{n} Sudw.", "Q. discolor#{n} Michx."]
         )
 
       %{bicolor: bicolor}
@@ -151,12 +148,12 @@ defmodule Oaks.SearchTest do
              }
     end
 
-    test "returns a synonym stored with its author apart", %{n: n, bicolor: bicolor} do
+    test "names the synonym with its authority in the name", %{n: n, bicolor: bicolor} do
       query = "discolor#{n}"
       %{species: species} = Search.search(query)
 
       assert Search.synonym_matches(species, query) == %{
-               bicolor.id => %{name: "Q. discolor#{n}", author: "Michx."}
+               bicolor.id => %{name: "Q. discolor#{n} Michx.", author: nil}
              }
     end
 

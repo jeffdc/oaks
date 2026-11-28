@@ -10,6 +10,7 @@ defmodule OaksWeb.TaxonFormLive do
 
   import OaksWeb.FormComponents
 
+  alias Oaks.Links
   alias Oaks.Taxonomy
   alias Oaks.Taxonomy.Taxon
   alias OaksWeb.Params
@@ -84,7 +85,7 @@ defmodule OaksWeb.TaxonFormLive do
           taxon: taxon,
           form: to_form(changeset),
           parent_options: parent_options_for_level(taxon.level),
-          link_tags: parse_links(taxon.links)
+          link_tags: taxon.links
         )
     end
   end
@@ -123,10 +124,15 @@ defmodule OaksWeb.TaxonFormLive do
   def handle_event("add_link", %{"value" => value}, socket) do
     value = String.trim(value)
 
-    if value != "" and value not in socket.assigns.link_tags do
-      {:noreply, assign(socket, link_tags: socket.assigns.link_tags ++ [value])}
-    else
-      {:noreply, socket}
+    cond do
+      value == "" or value in socket.assigns.link_tags ->
+        {:noreply, socket}
+
+      not valid_link?(value) ->
+        {:noreply, put_flash(socket, :error, "A link must be an http or https URL.")}
+
+      true ->
+        {:noreply, assign(socket, link_tags: socket.assigns.link_tags ++ [value])}
     end
   end
 
@@ -142,14 +148,9 @@ defmodule OaksWeb.TaxonFormLive do
 
   def handle_event("save", %{"taxon" => taxon_params}, socket) do
     if socket.assigns[:current_scope] do
-      # Inject links JSON from tag input
-      links_json =
-        case socket.assigns.link_tags do
-          [] -> nil
-          tags -> Jason.encode!(tags)
-        end
+      taxon_params =
+        Map.put(taxon_params, "links", Enum.map(socket.assigns.link_tags, &link_attrs/1))
 
-      taxon_params = Map.put(taxon_params, "links", links_json)
       save_taxon(socket, socket.assigns.live_action, taxon_params)
     else
       {:noreply,
@@ -328,18 +329,25 @@ defmodule OaksWeb.TaxonFormLive do
 
   defp parent_options_for_level(level), do: TaxonomyOptions.above(level)
 
-  defp link_display(%{"label" => label, "url" => url}), do: "#{label} — #{url}"
-  defp link_display(%{"url" => url}), do: url
+  defp link_display(%Links{name: name, url: url}) when is_binary(name) and name != "",
+    do: "#{name} — #{url}"
+
+  defp link_display(%Links{url: url}), do: url
   defp link_display(url) when is_binary(url), do: url
   defp link_display(_), do: ""
 
-  defp parse_links(nil), do: []
-  defp parse_links(""), do: []
+  # A stored link keeps its name and source; a URL the editor typed becomes
+  # a link named for its host, so the one shape holds.
+  defp link_attrs(%Links{} = link), do: Links.to_map(link)
 
-  defp parse_links(json) when is_binary(json) do
-    case Jason.decode(json) do
-      {:ok, list} when is_list(list) -> list
-      _ -> []
-    end
+  defp link_attrs(url) when is_binary(url) do
+    url = String.trim(url)
+    %{"name" => Links.host(url) || url, "url" => url}
+  end
+
+  defp valid_link?(url) do
+    %Links{}
+    |> Links.changeset(%{"name" => Links.host(url) || url, "url" => url})
+    |> Map.fetch!(:valid?)
   end
 end

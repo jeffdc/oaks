@@ -9,7 +9,6 @@ defmodule Oaks.Sources.SpeciesSource do
   import Ecto.Changeset
   import Oaks.ChangesetHelpers
 
-  alias Oaks.JsonList
   alias Oaks.Sources.Source
   alias Oaks.Species.Species
 
@@ -18,7 +17,11 @@ defmodule Oaks.Sources.SpeciesSource do
   @type t :: %__MODULE__{}
 
   schema "species_sources" do
-    field :local_names, :string
+    # The common names from `names` for this row, in order, filled by
+    # Oaks.Species when a page loads them. `local_names` is the editor's
+    # text, parsed to rows by Oaks.Sources.
+    field :common_names, {:array, :string}, virtual: true, default: []
+    field :local_names, :string, virtual: true
     field :range, :string
     field :growth_habit, :string
     field :leaves, :string
@@ -41,7 +44,6 @@ defmodule Oaks.Sources.SpeciesSource do
     |> cast(attrs, [
       :species_id,
       :source_id,
-      :local_names,
       :range,
       :growth_habit,
       :leaves,
@@ -56,7 +58,6 @@ defmodule Oaks.Sources.SpeciesSource do
       :is_preferred
     ])
     |> trim_strings()
-    |> JsonList.cast(:local_names)
     |> validate_required(@required_fields)
     |> validate_length(:range, max: 5000)
     |> validate_length(:growth_habit, max: 5000)

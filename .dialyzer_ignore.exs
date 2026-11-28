@@ -6,5 +6,7 @@
 # correct; Ecto 3.14.3 still defines the struct this way.
 [
   {"lib/oaks/accounts.ex", :call_without_opaque},
+  {"lib/oaks/articles.ex", :call_without_opaque},
+  {"lib/oaks/sources.ex", :call_without_opaque},
   {"lib/oaks/species.ex", :call_without_opaque}
 ]

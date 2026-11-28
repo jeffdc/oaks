@@ -19,7 +19,7 @@ defmodule OaksWeb.SpeciesCompareLive do
   @max_sources 4
 
   @fields [
-    %{key: :local_names, label: "Common Names", type: :array},
+    %{key: :common_names, label: "Common Names", type: :array},
     %{key: :range, label: "Geographic Range", type: :markdown},
     %{key: :growth_habit, label: "Growth Habit", type: :markdown},
     %{key: :leaves, label: "Leaves", type: :markdown},
@@ -241,12 +241,11 @@ defmodule OaksWeb.SpeciesCompareLive do
 
   # -- Data helpers --
 
-  defp get_source_value(species_source, %{key: :local_names, type: :array}) do
-    names = Species.parse_name_list(species_source.local_names)
-
-    if names == [],
-      do: nil,
-      else: {:text, Enum.join(names, ", ")}
+  defp get_source_value(species_source, %{key: :common_names, type: :array}) do
+    case Species.common_names(species_source) do
+      [] -> nil
+      names -> {:text, Enum.join(names, ", ")}
+    end
   end
 
   defp get_source_value(species_source, %{type: :markdown} = field) do

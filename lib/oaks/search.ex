@@ -5,7 +5,7 @@ defmodule Oaks.Search do
   Searches multiple entity types in a single call and returns
   results grouped by type with counts. Matches V1 API behavior:
   species are searched by scientific_name, author, synonyms, and
-  common names (local_names via species_sources); taxa by name;
+  common names from their `names` rows; taxa by name;
   sources by name and author.
 
   Species and taxa carry their place in the taxonomy, read from the keys:
@@ -16,7 +16,8 @@ defmodule Oaks.Search do
   import Ecto.Query
 
   alias Oaks.Repo
-  alias Oaks.Sources.{Source, SpeciesSource}
+  alias Oaks.Sources.Source
+  alias Oaks.Species.Name
   alias Oaks.Species.Species
   alias Oaks.Taxonomy
   alias Oaks.Taxonomy.Taxon
@@ -29,8 +30,8 @@ defmodule Oaks.Search do
   with counts.
 
   Species are searched by scientific_name, author, synonyms, and common names
-  (local_names from species_sources). Taxa are searched by name. Sources are
-  searched by name and author.
+  (from their `names` rows). Taxa are searched by name. Sources are searched
+  by name and author.
 
   All searches are case-insensitive using SQLite-compatible `lower(?) LIKE ?`.
 
@@ -90,55 +91,38 @@ defmodule Oaks.Search do
   def synonym_matches(species, query) do
     needle = String.downcase(query)
     ids = Enum.map(species, & &1.id)
+    term = "%#{sanitize_like(needle)}%"
 
-    from(s in Species, where: s.id in ^ids, select: {s.id, s.scientific_name, s.synonyms})
+    from(n in Name,
+      join: s in Species,
+      on: s.id == n.species_id,
+      where: n.species_id in ^ids and n.kind == "synonym",
+      where: fragment("lower(?) LIKE ? ESCAPE '\\'", n.name, ^term),
+      order_by: [asc: s.id, asc: n.position, asc: n.id],
+      select: {s.id, s.scientific_name, n.name}
+    )
     |> Repo.all()
-    |> Enum.reject(fn {_id, name, _synonyms} -> contains?(name, needle) end)
-    |> Enum.flat_map(fn {id, _name, synonyms} ->
-      synonyms
-      |> Oaks.Species.parse_json_array()
-      |> Enum.flat_map(&synonym_entry/1)
-      |> Enum.find(&contains?(synonym_text(&1), needle))
-      |> case do
-        nil -> []
-        synonym -> [{id, synonym}]
-      end
+    |> Enum.reject(fn {_id, name, synonym} ->
+      contains?(name, needle) or String.contains?(synonym, "=")
     end)
-    |> Map.new()
+    |> Enum.uniq_by(&elem(&1, 0))
+    |> Map.new(fn {id, _name, synonym} -> {id, %{name: synonym, author: nil}} end)
   end
 
   defp contains?(text, needle), do: String.contains?(String.downcase(text), needle)
 
-  # A synonym is stored as a string, or as %{"name" => ..., "author" => ...}.
-  # A string holding several names joined by "=" (a few hybrids' records)
-  # isn't one name to show, so it is passed over.
-  defp synonym_entry(name) when is_binary(name) do
-    if String.contains?(name, "="), do: [], else: [%{name: name, author: nil}]
-  end
-
-  defp synonym_entry(%{"name" => name} = entry) when is_binary(name) do
-    author = entry["author"]
-    [%{name: name, author: if(is_binary(author) and author != "", do: author)}]
-  end
-
-  defp synonym_entry(_other), do: []
-
-  defp synonym_text(%{name: name, author: nil}), do: name
-  defp synonym_text(%{name: name, author: author}), do: name <> " " <> author
-
   defp search_species(term, limit) do
-    # Use a subquery to find matching species IDs (avoiding DISTINCT multi-column,
-    # which SQLite doesn't support). The left join on species_sources allows
-    # matching by common name (local_names).
+    # Use a subquery to find matching species IDs (avoiding DISTINCT
+    # multi-column, which SQLite doesn't support). The left join on names
+    # matches a synonym or a common name.
     matching_ids =
       from(s in Species,
-        left_join: ss in SpeciesSource,
-        on: ss.species_id == s.id,
+        left_join: n in Name,
+        on: n.species_id == s.id,
         where:
           fragment("lower(?) LIKE ? ESCAPE '\\'", s.scientific_name, ^term) or
             fragment("lower(?) LIKE ? ESCAPE '\\'", s.author, ^term) or
-            fragment("lower(?) LIKE ? ESCAPE '\\'", s.synonyms, ^term) or
-            fragment("lower(?) LIKE ? ESCAPE '\\'", ss.local_names, ^term),
+            fragment("lower(?) LIKE ? ESCAPE '\\'", n.name, ^term),
         select: s.id
       )
 

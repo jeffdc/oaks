@@ -42,7 +42,7 @@ defmodule OaksWeb.ArticleFormLiveTest do
 
       article = Articles.get_article_by_slug("acorn-notes", true)
       assert article.content == "Body"
-      assert Articles.parse_tags(article.tags) == ["acorns"]
+      assert Articles.tags(article) == ["acorns"]
     end
 
     test "shows validation errors for a missing title", %{conn: conn} do
