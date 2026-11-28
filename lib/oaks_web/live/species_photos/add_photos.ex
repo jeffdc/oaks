@@ -7,7 +7,9 @@ defmodule OaksWeb.SpeciesPhotos.AddPhotos do
 
   Its states: `:idle` (the observation field), `:loading`, `:loaded` (the
   observation's photos to pick from) and `:adding` (the picked photos and how
-  their imports stand). Imports are durable work (`Oaks.Images`): closing the
+  their imports stand). In `:adding`, the editor can go back to the
+  observation field and load another observation while the batch keeps
+  importing. Imports are durable work (`Oaks.Images`): closing the
   dialog doesn't stop them, and each photo's state is read from the database,
   so loading the observation again shows what was added, is adding or
   failed. The page sends `refresh: true` when the species' photos change.
@@ -24,18 +26,7 @@ defmodule OaksWeb.SpeciesPhotos.AddPhotos do
 
   @impl true
   def mount(socket) do
-    {:ok,
-     assign(socket,
-       state: :idle,
-       query: "",
-       load_error: nil,
-       observation: nil,
-       selected: MapSet.new(),
-       permission: false,
-       existing: %{},
-       refused: %{},
-       added: []
-     )}
+    {:ok, reset(socket)}
   end
 
   @impl true
@@ -151,14 +142,18 @@ defmodule OaksWeb.SpeciesPhotos.AddPhotos do
           Manage photos shows any that failed.
         </:note>
 
-        <:actions :if={@state == :loaded && @observation.photos != []}>
+        <:actions :if={@state == :adding || (@state == :loaded && @observation.photos != [])}>
           <.button
+            :if={@state == :loaded}
             type="submit"
             form={"#{@id}-pick"}
             variant="primary"
             disabled={not can_add?(@observation, @selected, @permission)}
           >
             {add_label(MapSet.size(@selected))}
+          </.button>
+          <.button :if={@state == :adding} type="button" phx-click="add_another" phx-target={@myself}>
+            Add photos from another observation
           </.button>
         </:actions>
       </.modal>
@@ -367,6 +362,14 @@ defmodule OaksWeb.SpeciesPhotos.AddPhotos do
     end
   end
 
+  def handle_event("add_another", _params, socket) do
+    if editor?(socket) do
+      {:noreply, reset(socket)}
+    else
+      {:noreply, socket}
+    end
+  end
+
   def handle_event("retry", %{"id" => image_id}, socket) do
     if editor?(socket) do
       # A refused retry (not this species' photo, not failed) changes nothing.
@@ -397,6 +400,21 @@ defmodule OaksWeb.SpeciesPhotos.AddPhotos do
     do: {:noreply, assign(socket, state: :idle, load_error: fetch_error(:exit))}
 
   # -- Helpers --
+
+  # The dialog back at its observation field, with nothing loaded or picked.
+  defp reset(socket) do
+    assign(socket,
+      state: :idle,
+      query: "",
+      load_error: nil,
+      observation: nil,
+      selected: MapSet.new(),
+      permission: false,
+      existing: %{},
+      refused: %{},
+      added: []
+    )
+  end
 
   defp editor?(socket), do: socket.assigns[:current_scope] != nil
 
