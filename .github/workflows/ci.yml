@@ -82,8 +82,8 @@ jobs:
           path: |
             deps
             _build
-          key: ${{ runner.os }}-mix-${{ hashFiles('flake.lock') }}-${{ hashFiles('mix.lock') }}
-          restore-keys: ${{ runner.os }}-mix-${{ hashFiles('flake.lock') }}-
+          key: ${{ runner.os }}-mix-${{ hashFiles('flake.nix', 'flake.lock') }}-${{ hashFiles('mix.lock') }}
+          restore-keys: ${{ runner.os }}-mix-${{ hashFiles('flake.nix', 'flake.lock') }}-
 
       - name: Install dependencies
         run: mix deps.get
@@ -131,8 +131,8 @@ jobs:
           path: |
             deps
             _build
-          key: ${{ runner.os }}-assets-${{ hashFiles('flake.lock') }}-${{ hashFiles('mix.lock') }}
-          restore-keys: ${{ runner.os }}-assets-${{ hashFiles('flake.lock') }}-
+          key: ${{ runner.os }}-assets-${{ hashFiles('flake.nix', 'flake.lock') }}-${{ hashFiles('mix.lock') }}
+          restore-keys: ${{ runner.os }}-assets-${{ hashFiles('flake.nix', 'flake.lock') }}-
 
       - name: Install dependencies
         run: mix deps.get
@@ -150,7 +150,9 @@ jobs:
         run: mix assets.deploy
 
   # A separate job so the PLT cache (priv/plts) can key on its own; it's rebuilt
-  # only when deps or the toolchain change.
+  # only when deps or the toolchain change. Every cache keys on flake.nix as well
+  # as flake.lock: the PLT holds the Nix store paths of OTP's files, so a cache
+  # from another toolchain fails ("File not found: /nix/store/...").
   dialyzer:
     name: Dialyzer
     runs-on: ubuntu-latest
@@ -180,8 +182,8 @@ jobs:
             deps
             _build
             priv/plts
-          key: ${{ runner.os }}-dialyzer-${{ hashFiles('flake.lock') }}-${{ hashFiles('mix.lock') }}
-          restore-keys: ${{ runner.os }}-dialyzer-${{ hashFiles('flake.lock') }}-
+          key: ${{ runner.os }}-dialyzer-${{ hashFiles('flake.nix', 'flake.lock') }}-${{ hashFiles('mix.lock') }}
+          restore-keys: ${{ runner.os }}-dialyzer-${{ hashFiles('flake.nix', 'flake.lock') }}-
 
       - name: Install dependencies
         run: mix deps.get
