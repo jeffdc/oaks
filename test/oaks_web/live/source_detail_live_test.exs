@@ -163,5 +163,16 @@ defmodule OaksWeb.SourceDetailLiveTest do
       refute has_element?(view, "[role=dialog]")
       assert Oaks.Sources.get_source(source.id)
     end
+
+    test "a visitor's forged delete events keep the source", %{conn: conn} do
+      source = source_fixture()
+      {:ok, view, _html} = live(conn, ~p"/sources/#{source.id}")
+
+      render_click(view, "request_delete")
+      refute has_element?(view, "[role=dialog]")
+      render_click(view, "confirm_delete")
+
+      assert Oaks.Sources.get_source(source.id)
+    end
   end
 end

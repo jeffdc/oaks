@@ -14,7 +14,6 @@ defmodule OaksWeb.SpeciesDetailLiveTest do
 
   alias Oaks.Repo
   alias Oaks.Sources.Source
-  alias Oaks.Taxonomy
 
   # alba has two sources (the preferred one with full data) and lists
   # ×bebbiana, stellata as closely related, a synonym, a variety and a
@@ -26,8 +25,8 @@ defmodule OaksWeb.SpeciesDetailLiveTest do
     bebbiana = "×bebbiana#{n}"
     stellata = species_fixture(scientific_name: "stellata#{n}").scientific_name
 
-    subgenus = Taxonomy.get_taxon("subgenus", "Quercus")
-    section = taxon_fixture(name: "Quercus", level: "section", parent_id: subgenus.id)
+    subgenus = taxon_fixture(level: "subgenus")
+    section = taxon_fixture(level: "section", parent_id: subgenus.id)
     macrocarpa = species_fixture(scientific_name: "macrocarpa")
 
     alba_species =
@@ -182,7 +181,13 @@ defmodule OaksWeb.SpeciesDetailLiveTest do
       hybrid = hybrid_fixture(parent1_name: alba, parent2_id: other.id)
 
       {:ok, view, _html} = live(conn, ~p"/species/#{hybrid.scientific_name}")
-      assert has_element?(view, ~s(#taxonomy-band a[href="/taxonomy/Quercus/Quercus"]), "sect.")
+
+      assert has_element?(
+               view,
+               ~s(#taxonomy-band a[href="/taxonomy/#{ctx.subgenus.name}/#{ctx.section.name}"]),
+               "sect."
+             )
+
       assert has_element?(view, "#taxonomy-band [aria-current]", "×")
     end
 
