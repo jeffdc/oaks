@@ -24,6 +24,17 @@ defmodule OaksWeb.CoreComponents do
   @doc """
   Renders flash notices.
 
+  An info notice dismisses itself after five seconds. Hovering over it or
+  moving focus inside holds the countdown, which resumes when the pointer
+  or focus leaves; closing it does the same as clicking the notice, clearing
+  the flash on the server. An error notice stays until closed, because an
+  error needs reading. The connection notices in the layout's
+  `flash_group/1` follow the connection, never a timer.
+
+  `assets/js/flash.js` times every notice, on LiveView pages and controller
+  pages alike, from `data-flash-timeout`; dismissing calls the notice's own
+  click, as the close button does.
+
   ## Examples
 
       <.flash kind={:info} flash={@flash} />
@@ -44,6 +55,7 @@ defmodule OaksWeb.CoreComponents do
     <div
       :if={msg = render_slot(@inner_block) || Phoenix.Flash.get(@flash, @kind)}
       id={@id}
+      data-flash-timeout={@kind == :info && 5_000}
       phx-click={JS.push("lv:clear-flash", value: %{key: @kind}) |> hide("##{@id}")}
       role="alert"
       class={["oc-flash", @kind == :error && "oc-flash-error"]}

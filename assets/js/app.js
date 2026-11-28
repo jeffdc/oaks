@@ -24,7 +24,11 @@ import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/oaks"
 import {hooks as heartwoodHooks} from "phoenix-colocated/heartwood_ui"
+import {startFlashTimers} from "./flash"
 import topbar from "../vendor/topbar"
+
+// Info notices dismiss themselves, on LiveView and controller pages alike.
+startFlashTimers()
 
 // The API key login is gone (item 0249): drop what it left in this browser.
 for (const key of ["oak:api_key", "oak:session_timestamp", "oak:session_timeout_hours", "oak:settings_notice"]) {

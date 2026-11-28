@@ -265,6 +265,12 @@ defmodule OaksWeb.CoreComponentsTest do
       assert html =~ "Saved."
     end
 
+    test "an info notice carries its auto-dismiss timer" do
+      html = render_component(&CoreComponents.flash/1, kind: :info, flash: %{"info" => "Saved."})
+
+      assert html =~ ~s(data-flash-timeout="5000")
+    end
+
     test "an error reverses to the ink plate, with its title" do
       html =
         render_component(&CoreComponents.flash/1,
@@ -275,6 +281,13 @@ defmodule OaksWeb.CoreComponentsTest do
 
       assert html =~ ~r{class="oc-flash oc-flash-error\s*"}
       assert html =~ ~s(<p class="oc-flash-title">Something went wrong!</p>)
+    end
+
+    test "an error notice has no timer, so it stays until closed" do
+      html =
+        render_component(&CoreComponents.flash/1, kind: :error, flash: %{"error" => "Try again."})
+
+      refute html =~ "data-flash-timeout"
     end
 
     test "renders nothing without a message" do
