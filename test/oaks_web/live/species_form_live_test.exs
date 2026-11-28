@@ -106,6 +106,36 @@ defmodule OaksWeb.SpeciesFormLiveTest do
       assert html =~ "Species updated"
     end
 
+    test "shows and replaces the synonyms", %{conn: conn, alba: alba} do
+      {:ok, _} =
+        alba
+        |> Species.get_species_by_name()
+        |> Species.replace_synonyms(["old synonym"])
+
+      {:ok, view, html} = conn |> authenticated_conn() |> live(~p"/species/#{alba}/edit")
+      assert html =~ "old synonym"
+
+      {:ok, _view, _html} =
+        view
+        |> form("#species-form", species: %{synonyms: "new synonym, newer synonym"})
+        |> render_submit()
+        |> follow_redirect(conn)
+
+      assert Species.get_species_by_name(alba) |> Species.synonyms() ==
+               ["new synonym", "newer synonym"]
+    end
+
+    test "shows the form's error for a bad synonym list", %{conn: conn, alba: alba} do
+      {:ok, view, _html} = conn |> authenticated_conn() |> live(~p"/species/#{alba}/edit")
+
+      html =
+        view
+        |> form("#species-form", species: %{synonyms: ~s([{"name": "x"}])})
+        |> render_change()
+
+      assert html =~ "must contain only names"
+    end
+
     test "the placement select lists every taxon in tree order and saves a key", %{
       conn: conn,
       alba: alba,

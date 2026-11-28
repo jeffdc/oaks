@@ -132,6 +132,45 @@ defmodule OaksWeb.SpeciesPhotosTest do
       refute has_element?(view, "#manage-photos-btn", "failed")
     end
 
+    test "another observation's photos can be added while the first batch is adding", ctx do
+      first_json = observation_json()
+      second_json = observation_json()
+      stub_inat([first_json, second_json])
+      first = observation(first_json)
+      second = observation(second_json)
+
+      {:ok, view, _html} = open_page(ctx.conn, ctx.species)
+      open_add(view)
+      load(view, "#{first.id}")
+      pick(view, %{photo_ids: photo_ids(first)})
+      add(view)
+      assert has_element?(view, "#add-photos-progress", "Adding…")
+
+      # Back to an empty observation field; the first batch keeps importing.
+      view
+      |> element("#add-photos button", "Add photos from another observation")
+      |> render_click()
+
+      assert has_element?(view, "#add-photos-load input[name=observation][value='']")
+      refute has_element?(view, "#add-photos-progress")
+      assert Enum.all?(Images.list_for_editor(ctx.species), &(&1.status == "pending"))
+
+      load(view, "#{second.id}")
+      pick(view, %{photo_ids: photo_ids(second)})
+      add(view)
+      assert has_element?(view, "#add-photos-progress", "Adding…")
+
+      pending = Images.list_for_editor(ctx.species)
+      assert length(pending) == 4
+      assert Enum.all?(pending, &(&1.status == "pending"))
+
+      for image <- pending, do: assert(:ok = run_import(image))
+
+      assert length(Images.list_for_species(ctx.species)) == 4
+      assert view |> element("#add-photos-progress") |> render() =~ "Added"
+      assert has_element?(view, "#species-photos .pv-badge", "1 / 4")
+    end
+
     test "says when the observation can't be loaded", ctx do
       stub_inat([])
       {:ok, view, _html} = open_page(ctx.conn, ctx.species)
@@ -397,7 +436,11 @@ defmodule OaksWeb.SpeciesPhotosTest do
         }
       }
 
-      for {event, params} <- [{"add", %{}}, {"retry", %{"id" => "#{failed.id}"}}],
+      for {event, params} <- [
+            {"add", %{}},
+            {"add_another", %{}},
+            {"retry", %{"id" => "#{failed.id}"}}
+          ],
           do: {:noreply, _} = AddPhotos.handle_event(event, params, add)
 
       assert Images.list_for_editor(ctx.species) == before

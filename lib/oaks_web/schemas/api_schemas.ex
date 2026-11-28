@@ -21,6 +21,25 @@ defmodule OaksWeb.Schemas do
     })
   end
 
+  # -- Links --
+
+  defmodule Link do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "Link",
+      description: "A named link on a species or taxon",
+      type: :object,
+      properties: %{
+        name: %Schema{type: :string},
+        url: %Schema{type: :string},
+        source: %Schema{type: :string, nullable: true}
+      },
+      required: [:name, :url]
+    })
+  end
+
   # -- Species --
 
   defmodule Species do
@@ -41,7 +60,7 @@ defmodule OaksWeb.Schemas do
         parent1_id: %Schema{type: :integer, nullable: true},
         parent2_id: %Schema{type: :integer, nullable: true},
         synonyms: %Schema{type: :array, items: %Schema{type: :string}},
-        external_links: %Schema{type: :array, items: %Schema{type: :string}}
+        external_links: %Schema{type: :array, items: OaksWeb.Schemas.Link}
       },
       required: [:id, :scientific_name, :is_hybrid]
     })
@@ -95,7 +114,7 @@ defmodule OaksWeb.Schemas do
         parent1_id: %Schema{type: :integer, nullable: true},
         parent2_id: %Schema{type: :integer, nullable: true},
         synonyms: %Schema{type: :array, items: %Schema{type: :string}},
-        external_links: %Schema{type: :array, items: %Schema{type: :string}},
+        external_links: %Schema{type: :array, items: OaksWeb.Schemas.Link},
         sources: %Schema{
           type: :array,
           items: OaksWeb.Schemas.SpeciesSourceData
@@ -143,7 +162,7 @@ defmodule OaksWeb.Schemas do
         author: %Schema{type: :string, nullable: true},
         content: %Schema{type: :string, nullable: true},
         content_updated_at: %Schema{type: :string, nullable: true},
-        links: %Schema{nullable: true}
+        links: %Schema{type: :array, items: OaksWeb.Schemas.Link}
       },
       required: [:id, :name, :level]
     })

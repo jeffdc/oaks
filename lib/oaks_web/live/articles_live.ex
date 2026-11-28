@@ -102,7 +102,7 @@ defmodule OaksWeb.ArticlesLive do
   attr :article, :any, required: true
 
   defp article_card(assigns) do
-    tags = Articles.parse_tags(assigns.article.tags)
+    tags = Articles.tags(assigns.article)
     preview = get_preview(assigns.article.content)
     assigns = assign(assigns, tags: tags, preview: preview)
 

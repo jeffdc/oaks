@@ -37,10 +37,9 @@ defmodule OaksWeb.SpeciesDetailLiveTest do
         conservation_status: "LC",
         taxon_id: section.id,
         synonyms: ["#{alba} var. repanda"],
-        external_links:
-          Jason.encode!([
-            %{name: "Flora of North America", url: "https://floranorthamerica.org/x"}
-          ])
+        external_links: [
+          %{name: "Flora of North America", url: "https://floranorthamerica.org/x"}
+        ]
       )
 
     hybrid_fixture(
@@ -658,7 +657,7 @@ defmodule OaksWeb.SpeciesDetailLiveTest do
 
     test "redirects when the stored synonym includes authorship", %{conn: conn} do
       species = species_fixture(synonyms: ["repanda#{System.unique_integer([:positive])} Michx."])
-      [synonym, _author] = species.synonyms |> Jason.decode!() |> hd() |> String.split()
+      [synonym, _author] = species |> Oaks.Species.synonyms() |> hd() |> String.split()
       path = "/species/#{species.scientific_name}"
 
       assert {:error, {:live_redirect, %{to: ^path}}} = live(conn, ~p"/species/#{synonym}")
@@ -711,19 +710,6 @@ defmodule OaksWeb.SpeciesDetailLiveTest do
       assert Oaks.Species.get_species_by_name(velutina)
       assert Oaks.ImagesFixtures.reload(image)
       assert Oaks.ImagesFixtures.cleanups_for(image) == []
-    end
-  end
-
-  describe "malformed stored lists" do
-    test "renders when list columns hold non-name entries", %{conn: conn} = ctx do
-      Oaks.Species.get_species_by_name(ctx.alba)
-      |> Ecto.Changeset.change(external_links: ~s([{"name": 1}, "x"]))
-      |> Oaks.Repo.update!()
-
-      "×" <> bebbiana_epithet = ctx.bebbiana
-      {:ok, _view, html} = live(conn, ~p"/species/#{ctx.alba}")
-      assert html =~ bebbiana_epithet
-      assert html =~ "Wikipedia"
     end
   end
 

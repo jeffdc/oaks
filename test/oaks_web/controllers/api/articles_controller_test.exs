@@ -28,7 +28,7 @@ defmodule OaksWeb.API.ArticlesControllerTest do
       assert [article] = json_response(conn, 200)
       assert article["slug"] == published.slug
       assert article["title"] == published.title
-      assert article["tags"] == [tag, "beginner"]
+      assert article["tags"] == Enum.sort([tag, "beginner"])
     end
   end
 

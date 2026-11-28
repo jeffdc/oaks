@@ -9,6 +9,8 @@ defmodule Oaks.Articles.Article do
   import Ecto.Changeset
   import Oaks.ChangesetHelpers
 
+  alias Oaks.Articles.ArticleTag
+
   @type t :: %__MODULE__{}
 
   schema "articles" do
@@ -16,11 +18,12 @@ defmodule Oaks.Articles.Article do
     field :title, :string
     field :author, :string
     field :content, :string
-    field :tags, :string
     field :is_published, :boolean, default: false
     field :created_at, :string
     field :updated_at, :string
     field :published_at, :string
+
+    has_many :article_tags, ArticleTag
   end
 
   @doc """
@@ -34,7 +37,6 @@ defmodule Oaks.Articles.Article do
       :title,
       :author,
       :content,
-      :tags,
       :is_published,
       :created_at,
       :updated_at,
@@ -53,7 +55,7 @@ defmodule Oaks.Articles.Article do
   """
   def form_changeset(article, attrs) do
     article
-    |> cast(attrs, [:title, :author, :content, :tags, :is_published])
+    |> cast(attrs, [:title, :author, :content, :is_published])
     |> trim_strings()
     |> validate_required([:title, :author])
     |> validate_length(:title, max: 200)

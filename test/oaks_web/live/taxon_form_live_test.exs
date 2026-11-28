@@ -49,6 +49,17 @@ defmodule OaksWeb.TaxonFormLiveTest do
       assert html =~ "Parent"
     end
 
+    test "refuses a link that is not http(s) and adds a good one", %{conn: conn} do
+      {:ok, view, _html} = conn |> authenticated_conn() |> live(~p"/taxonomy/new")
+
+      html = render_hook(view, "add_link", %{"value" => "ftp://example.org"})
+      assert html =~ "must be an http or https URL"
+      refute html =~ "ftp://example.org"
+
+      html = render_hook(view, "add_link", %{"value" => "https://example.org"})
+      assert html =~ "example.org"
+    end
+
     test "changing the level swaps the parent options to the ranks above", %{conn: conn} do
       %{subgenus: subgenus, section: section, subsection: subsection} = taxon_tree_fixture()
       {:ok, view, _html} = conn |> authenticated_conn() |> live(~p"/taxonomy/new")

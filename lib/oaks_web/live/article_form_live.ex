@@ -65,7 +65,7 @@ defmodule OaksWeb.ArticleFormLive do
           page_title: "Edit: #{article.title}",
           article: article,
           form: to_form(changeset),
-          tags: Articles.parse_tags(article.tags)
+          tags: Articles.tags(article)
         )
     end
   end

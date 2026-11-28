@@ -55,16 +55,17 @@ A JSON object with one key per table, each a list of records, and an optional `i
 }
 ```
 
-Tables are processed in this order, whatever order the keys are in, and the records of each table in array order: `sources`, `taxa`, `species`, `species_sources`. A taxon's parent and a species' taxon and parents must therefore appear before the record that points at them, in the same table or an earlier one. Field names and types are exactly those of the Ecto schemas named below; unknown tables, unknown fields and unknown `$` keys are errors.
+Tables are processed in this order, whatever order the keys are in, and the records of each table in array order: `sources`, `taxa`, `species`, `species_sources`, `names`. A taxon's parent and a species' taxon, parents and names must therefore appear before the record that points at them, in the same table or an earlier one. Field names and types are exactly those of the Ecto schemas named below; unknown tables, unknown fields and unknown `$` keys are errors.
 
 ### Tables and fields
 
 - `sources` (`Oaks.Sources.Source`): `source_type` and `name` (required), `description`, `author`, `year` (integer), `url`, `isbn`, `doi`, `notes`, `license`, `license_url`.
-- `species` (`Oaks.Species.Species`): `scientific_name` (required, unique), `author`, `is_hybrid` (boolean, default false; must be true when the name contains ×), `conservation_status` (one of EX EW CR EN VU NT LC DD NE), `taxon_id` (the lowest taxon it sits in), `parent1_id` and `parent2_id` (a hybrid's parents), `synonyms`, `external_links`.
+- `species` (`Oaks.Species.Species`): `scientific_name` (required, unique), `author`, `is_hybrid` (boolean, default false; must be true when the name contains ×), `conservation_status` (one of EX EW CR EN VU NT LC DD NE), `taxon_id` (the lowest taxon it sits in), `parent1_id` and `parent2_id` (a hybrid's parents), `external_links` (a list of `{name, url, source}` links; `source` optional, URLs `http` or `https`).
 - `taxa` (`Oaks.Taxonomy.Taxon`): `name` and `level` (required; level is genus, subgenus, section, subsection or complex; the pair is unique), `parent_id` (the parent taxon; only the genus has none, and every other taxon's parent must rank above it), `author`, `content`, `content_updated_at`, `links`. Changing `content` on an update stamps `content_updated_at` with today's date, as the app does.
-- `species_sources` (`Oaks.Sources.SpeciesSource`): `species_id` and `source_id` (required; one row per pair), `local_names`, `range`, `growth_habit`, `leaves`, `flowers`, `fruits`, `bark`, `twigs`, `buds`, `hardiness_habitat`, `miscellaneous`, `url`, `is_preferred` (boolean).
+- `species_sources` (`Oaks.Sources.SpeciesSource`): `species_id` and `source_id` (required; one row per pair), `range`, `growth_habit`, `leaves`, `flowers`, `fruits`, `bark`, `twigs`, `buds`, `hardiness_habitat`, `miscellaneous`, `url`, `is_preferred` (boolean).
+- `names` (`Oaks.Species.Name`): `species_id` and `kind` (required; `synonym` or `common_name`), `name` (required), `source_id` (required for a common name, must be empty for a synonym), `position` (required; the name's place in its list, from 0). A common name must also have a `species_sources` row for its species and source, or it is a record error.
 
-List fields (`synonyms`, `local_names`) are strings, as in the app's forms: a comma-separated list (`"alba, rubra"`) or a JSON array written as a string (`"[\"alba\", \"rubra\"]"`; `synonyms` entries may also be `{"name": ...}` objects). They are stored as a normalized JSON array.
+Names are rows, not list fields: send one record per synonym or common name, in the order they should show (`position`).
 
 ### Create or update
 
@@ -79,7 +80,7 @@ Renames are refused: an update can't change a species' `scientific_name` or a ta
 ### Refs between records
 
 - `"$ref": "name"` names a record so later records can point at it. Names are unique across the body. Updates (`id` or `$find`) can have a `$ref` too.
-- A foreign key (`taxa.parent_id`, `species.taxon_id`, `species.parent1_id`, `species.parent2_id`, `species_sources.species_id`, `species_sources.source_id`) takes an integer id, `{"$ref": "name"}` or `{"$find": {...}}` on the key's table. A `$find` can itself use refs or `$find`s for its own foreign keys, as in the example.
+- A foreign key (`taxa.parent_id`, `species.taxon_id`, `species.parent1_id`, `species.parent2_id`, `species_sources.species_id`, `species_sources.source_id`, `names.species_id`, `names.source_id`) takes an integer id, `{"$ref": "name"}` or `{"$find": {...}}` on the key's table. A `$find` can itself use refs or `$find`s for its own foreign keys, as in the example.
 - A `$ref` must name a record of the key's table that comes earlier in processing order. Refs never point forward.
 - If a record has errors, records that refer to it get the error "refers to <name>, which has errors".
 
@@ -108,7 +109,7 @@ Errors (422) list every problem found, one entry per message, and nothing is wri
 ```json
 {"errors": [
   {"table": "species", "index": 1, "ref": null, "field": "conservation_status", "message": "is invalid"},
-  {"table": null, "index": null, "ref": null, "field": null, "message": "\"articles\" is not a table the import accepts (sources, species, taxa, species_sources)"}
+  {"table": null, "index": null, "ref": null, "field": null, "message": "\"articles\" is not a table the import accepts (sources, taxa, species, species_sources, names)"}
 ]}
 ```
 

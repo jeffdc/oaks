@@ -220,18 +220,16 @@ defmodule Oaks.ChangesetHelpersTest do
       assert cs.valid?
     end
 
-    test "SpeciesSource rejects a bad url and still normalizes local names" do
+    test "SpeciesSource rejects a bad url" do
       cs =
         SpeciesSource.changeset(%SpeciesSource{}, %{
           species_id: 1,
           source_id: 1,
-          url: "not a url",
-          local_names: "  white oak , stave oak  "
+          url: "not a url"
         })
 
       refute cs.valid?
       assert {@url_message, _} = cs.errors[:url]
-      assert Changeset.get_change(cs, :local_names) == ~s(["white oak","stave oak"])
     end
 
     test "Article form_changeset trims the title" do

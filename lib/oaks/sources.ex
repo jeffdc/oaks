@@ -8,8 +8,11 @@ defmodule Oaks.Sources do
 
   import Ecto.Query
 
+  alias Ecto.Multi
   alias Oaks.Repo
   alias Oaks.Sources.{Source, SpeciesSource}
+  alias Oaks.Species, as: SpeciesContext
+  alias Oaks.Species.Name
   alias Oaks.Species.Species
 
   # -- List --
@@ -128,8 +131,22 @@ defmodule Oaks.Sources do
   """
   @spec change_species_source(SpeciesSource.t(), map()) :: Ecto.Changeset.t()
   def change_species_source(%SpeciesSource{} = species_source, attrs \\ %{}) do
-    SpeciesSource.changeset(species_source, attrs)
+    attrs = Map.new(attrs)
+
+    species_source
+    |> put_common_names()
+    |> SpeciesSource.changeset(attrs)
+    |> Name.cast_text(:local_names, attrs)
   end
+
+  # The edit form shows the row's common names as text, as it did when the
+  # column held it. Loaded once; validation passes keep the text.
+  defp put_common_names(%SpeciesSource{id: id, local_names: nil} = species_source)
+       when not is_nil(id) do
+    SpeciesContext.put_source_common_names(species_source)
+  end
+
+  defp put_common_names(%SpeciesSource{} = species_source), do: species_source
 
   # -- Mutations --
 
@@ -184,20 +201,55 @@ defmodule Oaks.Sources do
   """
   @spec create_species_source(map()) :: {:ok, SpeciesSource.t()} | {:error, Ecto.Changeset.t()}
   def create_species_source(attrs) do
-    %SpeciesSource{}
-    |> SpeciesSource.changeset(attrs)
-    |> Repo.insert()
+    changeset = change_species_source(%SpeciesSource{}, attrs)
+    names = Name.changed_list(changeset, :local_names) || []
+
+    Multi.new()
+    |> Multi.insert(:species_source, changeset)
+    |> Multi.run(:names, fn _repo, %{species_source: species_source} ->
+      SpeciesContext.replace_source_common_names(
+        species_source.species_id,
+        species_source.source_id,
+        names
+      )
+    end)
+    |> commit_species_source()
   end
 
   @doc """
-  Updates a species_source with the given attributes.
+  Updates a species_source with the given attributes, and its common names
+  when the form changed them.
   """
   @spec update_species_source(SpeciesSource.t(), map()) ::
           {:ok, SpeciesSource.t()} | {:error, Ecto.Changeset.t()}
   def update_species_source(%SpeciesSource{} = species_source, attrs) do
-    species_source
-    |> SpeciesSource.changeset(attrs)
-    |> Repo.update()
+    changeset = change_species_source(species_source, attrs)
+
+    case Name.changed_list(changeset, :local_names) do
+      nil -> Repo.update(changeset)
+      names -> update_with_common_names(changeset, names)
+    end
+  end
+
+  defp update_with_common_names(changeset, names) do
+    if changeset.valid? do
+      Multi.new()
+      |> Multi.update(:species_source, changeset)
+      |> Multi.run(:names, fn _repo, %{species_source: updated} ->
+        SpeciesContext.replace_source_common_names(updated.species_id, updated.source_id, names)
+      end)
+      |> commit_species_source()
+    else
+      Repo.update(changeset)
+    end
+  end
+
+  defp commit_species_source(multi) do
+    case Repo.transaction(multi) do
+      {:ok, %{species_source: species_source}} -> {:ok, species_source}
+      {:error, :species_source, changeset, _} -> {:error, changeset}
+      {:error, :names, changeset, _} -> {:error, changeset}
+    end
   end
 
   @doc """

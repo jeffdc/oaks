@@ -247,21 +247,24 @@ defmodule Oaks.ArticlesTest do
     end
   end
 
-  describe "parse_tags/1" do
-    test "parses JSON array" do
-      assert Articles.parse_tags(~s(["a","b"])) == ["a", "b"]
+  describe "tags/1" do
+    test "returns an article's tags" do
+      tag = unique_tag()
+      article = article_fixture(tags: [tag])
+
+      assert Articles.tags(article) == [tag]
     end
 
-    test "returns empty list for nil" do
-      assert Articles.parse_tags(nil) == []
+    test "returns an empty list for an article with none" do
+      assert Articles.tags(article_fixture()) == []
     end
 
-    test "returns empty list for empty string" do
-      assert Articles.parse_tags("") == []
-    end
+    test "updated tags are the ones the returned article shows" do
+      article = article_fixture(tags: ["old"])
 
-    test "returns empty list for invalid JSON" do
-      assert Articles.parse_tags("not json") == []
+      {:ok, updated} = Articles.update_article(article, %{tags: ["new"]})
+
+      assert Articles.tags(updated) == ["new"]
     end
   end
 end

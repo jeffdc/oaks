@@ -12,8 +12,9 @@ defmodule Oaks.Species.Species do
   import Ecto.Changeset
   import Oaks.ChangesetHelpers
 
-  alias Oaks.JsonList
+  alias Oaks.Links
   alias Oaks.Sources.SpeciesSource
+  alias Oaks.Species.Name
   alias Oaks.Taxonomy.Taxon
 
   @required_fields [:scientific_name, :is_hybrid]
@@ -27,8 +28,8 @@ defmodule Oaks.Species.Species do
     field :author, :string
     field :is_hybrid, :boolean, default: false
     field :conservation_status, :string
-    field :synonyms, :string
-    field :external_links, :string
+
+    embeds_many :external_links, Links, on_replace: :delete
 
     belongs_to :taxon, Taxon
     belongs_to :parent1, __MODULE__, foreign_key: :parent1_id
@@ -39,7 +40,12 @@ defmodule Oaks.Species.Species do
     field :parent1_name, :string, virtual: true
     field :parent2_name, :string, virtual: true
 
+    # The synonyms as the form's text (a JSON array or a comma-separated
+    # list), parsed to and from `names` rows by Oaks.Species.
+    field :synonyms, :string, virtual: true
+
     has_many :species_sources, SpeciesSource
+    has_many :names, Name
   end
 
   def changeset(species, attrs) do
@@ -49,8 +55,6 @@ defmodule Oaks.Species.Species do
       :author,
       :is_hybrid,
       :conservation_status,
-      :synonyms,
-      :external_links,
       :taxon_id,
       :parent1_id,
       :parent2_id,
@@ -58,7 +62,7 @@ defmodule Oaks.Species.Species do
       :parent2_name
     ])
     |> trim_strings()
-    |> JsonList.cast(:synonyms, allow_objects: true)
+    |> cast_embed(:external_links)
     |> validate_required(@required_fields)
     |> validate_length(:scientific_name, min: 2, max: 100)
     |> validate_inclusion(:conservation_status, @valid_conservation_statuses)
