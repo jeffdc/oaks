@@ -59,14 +59,15 @@ jobs:
 
       # Restore only: a deploy run never saves the cache, so nothing it checks out can
       # poison the cache that CI and later deploys restore (CodeQL cache-poisoning).
+      # CI's Assets cache, the one that holds _build/dev, which this job compiles.
       - name: Restore dependencies cache
         uses: actions/cache/restore@v6
         with:
           path: |
             deps
             _build
-          key: ${{ runner.os }}-mix-${{ hashFiles('flake.lock') }}-${{ hashFiles('mix.lock') }}
-          restore-keys: ${{ runner.os }}-mix-${{ hashFiles('flake.lock') }}-
+          key: ${{ runner.os }}-assets-${{ hashFiles('flake.lock') }}-${{ hashFiles('mix.lock') }}
+          restore-keys: ${{ runner.os }}-assets-${{ hashFiles('flake.lock') }}-
 
       - name: Install dependencies
         run: mix deps.get
