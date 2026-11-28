@@ -15,7 +15,12 @@ defmodule OaksWeb.SpeciesSourceFormLiveTest do
   setup do
     alba = species_fixture()
     linked = source_fixture()
-    link = species_source_fixture(alba, linked, range: "Eastern North America")
+
+    link =
+      species_source_fixture(alba, linked,
+        range: "Eastern North America",
+        local_names: ["white oak", "eastern white oak"]
+      )
 
     %{
       species: alba,
@@ -129,6 +134,26 @@ defmodule OaksWeb.SpeciesSourceFormLiveTest do
         |> follow_redirect(conn)
 
       assert html =~ "Source data updated"
+    end
+
+    test "shows and replaces the common names", %{conn: conn} = ctx do
+      {:ok, view, html} =
+        conn
+        |> authenticated_conn()
+        |> live(~p"/species/#{ctx.alba}/sources/#{ctx.linked.id}/edit")
+
+      assert html =~ "white oak"
+
+      {:ok, _view, _html} =
+        view
+        |> form("#species-source-form",
+          species_source: %{range: "Updated range", local_names: "new oak, newer oak"}
+        )
+        |> render_submit()
+        |> follow_redirect(conn)
+
+      assert [%{name: "new oak"}, %{name: "newer oak"}] =
+               Oaks.Species.source_common_names(ctx.species.id, ctx.linked.id)
     end
 
     test "redirects for nonexistent source", %{conn: conn, alba: alba} do

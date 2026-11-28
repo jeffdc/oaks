@@ -68,8 +68,15 @@ defmodule Oaks.ImportTest do
         %{
           "species_id" => %{"$ref" => "imp"},
           "source_id" => %{"$ref" => "book"},
-          "bark" => "Gray and scaly.",
-          "local_names" => "import oak, test oak"
+          "bark" => "Gray and scaly."
+        }
+      ],
+      "names" => [
+        %{
+          "species_id" => %{"$ref" => "imp"},
+          "kind" => "synonym",
+          "name" => "importensis var. test",
+          "position" => 0
         }
       ]
     }
@@ -85,10 +92,11 @@ defmodule Oaks.ImportTest do
                "sources" => %{create: 1, update: 0, unchanged: 0},
                "species" => %{create: 1, update: 0, unchanged: 0},
                "taxa" => %{create: 1, update: 0, unchanged: 0},
-               "species_sources" => %{create: 1, update: 0, unchanged: 0}
+               "species_sources" => %{create: 1, update: 0, unchanged: 0},
+               "names" => %{create: 1, update: 0, unchanged: 0}
              }
 
-      assert [source, taxon, species, species_source] = report.records
+      assert [source, taxon, species, species_source, name] = report.records
       assert %{table: "sources", index: 0, ref: "book", action: "create"} = source
       assert source.changes["name"] == "Import Test Flora"
       assert taxon.changes["level"] == "section"
@@ -97,13 +105,53 @@ defmodule Oaks.ImportTest do
 
       assert species_source.changes["species_id"] == %{"$ref" => "imp"}
       assert species_source.changes["source_id"] == %{"$ref" => "book"}
-      assert species_source.changes["local_names"] == ~s(["import oak","test oak"])
+      assert name.changes["species_id"] == %{"$ref" => "imp"}
+      assert name.changes["kind"] == "synonym"
+      assert name.changes["name"] == "importensis var. test"
       refute Enum.any?(report.records, &Map.has_key?(&1, :id))
 
       refute Repo.get_by(Species, scientific_name: "importensis")
       refute Repo.get_by(Source, name: "Import Test Flora")
       refute Repo.get_by(Taxon, name: "Importsection")
       refute Repo.get_by(AppliedImport, import_id: "cross-table")
+    end
+
+    test "a species' links report as plain maps that encode to JSON" do
+      body = %{
+        "species" => [
+          %{
+            "scientific_name" => "linkimport",
+            "external_links" => [%{"name" => "Example", "url" => "https://example.org"}]
+          }
+        ]
+      }
+
+      {report, _digest} = dry_run!(body)
+      [record] = report.records
+
+      assert record.changes["external_links"] == [
+               %{"name" => "Example", "url" => "https://example.org", "source" => nil}
+             ]
+
+      assert {:ok, _json} = Jason.encode(report)
+    end
+
+    test "refuses a link with another scheme and names the entry" do
+      body = %{
+        "species" => [
+          %{
+            "scientific_name" => "badlinkimport",
+            "external_links" => [
+              %{"name" => "Good", "url" => "https://good.org"},
+              %{"name" => "Bad", "url" => "ftp://bad.org"}
+            ]
+          }
+        ]
+      }
+
+      assert [error] = errors(body)
+      assert error.field == "external_links[1].url"
+      assert error.message =~ "must be a valid URL"
     end
 
     test "an apply writes every record, links refs and records the import" do
@@ -118,13 +166,20 @@ defmodule Oaks.ImportTest do
       species_source = Repo.get_by!(SpeciesSource, species_id: species.id, source_id: source.id)
       assert species_source.bark == "Gray and scaly."
 
-      assert [%{id: source_id}, %{id: taxon_id}, %{id: species_id}, %{id: species_source_id}] =
-               report.records
+      assert [
+               %{id: source_id},
+               %{id: taxon_id},
+               %{id: species_id},
+               %{id: species_source_id},
+               %{id: name_id}
+             ] = report.records
 
       assert taxon_id == Repo.get_by!(Taxon, name: "Importsection").id
 
       assert {source_id, species_id, species_source_id} ==
                {source.id, species.id, species_source.id}
+
+      assert Repo.get!(Oaks.Species.Name, name_id).name == "importensis var. test"
 
       assert %AppliedImport{body_sha256: sha} =
                Repo.get_by(AppliedImport, import_id: "cross-table")
@@ -335,19 +390,86 @@ defmodule Oaks.ImportTest do
                errors(%{"import_id" => 7, "species" => [%{"scientific_name" => "shapefour"}]})
     end
 
-    test "list fields take a comma list or a JSON array string" do
+    test "synonyms and common names are rows, not list fields on species or source data" do
+      assert [%{field: "synonyms", message: message}] =
+               errors(%{
+                 "species" => [%{"scientific_name" => "listone", "synonyms" => "×a, ×b"}]
+               })
+
+      assert message =~ "not a field of species"
+
+      assert [%{field: "local_names", message: message}] =
+               errors(%{
+                 "species_sources" => [
+                   %{
+                     "species_id" => 1,
+                     "source_id" => 1,
+                     "local_names" => "white oak"
+                   }
+                 ]
+               })
+
+      assert message =~ "not a field of species_sources"
+    end
+  end
+
+  describe "names" do
+    test "imports a synonym and a common name" do
+      species = species!(%{scientific_name: "importnames"})
+      source = source!("Import Names Source")
+
+      {:ok, _species_source} =
+        Sources.create_species_source(%{species_id: species.id, source_id: source.id})
+
       body = %{
-        "species" => [
-          %{"scientific_name" => "listone", "synonyms" => "×a, ×b"},
-          %{"scientific_name" => "listtwo", "synonyms" => ~s([{"name": "old name"}])}
+        "names" => [
+          %{
+            "species_id" => species.id,
+            "kind" => "synonym",
+            "name" => "importnames var. old",
+            "position" => 0
+          },
+          %{
+            "species_id" => species.id,
+            "source_id" => source.id,
+            "kind" => "common_name",
+            "name" => "import oak",
+            "position" => 0
+          }
         ]
       }
 
-      apply!(body)
-      assert Repo.get_by!(Species, scientific_name: "listone").synonyms == ~s(["×a","×b"])
+      report = apply!(body)
 
-      assert Repo.get_by!(Species, scientific_name: "listtwo").synonyms ==
-               ~s([{"name":"old name"}])
+      assert report.summary["names"].create == 2
+
+      assert Oaks.Species.get_species_by_name(species.scientific_name)
+             |> Oaks.Species.synonyms() == ["importnames var. old"]
+
+      assert [%{name: "import oak"}] =
+               Oaks.Species.source_common_names(species.id, source.id)
+    end
+
+    test "refuses a common name for a species and source with no data" do
+      species = species!(%{scientific_name: "nocommon"})
+      source = source!("No Data Source")
+
+      body = %{
+        "names" => [
+          %{
+            "species_id" => species.id,
+            "source_id" => source.id,
+            "kind" => "common_name",
+            "name" => "orphan oak",
+            "position" => 0
+          }
+        ]
+      }
+
+      assert [error] = errors(body)
+      assert error.field == "source_id"
+      assert error.message == "has no data for this species"
+      refute Repo.get_by(Oaks.Species.Name, name: "orphan oak")
     end
   end
 

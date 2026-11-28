@@ -36,7 +36,7 @@ defmodule OaksWeb.ArticleLive do
          assign(socket,
            article: article,
            rendered_content: Articles.render_markdown(article.content),
-           tags: Articles.parse_tags(article.tags),
+           tags: Articles.tags(article),
            page_title: article.title,
            confirm_delete: false
          )}

@@ -442,7 +442,7 @@ defmodule Oaks.Taxonomy do
   """
   @spec to_map(Taxon.t()) :: map()
   def to_map(taxon) do
-    links = parse_json(taxon.links)
+    links = Enum.map(taxon.links, &Oaks.Links.to_map/1)
 
     %{
       id: taxon.id,
@@ -484,14 +484,4 @@ defmodule Oaks.Taxonomy do
   end
 
   defp maybe_filter_parent(query, _parent_id), do: query
-
-  defp parse_json(nil), do: nil
-  defp parse_json(""), do: nil
-
-  defp parse_json(str) when is_binary(str) do
-    case Jason.decode(str) do
-      {:ok, data} -> data
-      _ -> nil
-    end
-  end
 end

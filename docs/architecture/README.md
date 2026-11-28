@@ -68,10 +68,10 @@ A Phoenix monolith: business logic in `lib/oaks/` as contexts, the web layer in 
 | Context | Responsibility | Owns (tables) |
 |---|---|---|
 | `Oaks.Accounts` | Users, password and TOTP or recovery-code login, session and setup tokens, agent API tokens | `users`, `users_tokens`, `users_recovery_codes`, `api_tokens` |
-| `Oaks.Species` (+ `References`) | Species, hybrids, placements, parent names resolved to keys, the per-field source display rules, API maps; `References` holds the name and synonym-list helpers | `species` |
+| `Oaks.Species` (+ `Name`) | Species, hybrids, placements, parent names resolved to keys, synonyms and common names as rows, the per-field source display rules, API maps; `Name` is one synonym or common name | `species`, `names` |
 | `Oaks.Sources` | Sources and each species' per-source text | `sources`, `species_sources` |
 | `Oaks.Taxonomy` | Higher taxa (genus to complex): the tree, the rank rule, ancestry, subtree species counts | `taxa` |
-| `Oaks.Articles` | Articles and guides | `articles` |
+| `Oaks.Articles` | Articles, guides and their tags | `articles`, `article_tags` |
 | `Oaks.Images` (+ workers) | Species photos from iNat: durable import, caption, order, delete, cleanup | `images`, `image_import_attempts`, `image_cleanups` |
 | `Oaks.Import` (+ `Body`, `Runner`, `Tables`) | The bulk import behind the private API: dry run, then apply in one transaction | `applied_imports`; `import_metadata` (`Import.Metadata`, left from the port and unused) |
 | `Oaks.Analytics` (+ `Rollup`) | Anonymized page views and their daily rollups | `page_views`, `daily_stats`, `daily_page_stats`, `daily_referrer_stats`, `daily_error_stats` |
@@ -81,7 +81,7 @@ A Phoenix monolith: business logic in `lib/oaks/` as contexts, the web layer in 
 | `Oaks.INaturalist` | iNat API client: observations, photos, licence mapping | none |
 | `Oaks.Release` | Migrations at boot, setup links for users | none |
 
-Shared utilities, usable by any context: `Oaks.Repo`, `ChangesetHelpers`, `JsonList` (JSON arrays in TEXT columns), `Licenses`, `Markdown` (MDEx, sanitized), `RateLimit`, `Version`.
+Shared utilities, usable by any context: `Oaks.Repo`, `ChangesetHelpers`, `Links` (the link shape embedded in species and taxa), `Licenses`, `Markdown` (MDEx, sanitized), `RateLimit`, `Version`.
 
 ### Dependencies as they are
 
@@ -116,8 +116,9 @@ Species and Sources depend on each other (associations both ways, and each queri
 - **SQLite** through `ecto_sqlite3`; immediate transactions; `busy_timeout` 10s in prod; WAL and foreign keys on (adapter defaults). Queries must be SQLite-compatible (no `ilike`; LIKE with an ESCAPE clause).
 - **Schema is defined only by migrations** in `priv/repo/migrations`; there is no `structure.sql`. Production applies pending migrations at boot. Data changes go through the app or the import endpoint, never hand-run SQL.
 - **Links by key.** A species' `taxon_id` points at the lowest taxon it sits in (the ranks above come from walking `taxa.parent_id`), and a hybrid's `parent1_id` and `parent2_id` point at its parents; `taxa.parent_id` points at the rank above. All are foreign keys with restricted deletes. Only the genus (*Quercus*) has no parent. The old name-link columns (`species.subgenus`, `section`, `subsection`, `complex`, `parent1`, `parent2`, `hybrids`, `taxa.parent`) stay in the table, unread, until they are dropped.
-- **Foreign keys that matter:** `species.taxon_id` and `taxa.parent_id` restrict the deletion of a taxon still in use, and `species.parent1_id`/`parent2_id` refuse to delete a hybrid's parent; `species_sources` cascade with their species and refuse a source's deletion; `images` restrict a species' deletion (photos are removed through `Oaks.Images` first, so their files are cleaned up); `image_cleanups` have no foreign keys on purpose, so a cleanup outlives its image and species.
-- **JSON in TEXT columns:** species `synonyms`, `external_links`; `species_sources.local_names`; `taxa.links`; `articles.tags`; arrays in `api_tokens` (scopes) and `image_cleanups` (file paths, and the ids of the import attempts the cleanup waits on). The species `hybrids`, `closely_related_to` and `subspecies_varieties` columns are still there but unread; a later PR drops them.
+- **Foreign keys that matter:** `species.taxon_id` and `taxa.parent_id` restrict the deletion of a taxon still in use, and `species.parent1_id`/`parent2_id` refuse to delete a hybrid's parent; `species_sources` cascade with their species and refuse a source's deletion; `names` cascade with their species, and their composite key `(species_id, source_id)` cascades with a species' source data, so a common name goes when its source's data does and a synonym (no source) stays; `article_tags` cascade with their article; `images` restrict a species' deletion (photos are removed through `Oaks.Images` first, so their files are cleaned up); `image_cleanups` have no foreign keys on purpose, so a cleanup outlives its image and species.
+- **Synonyms and common names are rows.** `names` holds a species' synonyms (`kind = 'synonym'`, no source) and its common names (`kind = 'common_name'`, with the source that gives the name), `position` ordering each list; uniqueness is two partial indexes, `(species_id, name)` for synonyms and `(species_id, source_id, name)` for common names. Article tags are rows too (`article_tags`). The old `species.synonyms`, `species_sources.local_names` and `articles.tags` columns are still there but unread; a later PR drops them.
+- **JSON in TEXT columns:** `species.external_links` and `taxa.links`, both cast through the `Oaks.Links` embedded schema (`{name, url, source}`, http(s) URLs only); arrays in `api_tokens` (scopes) and `image_cleanups` (file paths, and the ids of the import attempts the cleanup waits on). The species `hybrids`, `closely_related_to` and `subspecies_varieties` columns are still there but unread; a later PR drops them.
 - **Analytics** keeps raw `page_views` for 30 days after they are rolled up; the four daily tables have no Ecto schemas and are read and written through Ecto by table name; only the rollup's pending-day select and per-day delete are SQL.
 
 ## Web layer

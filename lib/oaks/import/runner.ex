@@ -288,12 +288,35 @@ defmodule Oaks.Import.Runner do
   end
 
   defp report_changes(changeset, row, action, shown) do
-    Map.new(changeset.changes, fn {field, value} ->
-      to = Map.get(shown, field, value)
-      change = if action == :create, do: to, else: %{"from" => Map.get(row, field), "to" => to}
+    final = Ecto.Changeset.apply_changes(changeset)
+
+    Map.new(changeset.changes, fn {field, _value} ->
+      to = Map.get(shown, field, final |> Map.get(field) |> report_value())
+
+      change =
+        if action == :create,
+          do: to,
+          else: %{"from" => row |> Map.get(field) |> report_value(), "to" => to}
+
       {Atom.to_string(field), change}
     end)
   end
+
+  # A JSON-encodable report value: an embedded schema (its changes are
+  # changesets) becomes a plain map, without Ecto's metadata.
+  defp report_value(%module{} = struct) do
+    if function_exported?(module, :__schema__, 1) do
+      struct
+      |> Map.from_struct()
+      |> Map.delete(:__meta__)
+      |> Map.new(fn {key, value} -> {Atom.to_string(key), report_value(value)} end)
+    else
+      struct
+    end
+  end
+
+  defp report_value(list) when is_list(list), do: Enum.map(list, &report_value/1)
+  defp report_value(value), do: value
 
   defp changeset_errors(changeset, error) do
     changeset
@@ -305,7 +328,34 @@ defmodule Oaks.Import.Runner do
     |> Enum.sort()
     |> Enum.flat_map(fn {field, messages} ->
       field = if field == :base, do: nil, else: Atom.to_string(field)
-      Enum.map(messages, &error.(field, &1))
+      flatten_errors(field, messages)
+    end)
+    |> Enum.map(fn {field, message} -> error.(field, message) end)
+  end
+
+  # An embed's errors come back as one map per entry, indexed; a valid entry
+  # is an empty map. Flatten them to `field[index].subfield` paths with plain
+  # messages, skipping the empty maps.
+  defp flatten_errors(field, messages) when is_list(messages) do
+    messages
+    |> Enum.with_index()
+    |> Enum.flat_map(fn
+      {%{} = nested, index} -> flatten_nested("#{field}[#{index}]", nested)
+      {message, _index} when is_binary(message) -> [{field, message}]
+    end)
+  end
+
+  defp flatten_nested(_path, map) when map == %{}, do: []
+
+  defp flatten_nested(path, map) when is_map(map) do
+    Enum.flat_map(map, fn {key, value} ->
+      child = "#{path}.#{key}"
+
+      cond do
+        is_map(value) -> flatten_nested(child, value)
+        is_list(value) -> flatten_errors(child, value)
+        true -> [{child, to_string(value)}]
+      end
     end)
   end
 

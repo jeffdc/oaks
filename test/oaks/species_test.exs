@@ -195,6 +195,42 @@ defmodule Oaks.SpeciesTest do
       assert Species.get_species_by_name(species.scientific_name) == nil
       assert Oaks.Repo.get(Oaks.Sources.SpeciesSource, link.id) == nil
     end
+
+    test "cascades to its names" do
+      species = species_fixture(synonyms: ["a synonym"])
+
+      assert {:ok, _} = Species.delete_species(species)
+      assert Species.synonyms(species.id) == []
+    end
+  end
+
+  describe "deleting a source's data on a species" do
+    test "removes its common names and leaves the synonyms" do
+      species = species_fixture(synonyms: ["a synonym"])
+      source = source_fixture()
+
+      species_source =
+        species_source_fixture(species, source, local_names: ["white oak"])
+
+      assert [%{name: "white oak"}] = Species.source_common_names(species.id, source.id)
+
+      assert {:ok, _} = Oaks.Sources.delete_species_source(species_source)
+
+      assert Species.source_common_names(species.id, source.id) == []
+      assert Species.synonyms(species) == ["a synonym"]
+    end
+  end
+
+  describe "references_to/1" do
+    test "returns the hybrids naming the species as a parent" do
+      parent = species_fixture()
+      other = species_fixture()
+      hybrid = hybrid_fixture(parent1_id: parent.id, parent2_id: other.id)
+
+      assert [%{scientific_name: name}] = Species.references_to(parent)
+      assert name == hybrid.scientific_name
+      assert Species.references_to(species_fixture()) == []
+    end
   end
 
   describe "change_species/2" do
@@ -252,12 +288,6 @@ defmodule Oaks.SpeciesTest do
       assert Species.find_synonym("borealis#{n}").id == rubra.id
       assert Species.find_synonym("×fernaldii#{n}").id == rubra.id
       assert Species.find_synonym("× fernaldii#{n}").id == rubra.id
-    end
-
-    test "matches structured name/author entries", %{n: n, rubra: rubra} do
-      set_synonyms(rubra, [%{"name" => "maxima#{n}", "author" => "(Marshall) Ashe"}])
-
-      assert Species.find_synonym("maxima#{n}").id == rubra.id
     end
 
     test "prefers an exact match over an author-suffixed one", %{n: n, alba: alba, rubra: rubra} do
@@ -462,9 +492,8 @@ defmodule Oaks.SpeciesTest do
   end
 
   defp set_synonyms(species, synonyms) do
+    {:ok, _rows} = Species.replace_synonyms(species, synonyms)
     species
-    |> Ecto.Changeset.change(synonyms: Jason.encode!(synonyms))
-    |> Oaks.Repo.update!()
   end
 
   # -- The data display contract (docs/species-photos-plan.md, Phase 4) --
@@ -515,7 +544,7 @@ defmodule Oaks.SpeciesTest do
 
   describe "default_source/1 and has_text?/1" do
     test "opens on the first row with any text, skipping blank and whitespace-only values" do
-      blank = row(3, "Oak Compendium", leaves: "  ", local_names: ~s(["", " "]))
+      blank = row(3, "Oak Compendium", leaves: "  ", common_names: [])
       texty = row(2, "Oaks of the World", range: "Missouri;")
 
       refute Species.has_text?(blank)
@@ -524,7 +553,7 @@ defmodule Oaks.SpeciesTest do
     end
 
     test "counts a common name alone as text" do
-      assert Species.has_text?(row(4, "Sibley", local_names: ~s(["Shumard Oak"])))
+      assert Species.has_text?(row(4, "Sibley", common_names: ["Shumard Oak"]))
     end
 
     test "falls back to the first row when none has text, and nil for none" do
@@ -536,9 +565,9 @@ defmodule Oaks.SpeciesTest do
 
   describe "common_name/1" do
     test "takes the first nonempty name of the first row in order that has one" do
-      oc = row(3, "Oak Compendium", local_names: ~s(["  "]))
-      ootw = row(2, "Oaks of the World", local_names: ~s(["", "Shumard's oak", "Other"]))
-      sibley = row(4, "Sibley", local_names: ~s(["Shumard Oak"]))
+      oc = row(3, "Oak Compendium", common_names: [])
+      ootw = row(2, "Oaks of the World", common_names: ["Shumard's oak", "Other"])
+      sibley = row(4, "Sibley", common_names: ["Shumard Oak"])
 
       assert Species.common_name([oc, ootw, sibley]) == {"Shumard's oak", ootw}
       assert Species.common_names(ootw) == ["Shumard's oak", "Other"]
@@ -546,6 +575,21 @@ defmodule Oaks.SpeciesTest do
 
     test "is nil when no row has a name" do
       assert Species.common_name([row(3, "Oak Compendium"), row(2, "Oaks of the World")]) == nil
+    end
+
+    test "follows the rows' position, through get_species_full/1" do
+      species = species_fixture()
+      source = source_fixture()
+      species_source_fixture(species, source)
+
+      {:ok, _} =
+        Species.replace_source_common_names(species.id, source.id, ["first oak", "second oak"])
+
+      full = Species.get_species_full(species.scientific_name)
+      rows = Species.ordered_sources(full.species_sources)
+
+      assert Species.common_name(rows) == {"first oak", hd(rows)}
+      assert Species.common_names(hd(rows)) == ["first oak", "second oak"]
     end
   end
 

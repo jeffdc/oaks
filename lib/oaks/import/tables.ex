@@ -22,6 +22,7 @@ defmodule Oaks.Import.Tables do
 
   alias Oaks.Sources.Source
   alias Oaks.Sources.SpeciesSource
+  alias Oaks.Species.Name
   alias Oaks.Species.Species
   alias Oaks.Taxonomy
   alias Oaks.Taxonomy.Taxon
@@ -69,6 +70,14 @@ defmodule Oaks.Import.Tables do
         name: "species_sources",
         schema: SpeciesSource,
         changeset: &SpeciesSource.changeset/2,
+        refs: %{species_id: "species", source_id: "sources"},
+        immutable_on_update: [],
+        prepare: nil
+      },
+      %{
+        name: "names",
+        schema: Name,
+        changeset: &Name.changeset/2,
         refs: %{species_id: "species", source_id: "sources"},
         immutable_on_update: [],
         prepare: nil

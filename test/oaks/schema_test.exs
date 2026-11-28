@@ -104,7 +104,9 @@ defmodule Oaks.SchemaTest do
       assert ss.species.scientific_name == species.scientific_name
       assert ss.source.name == source.name
       assert ss.is_preferred == true
-      assert ss.local_names == ~s(["white oak","eastern white oak"])
+
+      assert ss |> Oaks.Species.put_source_common_names() |> Oaks.Species.common_names() ==
+               ["white oak", "eastern white oak"]
     end
   end
 
@@ -117,7 +119,7 @@ defmodule Oaks.SchemaTest do
       assert loaded.slug == published.slug
       assert loaded.is_published == true
       assert loaded.author == "Jeff"
-      assert loaded.tags == ~s(["guide"])
+      assert Oaks.Articles.tags(loaded) == ["guide"]
 
       assert Repo.get!(Article, draft.id).is_published == false
     end

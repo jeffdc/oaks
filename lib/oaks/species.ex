@@ -13,9 +13,10 @@ defmodule Oaks.Species do
 
   alias Ecto.Multi
   alias Oaks.Images
+  alias Oaks.Links
   alias Oaks.Repo
   alias Oaks.Sources.{Source, SpeciesSource}
-  alias Oaks.Species.References
+  alias Oaks.Species.Name
   alias Oaks.Species.Species
   alias Oaks.Taxonomy
 
@@ -41,6 +42,7 @@ defmodule Oaks.Species do
     |> species_filter_query()
     |> maybe_filter_search(params["search"])
     |> order_by([s], asc: s.scientific_name)
+    |> preload(names: ^names_query())
     |> Repo.all()
   end
 
@@ -67,6 +69,7 @@ defmodule Oaks.Species do
       |> order_by([s], asc: s.scientific_name)
       |> limit(^limit)
       |> offset(^offset)
+      |> preload(names: ^names_query())
       |> Repo.all()
 
     {results, count}
@@ -92,9 +95,11 @@ defmodule Oaks.Species do
         nil
 
       species ->
-        Repo.preload(species, [
+        species
+        |> Repo.preload([
           :parent1,
           :parent2,
+          names: names_query(),
           species_sources:
             from(ss in SpeciesSource,
               join: s in Source,
@@ -103,7 +108,14 @@ defmodule Oaks.Species do
               preload: [source: s]
             )
         ])
+        |> put_common_names()
     end
+  end
+
+  # The names of one species, in the order the editor sees them: by
+  # position, then id for rows written before positions existed.
+  defp names_query do
+    from(n in Name, order_by: [asc: n.position, asc: n.id])
   end
 
   @doc """
@@ -113,7 +125,7 @@ defmodule Oaks.Species do
   def get_species_with_parents(name) do
     case Repo.get_by(Species, scientific_name: name) do
       nil -> nil
-      species -> Repo.preload(species, [:parent1, :parent2])
+      species -> Repo.preload(species, [:parent1, :parent2, names: names_query()])
     end
   end
 
@@ -128,7 +140,8 @@ defmodule Oaks.Species do
     from(s in Species,
       where: fragment("lower(?) LIKE ? ESCAPE '\\'", s.scientific_name, ^search_term),
       order_by: [asc: s.scientific_name],
-      limit: ^limit
+      limit: ^limit,
+      preload: [names: ^names_query()]
     )
     |> Repo.all()
   end
@@ -155,37 +168,31 @@ defmodule Oaks.Species do
         words
         |> List.last()
         |> synonym_candidates()
-        |> Enum.map(&{best_synonym_match(&1, target), &1})
+        |> Enum.map(fn {species, synonym} -> {synonym_match_rank(synonym, target), species} end)
         |> Enum.reject(fn {rank, _species} -> is_nil(rank) end)
         |> Enum.min_by(fn {rank, _species} -> rank end, fn -> {nil, nil} end)
         |> elem(1)
     end
   end
 
-  # Coarse SQL prefilter on one word of the name; exact matching happens in Elixir.
+  # Coarse SQL prefilter on one word of the name; exact matching happens in
+  # Elixir. Rows come in species id order, so a tie keeps the lowest id, as
+  # before.
   defp synonym_candidates(word) do
     search = "%#{escape_like(word)}%"
 
-    from(s in Species,
-      where: fragment("lower(?) LIKE ? ESCAPE '\\'", s.synonyms, ^search),
-      order_by: s.id
+    from(n in Name,
+      join: s in Species,
+      on: s.id == n.species_id,
+      where: n.kind == "synonym",
+      where: fragment("lower(?) LIKE ? ESCAPE '\\'", n.name, ^search),
+      order_by: [asc: s.id, asc: n.position, asc: n.id],
+      select: {s, n.name}
     )
     |> Repo.all()
   end
 
   # Returns 0 for an exact match, 1 for name + author, nil for no match.
-  defp best_synonym_match(species, target) do
-    species.synonyms
-    |> parse_json_array()
-    |> Enum.map(&synonym_match_rank(&1, target))
-    |> Enum.reject(&is_nil/1)
-    |> Enum.min(fn -> nil end)
-  end
-
-  defp synonym_match_rank(%{"name" => name}, target) when is_binary(name) do
-    if normalize_synonym_name(name) == target, do: 0
-  end
-
   defp synonym_match_rank(entry, target) when is_binary(entry) do
     entry = String.trim(entry)
     normalized = normalize_synonym_name(entry)
@@ -359,13 +366,110 @@ defmodule Oaks.Species do
   end
 
   @doc """
-  Returns a source row's common names: its stored list, without blank
-  entries, trimmed.
+  Returns a source row's common names, in order. The row carries them after
+  `get_species_full/1` or `put_source_common_names/1` loaded them.
   """
   @spec common_names(SpeciesSource.t()) :: [String.t()]
-  def common_names(%SpeciesSource{local_names: names}) do
-    names |> parse_name_list() |> Enum.map(&String.trim/1) |> Enum.reject(&(&1 == ""))
+  def common_names(%SpeciesSource{common_names: names}), do: names
+
+  @doc """
+  Returns a species' synonyms, in order.
+  """
+  @spec synonyms(Species.t() | integer() | [Name.t()]) :: [String.t()]
+  def synonyms(%Species{} = species), do: synonyms(list_names(species))
+  def synonyms(id) when is_integer(id), do: synonyms(list_names(id))
+
+  def synonyms(names) when is_list(names) do
+    for %Name{kind: "synonym", name: name} <- names, do: name
   end
+
+  @doc """
+  Returns a species' name rows, ordered by position. Uses the preloaded
+  association when the species has one, and queries otherwise.
+  """
+  @spec list_names(Species.t() | integer()) :: [Name.t()]
+  def list_names(%Species{id: nil}), do: []
+
+  def list_names(%Species{names: %Ecto.Association.NotLoaded{}} = species),
+    do: list_names(species.id)
+
+  def list_names(%Species{names: names}), do: names
+
+  def list_names(id) when is_integer(id) do
+    from(n in names_for(id), order_by: [asc: n.position, asc: n.id])
+    |> Repo.all()
+  end
+
+  @doc """
+  Returns one species source row's common name rows, in order.
+  """
+  @spec source_common_names(integer(), integer()) :: [Name.t()]
+  def source_common_names(species_id, source_id) do
+    from(n in names_for(species_id),
+      where: n.kind == "common_name" and n.source_id == ^source_id,
+      order_by: [asc: n.position, asc: n.id]
+    )
+    |> Repo.all()
+  end
+
+  @doc """
+  Returns the text the species form shows for its synonyms: a JSON array,
+  or nil for none.
+  """
+  @spec synonyms_text(Species.t() | integer()) :: String.t() | nil
+  def synonyms_text(species), do: species |> synonyms() |> Name.format_text()
+
+  @doc """
+  Returns the text the source form shows for its common names.
+  """
+  @spec common_names_text(SpeciesSource.t()) :: String.t() | nil
+  def common_names_text(species_source),
+    do: species_source |> common_names() |> Name.format_text()
+
+  @doc """
+  Groups name rows into each source's common names, in order.
+  """
+  @spec common_names_by_source([Name.t()]) :: %{integer() => [String.t()]}
+  def common_names_by_source(names) do
+    names
+    |> Enum.filter(&(&1.kind == "common_name"))
+    |> Enum.group_by(& &1.source_id, & &1.name)
+  end
+
+  @doc """
+  Fills each of a species' source rows with its common names from the
+  species' name rows.
+  """
+  @spec put_common_names(Species.t()) :: Species.t()
+  def put_common_names(%Species{species_sources: species_sources} = species)
+      when is_list(species_sources) do
+    by_source = species |> list_names() |> common_names_by_source()
+
+    species_sources =
+      Enum.map(species_sources, fn ss ->
+        %{ss | common_names: Map.get(by_source, ss.source_id, [])}
+      end)
+
+    %{species | species_sources: species_sources}
+  end
+
+  def put_common_names(%Species{} = species), do: species
+
+  @doc """
+  Fills one source row's common names from a species' name rows, for the
+  source form.
+  """
+  @spec put_source_common_names(SpeciesSource.t()) :: SpeciesSource.t()
+  def put_source_common_names(%SpeciesSource{species_id: species_id, source_id: source_id} = ss) do
+    names =
+      species_id
+      |> source_common_names(source_id)
+      |> Enum.map(& &1.name)
+
+    %{ss | common_names: names, local_names: Name.format_text(names)}
+  end
+
+  defp names_for(species_id), do: from(n in Name, where: n.species_id == ^species_id)
 
   @doc """
   Returns the common name for a species' title, with the row that supplies
@@ -495,68 +599,158 @@ defmodule Oaks.Species do
   @spec change_species(Species.t(), map()) :: Ecto.Changeset.t()
   def change_species(%Species{} = species, attrs \\ %{}) do
     attrs = Map.new(attrs)
+    species = put_synonym_text(species)
 
     species
     |> Species.changeset(attrs)
+    |> Name.cast_text(:synonyms, attrs)
     |> put_parent_name_defaults(species, attrs)
     |> resolve_parent_names(attrs)
     |> Species.validate_parents({:parent1_name, :parent2_name})
   end
 
+  # The edit form shows the species' synonyms as text, as it did when the
+  # column held it.
+  defp put_synonym_text(%Species{id: nil} = species), do: %{species | synonyms: nil}
+  defp put_synonym_text(%Species{} = species), do: %{species | synonyms: synonyms_text(species)}
+
   @doc """
-  Creates a species.
+  Creates a species and its synonyms.
 
   Returns `{:ok, species}` on success, `{:error, changeset}` on failure.
   """
   @spec create_species(map()) :: {:ok, Species.t()} | {:error, Ecto.Changeset.t()}
   def create_species(attrs) do
-    %Species{}
-    |> change_species(attrs)
-    |> Repo.insert()
+    changeset = change_species(%Species{}, attrs)
+    names = Name.changed_list(changeset, :synonyms) || []
+
+    Multi.new()
+    |> Multi.insert(:species, changeset)
+    |> Multi.run(:names, fn _repo, %{species: species} ->
+      replace_synonyms(species, names)
+    end)
+    |> commit_species()
   end
 
   @doc """
-  Updates a species.
+  Updates a species and, when the form changed them or the name changed,
+  its synonyms.
 
-  A rename changes only this row and keeps the old name as a synonym so
-  existing links still resolve. The parents' keys are untouched.
+  A rename changes only this row and adds the old name as a synonym (once,
+  matched by `Name.key/1`) so existing links still resolve. The parents'
+  keys are untouched.
 
   Returns `{:ok, species}` on success, `{:error, changeset}` on failure.
   """
   @spec update_species(Species.t(), map()) :: {:ok, Species.t()} | {:error, Ecto.Changeset.t()}
   def update_species(%Species{} = species, attrs) do
     changeset = change_species(species, attrs)
+    changed_names = Name.changed_list(changeset, :synonyms)
+    renamed? = renamed?(changeset, species)
 
-    case Ecto.Changeset.fetch_change(changeset, :scientific_name) do
-      {:ok, new_name} when changeset.valid? ->
-        if References.key(new_name) == References.key(species.scientific_name),
-          do: Repo.update(changeset),
-          else: rename_species(species, changeset, new_name)
-
-      _ ->
+    cond do
+      not changeset.valid? ->
         Repo.update(changeset)
+
+      is_nil(changed_names) and not renamed? ->
+        Repo.update(changeset)
+
+      true ->
+        names = changed_names || synonyms(species)
+        names = if renamed?, do: add_old_name(names, species.scientific_name), else: names
+
+        Multi.new()
+        |> Multi.update(:species, changeset)
+        |> Multi.run(:names, fn _repo, %{species: updated} ->
+          replace_synonyms(updated, names)
+        end)
+        |> commit_species()
     end
   end
 
-  defp rename_species(species, changeset, _new_name) do
-    old_name = species.scientific_name
+  defp renamed?(changeset, species) do
+    case Ecto.Changeset.fetch_change(changeset, :scientific_name) do
+      {:ok, new_name} -> Name.key(new_name) != Name.key(species.scientific_name)
+      :error -> false
+    end
+  end
 
-    synonyms = References.decode(Ecto.Changeset.get_field(changeset, :synonyms))
+  defp add_old_name(names, old_name) do
+    if Enum.any?(names, &(Name.key(&1) == Name.key(old_name))),
+      do: names,
+      else: names ++ [old_name]
+  end
 
-    known? =
-      Enum.any?(synonyms, &(is_binary(&1) and References.key(&1) == References.key(old_name)))
+  defp commit_species(multi) do
+    case Repo.transaction(multi) do
+      {:ok, %{species: species}} ->
+        {:ok, Repo.preload(species, [names: names_query()], force: true)}
 
-    changeset =
-      if known?,
-        do: changeset,
-        else:
-          Ecto.Changeset.put_change(
-            changeset,
-            :synonyms,
-            References.encode(synonyms ++ [old_name])
-          )
+      {:error, :species, changeset, _} ->
+        {:error, changeset}
 
-    Repo.update(changeset)
+      {:error, :names, changeset, _} ->
+        {:error, changeset}
+    end
+  end
+
+  @doc """
+  Replaces a species' synonyms with `names`, in the given order.
+  """
+  @spec replace_synonyms(Species.t(), [String.t()]) ::
+          {:ok, [Name.t()]} | {:error, Ecto.Changeset.t()}
+  def replace_synonyms(%Species{} = species, names) do
+    replace_names(species.id, "synonym", nil, names)
+  end
+
+  @doc """
+  Replaces one source's common names on a species with `names`, in order.
+  """
+  @spec replace_source_common_names(integer(), integer(), [String.t()]) ::
+          {:ok, [Name.t()]} | {:error, Ecto.Changeset.t()}
+  def replace_source_common_names(species_id, source_id, names) do
+    replace_names(species_id, "common_name", source_id, names)
+  end
+
+  defp replace_names(species_id, kind, source_id, names) do
+    Repo.transaction(fn ->
+      query = from(n in Name, where: n.species_id == ^species_id and n.kind == ^kind)
+
+      query =
+        if is_nil(source_id),
+          do: where(query, [n], is_nil(n.source_id)),
+          else: where(query, [n], n.source_id == ^source_id)
+
+      Repo.delete_all(query)
+
+      case insert_names(species_id, kind, source_id, names) do
+        {:ok, rows} -> rows
+        {:error, changeset} -> Repo.rollback(changeset)
+      end
+    end)
+  end
+
+  defp insert_names(species_id, kind, source_id, names) do
+    names
+    |> Enum.with_index()
+    |> Enum.reduce_while({:ok, []}, fn {name, position}, {:ok, rows} ->
+      attrs = %{
+        species_id: species_id,
+        kind: kind,
+        name: name,
+        source_id: source_id,
+        position: position
+      }
+
+      case Repo.insert(Name.changeset(%Name{}, attrs)) do
+        {:ok, row} -> {:cont, {:ok, [row | rows]}}
+        {:error, changeset} -> {:halt, {:error, changeset}}
+      end
+    end)
+    |> case do
+      {:ok, rows} -> {:ok, Enum.reverse(rows)}
+      {:error, changeset} -> {:error, changeset}
+    end
   end
 
   @doc """
@@ -635,8 +829,8 @@ defmodule Oaks.Species do
       taxon_id: species.taxon_id,
       parent1_id: species.parent1_id,
       parent2_id: species.parent2_id,
-      synonyms: parse_json_array(species.synonyms),
-      external_links: parse_json_array(species.external_links)
+      synonyms: synonyms(species),
+      external_links: Enum.map(species.external_links, &Links.to_map/1)
     }
   end
 
@@ -646,6 +840,7 @@ defmodule Oaks.Species do
   @spec to_full_map(Species.t()) :: map()
   def to_full_map(species) do
     base = to_map(species)
+    common_names = species |> list_names() |> common_names_by_source()
 
     sources =
       Enum.map(species.species_sources, fn ss ->
@@ -654,7 +849,7 @@ defmodule Oaks.Species do
           source_name: ss.source.name,
           source_url: ss.source.url,
           is_preferred: ss.is_preferred,
-          local_names: parse_json_array(ss.local_names),
+          local_names: Map.get(common_names, ss.source_id, []),
           range: ss.range,
           growth_habit: ss.growth_habit,
           leaves: ss.leaves,
@@ -737,7 +932,7 @@ defmodule Oaks.Species do
     end)
   end
 
-  # Resolves the typed parent names to keys, matching as References.key/1
+  # Resolves the typed parent names to keys, matching as Name.key/1
   # does (case, spacing and the hybrid sign). A name that matches nothing is
   # a field error, not a silent blank; a blank name clears the key. The names
   # come from the submitted attributes, since Ecto drops an empty string
@@ -756,7 +951,7 @@ defmodule Oaks.Species do
         Species
         |> select([s], {s.id, s.scientific_name})
         |> Repo.all()
-        |> Map.new(fn {id, name} -> {References.key(name), id} end)
+        |> Map.new(fn {id, name} -> {Name.key(name), id} end)
 
       Enum.reduce(pairs, changeset, fn {field, name}, changeset ->
         resolve_parent_name(changeset, by_key, field, name)
@@ -769,7 +964,7 @@ defmodule Oaks.Species do
       name == "" ->
         Ecto.Changeset.put_change(changeset, :"#{field}_id", nil)
 
-      id = Map.get(by_key, References.key(name)) ->
+      id = Map.get(by_key, Name.key(name)) ->
         Ecto.Changeset.put_change(changeset, :"#{field}_id", id)
 
       true ->
@@ -813,22 +1008,4 @@ defmodule Oaks.Species do
   defp parse_int(_val), do: nil
 
   defp like_pattern(term), do: "%#{escape_like(String.downcase(term))}%"
-
-  @doc """
-  Parses a JSON list of names, keeping only string entries so malformed
-  stored data can't crash callers that treat entries as names.
-  """
-  @spec parse_name_list(String.t() | nil) :: [String.t()]
-  def parse_name_list(value), do: value |> parse_json_array() |> Enum.filter(&is_binary/1)
-
-  @doc false
-  def parse_json_array(nil), do: []
-  def parse_json_array(""), do: []
-
-  def parse_json_array(str) when is_binary(str) do
-    case Jason.decode(str) do
-      {:ok, list} when is_list(list) -> list
-      _ -> []
-    end
-  end
 end

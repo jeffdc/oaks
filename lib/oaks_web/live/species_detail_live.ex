@@ -297,12 +297,8 @@ defmodule OaksWeb.SpeciesDetailLive do
               Synonyms<:note>{count_label(length(@synonyms), "name")}</:note>
             </.section_heading>
             <.comma_list>
-              <:item :for={{name, author} <- @synonyms}>
-                <.sci_name
-                  name={name}
-                  author={author}
-                  abbreviate
-                />
+              <:item :for={name <- @synonyms}>
+                <.sci_name name={name} abbreviate />
               </:item>
             </.comma_list>
           </section>
@@ -317,7 +313,7 @@ defmodule OaksWeb.SpeciesDetailLive do
           <section id="species-external-links">
             <.section_heading>External links</.section_heading>
             <.ruled_rows>
-              <:row :for={link <- @external_links} href={link.url} note={link_host(link.url)}>
+              <:row :for={link <- @external_links} href={link.url} note={Oaks.Links.host(link.url)}>
                 {link.name}
               </:row>
             </.ruled_rows>
@@ -615,7 +611,7 @@ defmodule OaksWeb.SpeciesDetailLive do
       siblings: siblings_menu(species, band_ranks),
       images: Images.list_for_species(species),
       hybrids: Species.hybrids_with_other_parent(species),
-      synonyms: species.synonyms |> Species.parse_json_array() |> Enum.map(&name_and_authority/1),
+      synonyms: Species.synonyms(species),
       external_links: external_links(species),
       sources: sources,
       common_name: Species.common_name(sources),
@@ -740,15 +736,9 @@ defmodule OaksWeb.SpeciesDetailLive do
   # The species' stored links, then iNaturalist and Wikipedia, by name.
   defp external_links(species) do
     stored =
-      species.external_links
-      |> Species.parse_json_array()
-      |> Enum.flat_map(fn
-        %{"name" => name, "url" => url} when is_binary(name) and is_binary(url) ->
-          [%{name: name, url: url}]
-
-        _ ->
-          []
-      end)
+      for %{name: name, url: url} <- species.external_links,
+          is_binary(name) and is_binary(url),
+          do: %{name: name, url: url}
 
     auto = [
       %{
@@ -764,27 +754,6 @@ defmodule OaksWeb.SpeciesDetailLive do
     ]
 
     Enum.sort_by(stored ++ auto, &String.downcase(&1.name))
-  end
-
-  # A synonym or variety is {name, authority}. Stored as a string, it keeps
-  # its authority in the name, which sci_name splits off itself.
-  defp name_and_authority(syn) when is_binary(syn), do: {syn, nil}
-
-  defp name_and_authority(%{"name" => name, "author" => author})
-       when is_binary(author) and author != "",
-       do: {name, author}
-
-  defp name_and_authority(%{"name" => name}), do: {name, nil}
-  defp name_and_authority(other), do: {inspect(other), nil}
-
-  defp link_host(url) do
-    case URI.parse(url) do
-      %URI{host: host} when is_binary(host) and host != "" ->
-        String.replace_prefix(host, "www.", "")
-
-      _ ->
-        nil
-    end
   end
 
   # The page's address as a reader would copy it: only spaces encoded, so

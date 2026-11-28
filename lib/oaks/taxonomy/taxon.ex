@@ -10,6 +10,8 @@ defmodule Oaks.Taxonomy.Taxon do
   import Ecto.Changeset
   import Oaks.ChangesetHelpers
 
+  alias Oaks.Links
+
   @valid_levels ~w(genus subgenus section subsection complex)
   @required_fields [:name, :level]
 
@@ -21,7 +23,8 @@ defmodule Oaks.Taxonomy.Taxon do
     field :author, :string
     field :content, :string
     field :content_updated_at, :string
-    field :links, :string
+
+    embeds_many :links, Links, on_replace: :delete
 
     belongs_to :parent, __MODULE__, foreign_key: :parent_id
 
@@ -31,7 +34,8 @@ defmodule Oaks.Taxonomy.Taxon do
 
   def changeset(taxon, attrs) do
     taxon
-    |> cast(attrs, [:name, :level, :parent_id, :author, :content, :content_updated_at, :links])
+    |> cast(attrs, [:name, :level, :parent_id, :author, :content, :content_updated_at])
+    |> cast_embed(:links)
     |> trim_strings()
     |> validate_required(@required_fields)
     |> validate_inclusion(:level, @valid_levels)
