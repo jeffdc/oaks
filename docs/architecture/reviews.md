@@ -4,6 +4,54 @@ One entry per periodic review of the code against [README.md](README.md) and [ru
 
 A review runs with heartwood's architecture reviewer: `MIX_ENV=test mix heartwood.architecture` writes the packet (the commits since this file last changed, the context graph from `mix xref`, every ratchet against its baseline, heartwood's version, oaks' questions in `dev/guardrails/architecture.md`, and these docs), and Jeff gives it to several models. Each records its report in `.git/oaks-architecture/<run>/<model>.md`; Jeff combines them into one entry here, where a finding several models raise carries more weight. Committing the entry starts the next review's range.
 
+## 2026-11-28: Second periodic review
+
+Run `2026-11-28-c886d8e`, main at c886d8e, covering the 53 commits since the first review: the architecture groundwork's PRs 1 to 5 (the public API off the air, merge removed, links by key, the hybrid placements, names, tags and links as rows), the canonical host redirect, and the toast and photo-batch backlog items. One model reviewed it, claude-opus-5-5. A second, Codex (gpt-6-astra), hit its plan's usage limit before it could report, so no finding here was raised independently by two models. The fixes marked below landed in #56 (7b85c27, 0a16594, 47fd571, 6e6de65), which also corrected the baselines and docs listed under Doc drift.
+
+### Rule violations
+
+1. **W6, client details and paths in production's crash logs.** Since production logs JSON (a200e53), Bandit logs every 5xx with the request's `conn` in the metadata, and LoggerJSON's `Basic` formatter turns any `conn` into the client's IP address, user agent and path, whatever its `metadata:` option. That broke the privacy page's promise that IP addresses are never logged, and a crash on a setup link would have logged its live token. **Fixed** (7b85c27): `OaksWeb.LogFormatter` drops the `conn` first, and `log_formatter_test.exs` formats a Bandit-shaped crash as production does.
+2. **W6, a setup token on the public analytics page.** The analytics plug stored the path of any non-redirect GET, errors included, and `/analytics` lists the paths that errored, so a 500 on a setup link would have published its token. **Fixed** (7b85c27): the plug and the LiveView hook skip `/users`.
+3. **S1, new crossings from the names work**: `Name`'s changeset queries `species_sources`, `Name` belongs to `Source`, Sources calls `Name` directly, `SpeciesSource` carries virtual names filled by Species, Search reads `names`, and deleting a source's data on a species deletes its common names through the composite key. Also `Species` belongs to `Taxon`, unused by any preload. **Recorded** in S1's baseline (47fd571). **Open:** with the keys landed, Taxonomy's remaining reads of `species` (accepted on 2026-11-26 "until the foreign keys land") could become public Species functions.
+4. **T1, two new tests read the seeded "Quercus" subgenus**, one of them in `species_detail_live_test.exs`'s main setup. **Fixed** (47fd571): they build their own taxa. The two older cases from the first review remain, recorded in T1's baseline.
+5. **U8, the dev gallery calls `photo_viewer/1` directly** (`dev_components_live.ex`), where COMPONENTS.md says pages use `<.species_photos>`. Dev only. **Open.**
+6. **U1, page-made markup beyond the baseline**, all older than the first review: three hand-made `oc-hint` paragraphs (`<.input>` has no hint attribute, a library gap), a raw hidden input that `<.input type="hidden">` covers, `oc-empty` applied by hand in four places, and four page-local empty states. **Open:** the library needs a hint on `<.input>` and an empty-state component, or `<.no_statement>` named as one.
+
+### Bugs found
+
+1. **The toast closed open dialogs and menus.** The toast timer (#53) dismissed with `el.click()`, which bubbled out as a click outside every open dialog and Edit menu. The reviewer read this from the code; it was confirmed in a browser before the fix. **Fixed** (0a16594): the timer runs the toast's own `phx-click` through `liveSocket.execJS`.
+2. **A second genus or a repeated article tag raised instead of returning a changeset error.** Both `unique_constraint` calls named their indexes, but SQLite reports a unique failure by its columns, so ecto_sqlite3's name never matched. **Fixed** (47fd571), each with a test that raised before.
+
+### Proposed rules
+
+Open: Jeff adopts or rejects each.
+
+1. **A unique constraint never names its index.** Check: a pattern ratchet for `unique_constraint(` with `name:` in `lib/` (now 0), or a test per unique index that inserts a duplicate through its changeset.
+2. **Changesets don't query the database.** `Name.changeset/2` is the only schema in `lib/oaks` that reads the Repo, and the import inherits that query. Check: a pattern ratchet for `Repo` in schema modules (baseline 1).
+3. **What a context adds to a write, the import runs too** (proposed on 2026-11-26), with new evidence: names normalisation and positions run only in the context, so an import can write repeated positions; `stamp_taxon_content/2` is still a copy of Taxonomy's. The stale reason in `import/tables.ex`'s moduledoc is **fixed** (47fd571). Check: as proposed, a test per importable table comparing the context's write with the import's.
+4. **No synthetic clicks to run LiveView commands.** Check: a pattern ratchet for `.click()` in `assets/js` (now 0), hinting at `liveSocket.execJS`.
+5. **One list of what is code.** CI's push trigger lists code paths by hand, while pull requests use heartwood's classifier over `HEARTWOOD_PROSE`, and the two disagree (`.dockerignore`, `Makefile`, `.formatter.exs` and others count as code for a PR but don't run CI, or deploy, on main). Check: the push trigger uses the same `changes` job.
+
+### Checks to build
+
+Open, each its own change:
+
+1. **T1:** build the test template without `test_seeds.sql` and run `mix test`; once the two older cases are fixed, the seeds file can go.
+2. **W1:** the generic forged-event test proposed on 2026-11-26 is still unbuilt. The three delete flows with no test at all now have one (47fd571). The scope check has three styles (inline, `!= nil`, two private `editor?/1` copies) beside an unused `UserAuth.editor?/1`; one helper would make a pattern check possible.
+3. **W6:** done (`log_formatter_test.exs`, 7b85c27).
+4. **U5:** a Conformance count of hex literals outside `tokens.css`; the manual baseline had drifted (re-counted in 47fd571).
+5. **D1, D2, S2, U7:** still the pattern ratchet proposed on 2026-11-26.
+
+### Doc drift
+
+Fixed in #56: README's logging (JSON in production, minus the `conn`), the prod compile and prose-only skips under Delivery and in rules.md's "Checks that exist", the names crossings under Dependencies, `flash.js` under Front end, W3's spec test, U5's count, S1's dropped Search entry, and moved line numbers in S1, S2, D1, U2 and W6. Still open: the dependency diagram is dated 2026-11-26.
+
+### Not confirmed
+
+1. Whether an S3 error that the workers `inspect` into `last_error` and the log carries the access key ID: ExAws returns the full response body, and a `SignatureDoesNotMatch` body names `AWSAccessKeyId`. A request signed with a wrong secret would settle it.
+2. Whether `/taxonomy` should handle a missing genus row at all: `taxonomy_live.ex` allows `nil` and then reads `genus.name`, though the migration guarantees one genus.
+3. Whether a non-API GET on an `api.` host is recorded as a 410 page view, since the analytics plug runs before `ApiHost`. A request test on an `api.` host would settle it.
+
 ## 2026-11-26: First periodic review
 
 Run `2026-11-26-29659fc`, main at 29659fc, with two models: claude-opus-5-5 and gpt-6. The four commits since the baseline only changed docs and moved heartwood to v0.1.1, so this review found what the baseline missed rather than anything new. **(both)** marks a finding both models raised on their own. The baselines in rules.md and the drift in README.md are corrected in the same commit as this entry.
