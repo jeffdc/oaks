@@ -62,6 +62,13 @@ defmodule OaksWeb.Plugs.AnalyticsTest do
       refute Analytics.should_track?(conn, browser_ua())
     end
 
+    test "returns false for /users paths, even a setup link that errored" do
+      for path <- ["/users/log-in", "/users/setup/SECRETTOKEN", "/users/settings/api-tokens"] do
+        conn = %{new_conn(:get, path) | status: 500}
+        refute Analytics.should_track?(conn, browser_ua()), "expected #{path} to be skipped"
+      end
+    end
+
     test "returns false for /favicon.ico" do
       conn = new_conn(:get, "/favicon.ico")
       refute Analytics.should_track?(conn, browser_ua())
