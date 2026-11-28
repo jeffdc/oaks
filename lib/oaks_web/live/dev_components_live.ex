@@ -284,7 +284,10 @@ defmodule OaksWeb.DevComponentsLive do
           </section>
 
           <section>
-            <.section_heading id="notices">Notices</.section_heading>
+            <.section_heading id="notices">
+              Notices
+              <:note>the info notice leaves after five seconds; the error stays until closed</:note>
+            </.section_heading>
             <div class="grid gap-s3 [&_.oc-flash]:static [&_.oc-flash]:w-full">
               <.flash id="gallery-flash-info" kind={:info}>Source saved.</.flash>
               <.flash id="gallery-flash-error" kind={:error} title="Something went wrong!">

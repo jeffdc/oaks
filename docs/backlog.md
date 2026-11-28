@@ -10,7 +10,6 @@ Known bugs and ideas that belong to no plan. When one is picked up it moves into
 - **A login rate-limit test fails on repeated runs.** In `test/oaks_web/controllers/user_session_controller_test.exs`, "too many code attempts are refused" uses the fixed IP 192.0.2.77, whose in-memory `LoginLimiter` counts survive across passes of `mix test --repeat-until-failure` in one VM, so a later pass's password step is refused (302 instead of 200).
 - **Sandbox noise in the test log.** Test runs log `Exqlite.Connection disconnected: client exited` in about 6 of 9 runs and `cannot find ownership process` in about 1 of 30, because LiveViews and Tasks outlive the sandbox owner (`test/support/data_case.ex`). Done when repeated `mix test` runs show neither message.
 - **Tests copy the login helper.** Seven test files each define `defp authenticated_conn`, duplicating ConnCase's `register_and_log_in_user`.
-- **The toast after an update never times out.** After any save, the flash (`CoreComponents.flash/1`, `.oc-flash`) stays up until Jeff closes it; it should dismiss itself after a few seconds (Jeff, 2026-11-28). It has only its close button today, so a timer needs a hook (the CSP allows no inline script). Decide whether error flashes should stay until closed.
 
 ## Ideas
 
