@@ -2,6 +2,8 @@
 
 Phase 9 of the [Facts expansion](README.md). Jeff writes structured entries from his material. Needs Taxonomy and Material and observations.
 
+**2026-11-29: to be replaced by the workbench design session** ([decision](../architecture/decisions.md)). The editor becomes the species workbench, where Jeff fills in the traits and writes the prose; the Entries model below (versions, provenance spans, the import refusing entry text) is dropped in favour of description facts.
+
 ## Done when
 
 - Jeff can open a taxon, see pre-existing text marked by provenance, insert his material verbatim, write, mark sections written and publish them (prototype `ed-entry`).

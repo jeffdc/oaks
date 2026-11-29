@@ -1,0 +1,30 @@
+# Species workbench
+
+The design session that comes before any more code in the [Facts expansion](README.md) (Jeff, 2026-11-29; [decision](../architecture/decisions.md)). The workbench is Jeff's console for one species: he populates its structured traits and writes its prose, with what every other source says, his material and external references (BONAP maps, floras) at hand. It should be information dense, quick to navigate and well tooled, like a skilled woodworker's workspace. Designing it tests the data model: if the workbench can't be built on the model, the model is wrong.
+
+## Decided (Jeff, 2026-11-29)
+
+- **A species entry is structured traits and open-ended prose.** Traits sit under a part path (leaves: shape, vestiture of the upper and lower surface and petiole, lobes, vein axil domatia; bark: color, texture; acorn: cap shape, vestiture, scales; nut shape, vestiture) and must support filtering in the ID tool. The exact vocabulary can wait.
+- **Facts follow gallformers' model:** a fact is the claim, each source's statement is an attribution on it, newer work wins once Jeff accepts it, prose is each source's description fact. Seeing what other sources say about a species, and bringing that data in, is a large part of the workbench, even though few sources are newer than Jeff's.
+- **A printed field guide** from Jeff's prose and facts is the long-term goal.
+- **Material** is everything the entries are synthesized from: the site's existing text, Jeff's iNat comments and ID remarks, the book draft, the research spreadsheet, and more later.
+- **Test species:** *Quercus nigra* first, *Q. montana* as the contrast.
+- **Jeff's earlier review is kept:** his keep/drop sorting, rescues, contradiction calls and review notes from the 2026-11 pass (in `compendium-notes/`) carry forward, re-pointed at the original texts rather than the agent paraphrases they were made on.
+- **The 2026-11 sorting table and tree were for a one-time pass** and are not a model for the everyday tool.
+- **The research spreadsheet's "Lobatae Lobes" and "Quercus 2nd" sheets are Jeff's own data:** lobes per side, and secondary veins per side, which sometimes but not always line up with lobes.
+
+## What the material holds (2026-11-29)
+
+- **The site** (production copy): 125 species with Oak Compendium text (median 176 characters, mostly comparative ID notes, with a "Lobes per side" line); Oaks of the World on 514 species (semicolon-delimited, close to structured, no bark, twigs or buds); Sibley on 47 (short bullets, inches); one Sargent row.
+- **Jeff's iNat material** (`compendium-notes/data/snippets.jsonl`): 4,111 usable texts (874K characters) from 2020 to 2026 across 111 species, 100 to 350 for the best-covered. Mostly diagnostic comparisons tied to one observation, often hedged; few general descriptions. Each is tied to a taxon by Jeff's ID on the observation, the community ID or a mention, which is weaker for comparisons; 1,142 are tied only to sect. *Lobatae*.
+- **The book draft** (Scrivener, `Oaks.scriv`): a 91-species skeleton by region and section with about 10 real eastern accounts, no headings such as Leaves or Bark; the "Learning the Oaks" chapters (taxonomy, terminology, documenting what you see).
+- **The research spreadsheet** (`Oak Research.xlsx`): literature values from 13 named works for *laurifolia*, *hemisphaerica*, *nigra* and *phellos*, in 17 columns that are a first draft of a trait vocabulary (leaf width and length, petiole and its vestiture, domatia, margins, vestiture, shape, bud size and description, twigs, acorn, acorn length, cup, scales, bark); ranges written as "(2)3-4(5)" and the like, some turned into dates by Excel. Jeff's lobe counts for 25 *Lobatae* and secondary vein counts for 21 sect. *Quercus* species. Its 13 works are not yet sources in the database.
+
+## Questions for the session
+
+- **Comparisons and hedges.** Most of Jeff's material says how one species differs from another, often tentatively. A fact says a taxon has a trait value; how the model holds "these distinguish A from B", look-alikes and ID tips, and how sure a claim is.
+- **The unit of work:** one species at a time, one trait across many species, or both.
+- **What is on screen together:** the trait grid (traits by source, Jeff's column editable), material, prose, external references, photos and observations; and how a hundred or more texts per species are filtered, searched and marked used or set aside.
+- **The actions and their keyboard flow:** copy another source's value, modify and copy, deny, insert a quote from material, mark reviewed, the next species.
+- **How a session ends:** saved on each edit, or held as a change set applied when done, as gallformers does.
+- **Where it lives:** in the site, editor-only, or apart from it.

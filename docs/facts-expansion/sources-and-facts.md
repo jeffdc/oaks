@@ -4,6 +4,8 @@ Phase 5 of the [Facts expansion](README.md). Sources as works, and the facts mod
 
 The model is gallformers on the `taxogall` branch (`git -C ~/dev/gallformers show taxogall:<path>`); "port" below means copy from there and adapt. Gallformers is Postgres with a Carbonite audit log, so every port drops `Audit` and `Actor` and rewrites Postgres-only checks for SQLite. This is a draft: the open questions below are Jeff's to decide when the phase starts, and the architecture overview may change it.
 
+**2026-11-29: to be revised after the workbench design session** ([decision](../architecture/decisions.md)). The core follows gallformers more closely than this draft: one fact per claim with an attribution per source, traits with several values and no slot, and newer work wins once Jeff accepts it, in place of the lead rule (step 4) and Q6's default. Whether the conflict records (step 5) are still needed waits on the workbench. Prose becomes each source's description fact, so `species_sources` text is no longer outside the model.
+
 ## Decisions
 
 Settled with Jeff (2026-11-21):

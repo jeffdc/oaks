@@ -25,5 +25,5 @@ Phase 8 of the [Facts expansion](README.md). A global trait vocabulary, sourced 
 
 ## To work out
 
-- Where the research workbook lives and what it holds, for steps 1 and 2.
+- What the research workbook holds, for steps 1 and 2. It is `~/Downloads/Oak Research.xlsx` (Jeff, 2026-11-29).
 - Whether the conflict records built in Sources and facts core need anything more for the screen.

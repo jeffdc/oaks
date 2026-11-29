@@ -14,6 +14,17 @@ Template:
 - **Source:** commit, PR or plan doc
 ```
 
+## 2026-11-29: Facts follow gallformers' model, prose included, and a workbench design session comes before more code
+
+- **Why:** the Facts expansion's plan had drifted from gallformers' facts model without saying why: a lead rule for Jeff's facts in place of newer work wins, conflict records, and prose in a separate Entries model that only Jeff's editor session could write. Jeff's way of working is one model for all of it: material (the site's text, iNat comments, the book draft, the research spreadsheet) synthesized into each species' entry, which is structured traits and open-ended prose, with what other sources say at hand. Synthesis is the hardest part of the work, so the tool for it decides whether the model is right.
+- **Changes:**
+  - **Facts as in gallformers:** a fact is the claim (a taxon has this trait value), and each source that states it is an attribution on that one fact, confirming or denying, with its own words. Most traits can hold several values and have no slot; only single-answer facts compete in a slot. Oak Compendium is a source, and Jeff's statements are its dated attributions, so copying another source's value is confirming the same fact. Oaks adds measure facts (min, usual range, max, unit), which gallformers lacks. Traits sit under a part path (leaf, lower surface, vestiture; acorn, cap, scales) so they can be filtered.
+  - **Standing is newer work wins with a curator gate:** another source's statement counts only once Jeff accepts it, as gallformers does for taxonomy. This replaces the plan's rule that Jeff's fact leads its slot. Whether conflict records are still needed, beyond showing the sources side by side, is for the workbench to show.
+  - **Prose is a description fact,** as in gallformers: each source's description is its attribution on the taxon's description fact, and Oak Compendium's description holds Jeff's prose. The separate Entries model (entry structure, entries, section versions, provenance spans) is dropped. Text may come in through the import like any other data (Jeff: the "Jeff writes the prose" rule was over-applied).
+  - **A printed field guide**, assembled from Jeff's prose and facts, is the long-term goal, so the model must serve print as well as the site.
+  - **A workbench design session comes before any more code,** the rest of Architecture groundwork included: a console per species for populating the traits and writing the prose, with other sources, material and external references (BONAP maps, floras) at hand. It tests the data model. Whether the workbench lives in the site or apart from it is open.
+- **Source:** Jeff, 2026-11-29, in conversation; [Facts expansion](../facts-expansion/README.md).
+
 ## 2026-11-28: Names, tags and links as rows
 
 - **Why:** synonyms, common names and article tags were JSON in TEXT columns, which search and the article filter read with LIKE and nothing validated; the link columns held the same shape twice, one with a dead `logo`, and their URLs were never checked.
