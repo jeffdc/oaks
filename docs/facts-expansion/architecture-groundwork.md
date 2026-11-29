@@ -14,6 +14,28 @@ Order (Jeff, 2026-11-26; amended 2026-11-27): the public API goes off the air fi
 - Every rule in rules.md is automated, covered by the reviewer prompt, or retired; the reviewer prompt exists and has produced a review entry.
 - The architecture doc describes the result, and `make done-checks` passes.
 
+## Status (2026-11-29)
+
+**Done:**
+
+- PR 1, the public API off the air: #47.
+- PR 2, merge removed: #48.
+- PR 3, keys: #49, rehearsed on a fresh production copy, with a later fix refusing a hybrid that names itself or one species twice as its parents.
+- PR 4, the 70 placements: the import `hybrid-placements-2026-11-28` applied to production on 2026-11-28 (70 updates, matching its dry run).
+- PR 5, names, tags and links: #51. Links use `embeds_many` (section 2).
+- The second architecture review ([reviews.md](../architecture/reviews.md), 2026-11-28) and its fixes: #56, recorded in #58. That review entry meets the "reviewer has produced a review entry" condition above.
+- Outside this plan, the same days: the site's other hostnames redirect to oakcompendium.org (#50), adding photos from another observation while a batch is adding (#52), and the toast timeout (#53, fixed in #56).
+
+**Next, in order:**
+
+1. **The rule triage** with Jeff (section 5). Start from the open items in the 2026-11-28 review entry (its proposed rules, checks to build, library gaps and unconfirmed questions) and the rules in [rules.md](../architecture/rules.md) whose check is manual or partial. Each ends as a conformance rule, Boundary, a router test, a CI change, the reviewer, or retired; then the small PRs it calls for, batched to save CI time.
+2. **PR 6, the old columns dropped**, once Jeff is comfortable with PR 5 in production. Its entry below is complete.
+
+**Loose ends:**
+
+- Starting agents with `claude -w <name>` (a worktree they can't leave), plus a `.worktreeinclude` listing `oaks.db` and `.secrets` and a line in AGENTS.md: proposed 2026-11-28, not yet decided.
+- Codex (gpt-6-astra) can review run `2026-11-28-c886d8e`'s packet as a second model after its plan's limit resets on 2026-12-01, if Jeff wants a second opinion.
+
 ## 0. The public API off the air
 
 **Decided (Jeff, 2026-11-27):** `/api/v1` goes off the air while the Facts expansion lands, so nothing has to keep its JSON as the model changes underneath it. The code stays: controllers, spec, schemas and serializers remain in the tree, run in the tests and change shape freely with the model, with no compatibility promise. It comes back on, as v2 or a reshaped v1, when the model is done. The private API (`/api/private/v1`) stays served; every import in this plan uses it.
@@ -108,11 +130,15 @@ Six pull requests to main, one at a time, each deployable on its own: CI, the de
 
 ### PR 1: the public API off the air
 
+**Done:** #47.
+
 Section 0, all of it. Jeff removes API Version Check from the ruleset's required checks before it merges.
 
 Done when the production config answers 410 on `/api/v1`, its docs and `api.oakcompendium.org`; the API's tests pass with the flag on; no `API_VERSION` reference remains; and `mix smoke_test` passes against the deploy.
 
 ### PR 2: merge removed
+
+**Done:** #48.
 
 Removed end to end: `Oaks.Species.Merge`, `SpeciesMergeLive` and its route, the "Make synonym of…" item and merge picker in `species_detail_live.ex`, `Images.merge_species_images/3`, the `.merge-*` block in `app.css`, the merge examples in `dev_components_live.ex` (three menu items) and in `edit_menu`'s doc (`core_components.ex`), the merge mentions in docs/COMPONENTS.md (the `frame` width, the genus rule's "merge references" and "merge page's synonyms", the edit-menu row, the dialog row's "or merge"), and the tests (`merge_test.exs`, `merge_photos_test.exs`, `species_merge_live_test.exs`, the merge cases in `species_detail_live_test.exs`). Rename and delete keep using `References` until PR 3.
 
@@ -121,6 +147,8 @@ Baselines lowered with it (`mix heartwood.baseline`): the `app.css` line budget;
 Done when nothing in `lib/`, `test/`, `assets/` or docs/COMPONENTS.md mentions merge, and `make done-checks` passes.
 
 ### PR 3: keys
+
+**Done:** #49.
 
 Section 1's schema and code, the same placements as today.
 
@@ -144,6 +172,8 @@ Done when no `lib/` code reads a name-link field, the before-and-after outputs m
 
 ### PR 4: the 70 placements
 
+**Done:** applied to production on 2026-11-28.
+
 Content, so an import (no code; PR 3 already handles every rank). A throwaway script builds the body from a fresh `make download-db`: 70 `species` updates, each `{"$find": {"scientific_name": …}, "taxon_id": {"$find": {"level": …, "name": …}}}`, so the body names what it changes rather than carrying ids. Beside it the script writes a table for Jeff: hybrid, stored placement, new placement, parents and their placements.
 
 Dry run against production; Jeff reads the report and the table (62 placed, 8 moved); then the apply. Afterwards [taxonomy.md](taxonomy.md)'s nine-hybrids entry says it is settled.
@@ -151,6 +181,8 @@ Dry run against production; Jeff reads the report and the table (62 placed, 8 mo
 Done when the apply reports 70 updates, a re-send is a no-op, and the 17 genus-level hybrids are listed on `/taxonomy`.
 
 ### PR 5: names, tags and links
+
+**Done:** #51.
 
 Section 2's schema and code.
 
