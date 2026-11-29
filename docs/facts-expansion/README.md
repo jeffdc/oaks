@@ -27,7 +27,7 @@ Done when:
 | 1 | Foundations | | Done | below |
 | 2 | Site shell and design system | 1 | Done | below |
 | 3 | Polish | 2 | Done | [polish.md](polish.md) |
-| 4 | Architecture groundwork | 1 | Next; before any other new work | [architecture-groundwork.md](architecture-groundwork.md) |
+| 4 | Architecture groundwork | 1 | In progress: PRs 1–5 done; the rule triage and PR 6 left | [architecture-groundwork.md](architecture-groundwork.md) |
 | 5 | Sources and facts core | 4 | Not started | [sources-and-facts.md](sources-and-facts.md) |
 | 6 | Taxonomy | 5 | Not started | [taxonomy.md](taxonomy.md) |
 | 7 | Material and observations | 5 | Not started; can run beside 6 | [material-and-observations.md](material-and-observations.md) |
