@@ -14,7 +14,20 @@ Template:
 - **Source:** commit, PR or plan doc
 ```
 
+## 2026-12-01: Research and Jeff's conclusions are two layers; nothing resolves contradictions
+
+- **Why:** contradictions are the nature of oaks and of the literature's transcription, so a model that decides which source's value is current (gallformers' standing, even gated by Jeff) solves the wrong problem. The goal is Jeff's own data and prose, front and centre, with his research behind it and public as far as possible. Most oak identification is elimination by comparison, which a fact about one taxon can't hold.
+- **Changes:**
+  - **Two layers.** Research: every source's claims with their evidence, allowed to disagree indefinitely. Conclusions: Oak Compendium's statements, Jeff's own, each able to cite the research it rests on. The site and the book show his conclusion, falling back to a preferred source where he has none yet, for the transition. No standings, no newer-wins rule and no conflict queue.
+  - **Comparisons are their own kind:** how two taxa differ, by which traits, and how reliably.
+  - **Jeff's statements carry how sure he is** (hedged, unconfirmed and the like).
+  - **Jeff's tooling need not follow the public site's design system;** function over form.
+- **Supersedes in part:** 2026-11-29's standing rule (newer work wins once Jeff accepts it) and its open question on conflict records.
+- **Source:** Jeff, 2026-12-01, in conversation; [Species workbench](../facts-expansion/workbench.md).
+
 ## 2026-11-29: Facts follow gallformers' model, prose included, and a workbench design session comes before more code
+
+- **Superseded in part by** 2026-12-01: the standing rule and conflict records.
 
 - **Why:** the Facts expansion's plan had drifted from gallformers' facts model without saying why: a lead rule for Jeff's facts in place of newer work wins, conflict records, and prose in a separate Entries model that only Jeff's editor session could write. Jeff's way of working is one model for all of it: material (the site's text, iNat comments, the book draft, the research spreadsheet) synthesized into each species' entry, which is structured traits and open-ended prose, with what other sources say at hand. Synthesis is the hardest part of the work, so the tool for it decides whether the model is right.
 - **Changes:**
