@@ -26,7 +26,7 @@ Order (Jeff, 2026-11-26; amended 2026-11-27): the public API goes off the air fi
 - The second architecture review ([reviews.md](../architecture/reviews.md), 2026-11-28) and its fixes: #56, recorded in #58. That review entry meets the "reviewer has produced a review entry" condition above.
 - Outside this plan, the same days: the site's other hostnames redirect to oakcompendium.org (#50), adding photos from another observation while a batch is adding (#52), and the toast timeout (#53, fixed in #56).
 
-**Next, in order:** first, before any more code, the workbench design session (Jeff, 2026-11-29; [decision](../architecture/decisions.md)); then
+**Next** (Jeff, 2026-12-02): the workbench design session is done, and [Workbench v1](workbench-v1-plan.md) is approved. PR 6 is its step 0 and goes first; the rule triage runs beside v1, its small PRs batched.
 
 1. **The rule triage** with Jeff (section 5). Start from the open items in the 2026-11-28 review entry (its proposed rules, checks to build, library gaps and unconfirmed questions) and the rules in [rules.md](../architecture/rules.md) whose check is manual or partial. Each ends as a conformance rule, Boundary, a router test, a CI change, the reviewer, or retired; then the small PRs it calls for, batched to save CI time.
 2. **PR 6, the old columns dropped**, once Jeff is comfortable with PR 5 in production. Its entry below is complete.

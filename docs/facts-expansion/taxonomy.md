@@ -1,6 +1,6 @@
 # Taxonomy
 
-Phase 6 of the [Facts expansion](README.md). Taxa, names, hybrids and varieties as a real tree linked to iNat. Needs Sources and facts core, because hybrid parentage is a sourced fact. Material and observations can run beside it. It builds on Architecture groundwork's keys: species and taxa linked by foreign key, not by name.
+Phase 6 of the [Facts expansion](README.md). Taxa, names, hybrids and varieties as a real tree linked to iNat. Needs [Workbench v1](workbench-v1-plan.md): hybrid parentage becomes a sourced claim, and the workbench's species keys move to taxa. It builds on Architecture groundwork's keys: species and taxa linked by foreign key, not by name.
 
 ## Done when
 
@@ -9,14 +9,15 @@ Phase 6 of the [Facts expansion](README.md). Taxa, names, hybrids and varieties 
 - Varieties and subspecies are child taxa with a stored rank.
 - Taxa carry iNat ids.
 - Today's pages and API v1 tests pass through an adapter.
+- The workbench's species keys (claims, comparisons, sections, material links, open questions) point at taxa, repointed by one migration with the same species-to-taxon map as `images`, `names` and `species_sources`.
 
 ## Known so far
 
 1. **Taxa, names and ancestry schema.** Ranks including subspecies, variety, nothospecies and formula hybrid; names with status (accepted, synonym, misapplied) and authorship, extending the `names` table Architecture groundwork makes for synonyms and common names; a closure table; the iNat id. Port gallformers' `Taxa.Ancestry`, tree validator and `NameNormalizer`.
-2. **Hybrids and parentage.** Named and formula hybrids are taxa; parentage is a fact; an intersectional hybrid sits at the lowest rank both parents share.
-3. **Migrate species into taxa.** An import Jeff checks from its dry-run report before it applies: parse names (×, formula, misspellings), infraspecific names to child taxa, autonyms, synonyms to names, `parent1`/`parent2` to parentage facts sourced to the Legacy data source (made in Sources and facts core). It fixes the stored-data bugs below as part of the move.
+2. **Hybrids and parentage.** Named and formula hybrids are taxa; parentage is a sourced claim (a relationship: a species only lists its hybrids); an intersectional hybrid sits at the lowest rank both parents share.
+3. **Migrate species into taxa.** An import Jeff checks from its dry-run report before it applies: parse names (×, formula, misspellings), infraspecific names to child taxa, autonyms, synonyms to names, `parent1_id`/`parent2_id` to parentage claims sourced to a Legacy data source, made here. It fixes the stored-data bugs below as part of the move.
 4. **iNat backbone sync.** Fetch Quercus taxonomy from the iNat API (the inaturalist-api skill), diff, and propose the changes as an import, dry-run first for Jeff; departures recorded with Jeff's basis note.
-5. **Taxon editorial fields.** External links (editable in the UI) and conservation status with its source.
+5. **Taxon editorial fields.** External links (editable in the UI); conservation status is IUCN's claim, with its assessment. Jeff picks the title common name, and creates taxa iNat lacks (*Q. hemisphaerica* × *Q. laevis*), which gain an iNat id if iNat adds them.
 6. **Compatibility adapter.** Today's pages and API v1 read the new model; synonym redirects keep working.
 
 ## Stored-data bugs the move fixes

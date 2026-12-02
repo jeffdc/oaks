@@ -14,6 +14,12 @@ Template:
 - **Source:** commit, PR or plan doc
 ```
 
+## 2026-12-02: Workbench v1 comes first, built on today's tables, outside the public design system
+
+- **Why:** synthesizing Jeff's research into his own entries is the hardest part of the work, and only daily use of a tool will show what he needs. Waiting for the Taxonomy phase would delay that learning, and the workbench's new data is mostly about species.
+- **Changes:** [Workbench v1](../facts-expansion/workbench-v1-plan.md) replaces the Facts expansion's phases Sources and facts core, Material and observations, Traits and fact review, and Authoring editor; Taxonomy, Taxon pages, the ID tool and Ranges and maps follow it. The workbench lives in the app, editor-only, under its own routes, with a simple UI exempt from the component library and the public design system (written into AGENTS.md, docs/COMPONENTS.md, rules.md and `OaksWeb.Conformance` in its step 0). Its claims and comparisons key to `species`; its sections, material links and open questions key to a species or a taxon, exactly one; Taxonomy repoints them. The species model's details are in [species-model.md](../facts-expansion/species-model.md): each species shows one preferred source, higher taxa are mostly text, prose is tagged sections, and there is no publishing or versioning system.
+- **Source:** Jeff, 2026-12-02, in conversation; the build-on-today's-tables call was delegated to Claude.
+
 ## 2026-12-01: Research and Jeff's conclusions are two layers; nothing resolves contradictions
 
 - **Why:** contradictions are the nature of oaks and of the literature's transcription, so a model that decides which source's value is current (gallformers' standing, even gated by Jeff) solves the wrong problem. The goal is Jeff's own data and prose, front and centre, with his research behind it and public as far as possible. Most oak identification is elimination by comparison, which a fact about one taxon can't hold.

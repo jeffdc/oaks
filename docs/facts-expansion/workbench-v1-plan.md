@@ -1,6 +1,6 @@
 # Workbench v1
 
-The plan for the first version of Jeff's [species workbench](workbench.md), on the [species model](species-model.md). Drafted 2026-12-02 for Jeff's review; nothing here is built yet. v1 is expected to be wrong in ways only daily use will show, so it is built as usable steps, each something Jeff uses on real data, and changed as he learns what he needs (Jeff: "until I use it I will not really know for sure").
+The plan for the first version of Jeff's [species workbench](workbench.md), on the [species model](species-model.md). Approved by Jeff on 2026-12-02; nothing here is built yet. v1 is expected to be wrong in ways only daily use will show, so it is built as usable steps, each something Jeff uses on real data, and changed as he learns what he needs (Jeff: "until I use it I will not really know for sure").
 
 ## Decisions
 
@@ -32,7 +32,7 @@ The workspace, read-only, on real data: frames A (navigator, context panel) and 
 **Schema:**
 
 - `sources` gains a `kind` and an authored partial date (port gallformers' `PartialDate`), and the spreadsheet's 13 works and Jeff's research data become sources. Oak Compendium is the existing source 3.
-- **Vocabulary:** `parts` (a tree), `properties` (kind: categorical, measure, count, presence; unit), `characters` (part × property, label, order), `terms` (per property) and `term_mappings`. Seeded small by import from Jeff's note (2026-12-01) and the spreadsheet's 17 columns; Jeff adds to it from the workbench as he goes.
+- **Vocabulary:** `parts` (a tree), `properties` (kind: categorical, measure, count, presence; unit), `characters` (part × property, label, order), `terms` (per property) and `term_mappings`. Seeded small by import from Jeff's note (2026-12-01) and the spreadsheet's 17 columns; Jeff adds to it from the workbench as he goes. It makes no eastern North American or red/white oak assumptions.
 - **Claims:** `claims` (source, species, kind, character, value as written, quote, page, URL, date stated) and `claim_values` (a term, or a measure (abs min) min–max (abs max) with its unit, or a value relative to a hybrid's parents), with `value_tags` as rows (loose qualifier tags, D4: never JSON). Oak Compendium's claims carry a note and how sure Jeff is; their citations come in step 2.
 - **Material:** `materials` (kind, verbatim text, date, URL, iNat observation id, authorship, set aside, duplicate group, triage state) and `material_links` (material; species or taxon; role: about, mentions, compares; optional character).
 
@@ -53,7 +53,7 @@ Frames A (the trait editor) and F (writing).
 - Oak Compendium claims are created and edited in the trait editor: values, tags, note, how sure, citations. "Use" copies a source's value in; "cite" adds a citation.
 - `citations`: one table, each row citing from exactly one claim, distinction or section to exactly one claim, material passage (with its span) or observation, enforced by CHECKs.
 - `sections` (source, species or taxon, text, provenance) and `section_tags`; the writing view with the fact sheet, `@` to cite, and pinning.
-- **Load:** today's Oak Compendium text (`species_sources`, source 3, and the 12 higher taxa's `content`) as Oak Compendium sections, one per field, tagged with the field's name, provenance "site text, 2026-11", shown as drafts. The site keeps showing them as today.
+- **Load:** today's Oak Compendium text (`species_sources`, source 3, and the 12 higher taxa's `content`) as Oak Compendium sections, one per field, tagged with the field's name, provenance "site text, 2026-11", shown as drafts. Jeff's × *fontana* edit (Laughlin's description) is marked as his, not agent text. The site keeps showing them as today.
 - Jeff's view over time: his research source's dated claims and material for the character, beside the conclusion.
 
 **Done when** Jeff has written *nigra*'s traits and a section with citations, and they survive a reload.
@@ -80,10 +80,10 @@ Frame C. A daily Oban job fetches Jeff's new iNat comments and ID remarks (`Oaks
 
 ## What this does to the Facts plan
 
-For Jeff to approve; the README and phase docs change once he does.
+Approved with the plan (Jeff, 2026-12-02), and reflected in the [README](README.md) and the phase docs.
 
-- **Replaced by v1:** Sources and facts core (5): claims, citations and sources here, without standings or conflict records. Material and observations (7): material in steps 1 and 4; observation roles beyond exemplar photos wait for use. Traits and fact review (8): the vocabulary grows in use; there is no review queue, since using or citing a claim is how Jeff takes it up. Authoring editor (9): steps 2 and 5.
-- **Still ahead, after v1:** Taxonomy (6), which repoints v1's species keys; Taxon pages (10); ID tool (11); Ranges and maps (12).
+- **Replaced by v1:** Sources and facts core (former phase 5): claims, citations and sources here, without standings or conflict records. Material and observations (former 7): material in steps 1 and 4; observation roles beyond exemplar photos wait for use. Traits and fact review (former 8): the vocabulary grows in use; there is no review queue, since using or citing a claim is how Jeff takes it up. Authoring editor (former 9): steps 2 and 5.
+- **Still ahead, after v1:** Taxonomy (6), which repoints v1's species keys; Taxon pages (7); ID tool (8); Ranges and maps (9).
 - **Agents' part:** proposing character-level claims from sources' text (Oaks of the World's semicolon clauses first) through the import, dry run first, any time after step 1. Not needed for v1 to be useful.
 
 ## Open

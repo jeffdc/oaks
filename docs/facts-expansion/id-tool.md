@@ -1,6 +1,8 @@
 # ID tool
 
-Phase 11 of the [Facts expansion](README.md). The trait filter, hybrid helper and ID mode from the prototypes. Needs Traits and fact review and the site shell.
+Phase 8 of the [Facts expansion](README.md). The trait filter, hybrid helper and ID mode from the prototypes. Needs [Workbench v1](workbench-v1-plan.md) (trait claims on the vocabulary, and comparisons) and the site shell.
+
+**2026-12-02:** most identification is elimination by comparison, and the hard cases need traits ([species model](species-model.md)); the matching engine works on Oak Compendium's trait claims for switched species, and comparisons give the elimination steps. Using the data while identifying on iNat is this phase's job, not the workbench's (Jeff, 2026-12-01).
 
 ## Done when
 
