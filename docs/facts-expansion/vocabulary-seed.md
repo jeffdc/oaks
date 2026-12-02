@@ -31,11 +31,11 @@ acorn (cup (scales), nut)
 
 | Property | Kind | Unit | Seed terms | Notes |
 |---|---|---|---|---|
-| vestiture | categorical | | glabrous, glabrate, puberulent, pubescent, tomentulose, tomentose, velutinous, pilose, scurfy | How hairy and how it looks. Where the hairs are (tip only, scale margins, vein axils) is a tag or another character, not a term. |
-| trichome type | categorical | | simple, stellate, fasciculate, multiradiate, glandular, bulbous | Kept apart from vestiture: what the hairs are, not how many. Oaks of the World uses it on western oaks ("4–8 rayed stellate hairs and some glandular ones"). |
-| bloom | categorical | | none, glaucous | Waxy bloom, which is not hair ("glaucous stem"). |
-| color | categorical | | green, dark green, gray-green, blue-green, yellow-green, whitish, gray, brown, red-brown, red, orange, yellow, tawny, rusty, black | Starts open; terms added as used. |
-| gloss | categorical | | glossy, lustrous, dull | |
+| vestiture | categorical | | glabrous, glabrate, puberulent, pubescent, tomentulose, tomentose, velutinous, pilose, scurfy | How hairy and how it looks, judged by eye. Where the hairs are is the extent property. |
+| extent | categorical | | to the base, distal two-thirds, distal half, distal third, apex only, scale margins only, along the veins, vein axils only | Where on the part the vestiture reaches: *Q. velutina*'s buds are hairy all the way to the base, *Q. coccinea*'s are not (Jeff, 2026-12-02). |
+| trichome type | categorical | | simple, stellate, fasciculate, multiradiate, glandular, bulbous | **Advanced:** needs magnification and specialist vocabulary, unlike vestiture (Jeff, 2026-12-02). What the hairs are, not how many. Oaks of the World uses it on western oaks ("4–8 rayed stellate hairs and some glandular ones"). |
+| color | categorical | | green, gray, brown, red, orange, yellow, black, whitish, tawny, rusty, and compounds as written: reddish brown, gray-green, yellow-green… | Open, not a fixed palette: phrases like "reddish brown" are everywhere in the literature (Jeff, 2026-12-02). Terms are added as used. |
+| finish | categorical | | glossy, lustrous, dull, glaucous | How a surface looks: shine, or the waxy bloom ("glaucous stem"), which is not hair. One property (Jeff, 2026-12-02). |
 | texture | categorical | | leathery, papery, thin, thick, stiff, limp | Leaves ("leathery and opaque", "limp"). |
 | translucence | categorical | | opaque, translucent when backlit | Jeff's *laurifolia* vs *hemisphaerica* note. |
 | surface texture | categorical | | smooth, scaly, plated, furrowed, ridged, blocky, flaky, papery, corky, spiraling | Bark, branches. |
@@ -57,7 +57,7 @@ acorn (cup (scales), nut)
 | maturation | categorical | | 1 year, 2 years | Acorns. |
 | arrangement | categorical | | solitary, paired, clustered | Acorns. |
 | growth form | categorical | | tree, small tree, shrub, shrub or small tree, clonal, thicket-forming, dwarf | Jeff's note. |
-| habitat | categorical | | bottomland, floodplain, swamp margin, wet flatwoods, mesic slope, dry upland, sandy, dry ridge, rocky, limestone, serpentine, coastal, chaparral, oak woodland, desert grassland, canyon, riparian, montane | "?" in Jeff's note. Seed only; it needs his eye most of all. |
+| habitat | categorical | | see [Habitat](#habitat) | |
 | timing | categorical | | relative (earlier, later than…), months | Phenology: flowering, leaf-out, fall color. Usually relative ("2 weeks later than *laurifolia*"), so the note does most of the work. |
 | length | measure | cm or mm | | (abs min) min–max (abs max). |
 | width | measure | cm or mm | | |
@@ -65,6 +65,10 @@ acorn (cup (scales), nut)
 | fraction | measure | fraction of nut | | Cup coverage ("1/4–1/3"). |
 | count per side | count | | | Lobes, teeth and secondary veins are separate characters, never one (the *montana* count mix-up). |
 | height | measure | m | | Plant. |
+
+## Habitat
+
+The seed terms for the habitat property, a guess for Jeff to replace with the words he uses: bottomland, floodplain, swamp margin, wet flatwoods, mesic slope, dry upland, sandy, dry ridge, rocky, limestone, serpentine, coastal, chaparral, oak woodland, desert grassland, canyon, riparian, montane.
 
 ## Characters
 
@@ -98,7 +102,7 @@ Sources: N Jeff's note · S the spreadsheet · C Jeff's counts sheets · O Oaks 
 |---|---|---|---|
 | ★ | twig color | color | N S M |
 | ★ | twig vestiture | vestiture | N S M |
-| | twig bloom | bloom | M |
+| | twig finish | finish | M |
 | | twig lenticels | presence | N |
 | | twig diameter | diameter | S B |
 
@@ -108,10 +112,10 @@ Sources: N Jeff's note · S the spreadsheet · C Jeff's counts sheets · O Oaks 
 |---|---|---|---|
 | ★ | bud color | color | N S O |
 | ★ | bud vestiture | vestiture | N S M |
+| ★ | bud vestiture extent | extent | M |
 | ★ | bud shape | bud shape | N S M |
 | | bud angle | angle | N M |
 | ★ | bud length | length | S |
-| | bud scale margins: vestiture | vestiture | M |
 | | persistent stipules | presence | |
 
 **Leaf**
@@ -137,12 +141,13 @@ Sources: N Jeff's note · S the spreadsheet · C Jeff's counts sheets · O Oaks 
 | | secondary vein relief, upper surface | relief | M |
 | | midrib color | color | O M |
 | ★ | upper surface: color | color | N O |
-| | upper surface: gloss | gloss | O B |
+| | upper surface: finish | finish | O B |
 | ★ | upper surface: vestiture | vestiture | N S |
 | ★ | lower surface: color | color | N O B M |
 | ★ | lower surface: vestiture | vestiture | N S O B M |
-| | lower surface: trichome type | trichome type | O M |
-| | lower surface: bloom | bloom | B |
+| | lower surface: vestiture extent | extent | O M |
+| | lower surface: trichome type (advanced) | trichome type | O M |
+| | lower surface: finish | finish | B |
 | ★ | lower surface: domatia | presence | S O B M |
 | ★ | petiole length | length | S O B |
 | ★ | petiole vestiture | vestiture | N S O |
@@ -168,6 +173,7 @@ Sources: N Jeff's note · S the spreadsheet · C Jeff's counts sheets · O Oaks 
 | | cup depth | length | S |
 | ★ | cup outer vestiture | vestiture | N O |
 | | cup inner vestiture | vestiture | O M |
+| | cup inner vestiture extent | extent | M |
 | | cup margin (thin, thick, inrolled) | scale form | M |
 | ★ | cup scales | scale form | S O B M |
 | | cup scale color | color | O B |
@@ -178,7 +184,7 @@ Sources: N Jeff's note · S the spreadsheet · C Jeff's counts sheets · O Oaks 
 | | nut striations | presence | O |
 | | nut vestiture | vestiture | N O |
 
-That is 35 ★ characters and 37 candidates. Range and conservation status are not characters: range is places, and status is IUCN's.
+That is 36 ★ characters and 38 candidates. Range and conservation status are not characters: range is places, and status is IUCN's.
 
 ## Left out on purpose
 
@@ -186,11 +192,15 @@ That is 35 ★ characters and 37 candidates. Range and conservation status are n
 - **Derived characters** (leaf length-to-width ratio, red vs white group). They can be computed later if the ID tool wants them.
 - **Gall and insect associations.** That's gallformers' world.
 
+## Settled (Jeff, 2026-12-02)
+
+- Vestiture and trichome type are separate: vestiture is judged by eye, trichomes need magnification and specialist vocabulary. Characters on advanced properties are marked, so the ID tool can keep its first filters to what anyone can see.
+- Where hairs reach is its own property, extent, with characters such as bud vestiture extent.
+- Color terms are open, compounds such as "reddish brown" included.
+- Gloss and bloom are one property, finish.
+- Units: cup coverage as a fraction of the nut; leaves and acorns in cm; buds and petioles in mm; tree height in m.
+
 ## Questions for Jeff
 
-1. **Vestiture and trichome type as two properties:** right, or one?
-2. **Where hairs are** (bud tip only, scale margins, vein axils): tags, or characters of their own like "bud scale margins: vestiture"?
-3. **Habitat:** this list is a guess. What words do you actually use?
-4. **Color:** a small fixed palette, or open terms you add as you go?
-5. **Cup coverage** as a fraction (¼–⅓), and leaves and acorns in cm, buds and petioles in mm: the units you want?
-6. **What's missing** from the ★ core that you'd reach for in the first week?
+1. **Habitat:** the seed list above is a guess. What words do you actually use?
+2. **What's missing** from the ★ core: not known yet; it shows in use.
