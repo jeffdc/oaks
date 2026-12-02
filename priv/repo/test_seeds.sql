@@ -20,6 +20,6 @@ INSERT INTO sources (id, source_type, name, description, url) VALUES
 -- =============================================================================
 
 -- The genus row (id 1) is created by the taxa migration; these hang from it.
-INSERT INTO taxa (id, name, level, parent_id, parent, author) VALUES
-  (2, 'Quercus', 'subgenus', 1, NULL, '(L.) Oerst.'),
-  (3, 'Lobatae', 'subgenus', 1, NULL, '(Loudon) Menitsky');
+INSERT INTO taxa (id, name, level, parent_id, author) VALUES
+  (2, 'Quercus', 'subgenus', 1, '(L.) Oerst.'),
+  (3, 'Lobatae', 'subgenus', 1, '(Loudon) Menitsky');

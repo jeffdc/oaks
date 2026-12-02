@@ -3,11 +3,13 @@ defmodule Oaks.SpeciesFixtures do
   Species and hybrids for tests (`Oaks.Species`).
 
   Every fixture gets a unique name, so tests never depend on what the seeds
-  hold. Pass an Elixir list for `synonyms`; it's encoded before the insert.
+  hold, and sits in the genus unless `taxon_id` places it elsewhere. Pass an
+  Elixir list for `synonyms`; it's encoded before the insert.
   """
 
   alias Oaks.Species
   alias Oaks.Species.Species, as: SpeciesSchema
+  alias Oaks.TaxonomyFixtures
 
   @json_list_fields [:synonyms]
 
@@ -16,7 +18,8 @@ defmodule Oaks.SpeciesFixtures do
 
   @doc """
   Creates a non-hybrid species through `Species.create_species/1`.
-  Defaults: a unique `scientific_name` and `is_hybrid: false`.
+  Defaults: a unique `scientific_name`, `is_hybrid: false` and the genus as
+  its taxon.
   """
   @spec species_fixture(map() | keyword()) :: SpeciesSchema.t()
   def species_fixture(attrs \\ %{}) do
@@ -25,7 +28,8 @@ defmodule Oaks.SpeciesFixtures do
 
   @doc """
   Creates a hybrid through `Species.create_species/1`. Defaults: a unique
-  `scientific_name` starting with × and `is_hybrid: true`.
+  `scientific_name` starting with ×, `is_hybrid: true` and the genus as its
+  taxon.
   """
   @spec hybrid_fixture(map() | keyword()) :: SpeciesSchema.t()
   def hybrid_fixture(attrs \\ %{}) do
@@ -45,7 +49,12 @@ defmodule Oaks.SpeciesFixtures do
           pair
       end)
 
-    {:ok, species} = defaults |> Map.merge(attrs) |> Species.create_species()
+    {:ok, species} =
+      defaults
+      |> Map.put(:taxon_id, TaxonomyFixtures.genus_id())
+      |> Map.merge(attrs)
+      |> Species.create_species()
+
     species
   end
 end

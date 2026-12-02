@@ -56,13 +56,13 @@ defmodule OaksWeb.Schemas do
         author: %Schema{type: :string, nullable: true},
         is_hybrid: %Schema{type: :boolean},
         conservation_status: %Schema{type: :string, nullable: true},
-        taxon_id: %Schema{type: :integer, nullable: true},
+        taxon_id: %Schema{type: :integer},
         parent1_id: %Schema{type: :integer, nullable: true},
         parent2_id: %Schema{type: :integer, nullable: true},
         synonyms: %Schema{type: :array, items: %Schema{type: :string}},
         external_links: %Schema{type: :array, items: OaksWeb.Schemas.Link}
       },
-      required: [:id, :scientific_name, :is_hybrid]
+      required: [:id, :scientific_name, :is_hybrid, :taxon_id]
     })
   end
 
@@ -110,7 +110,7 @@ defmodule OaksWeb.Schemas do
         author: %Schema{type: :string, nullable: true},
         is_hybrid: %Schema{type: :boolean},
         conservation_status: %Schema{type: :string, nullable: true},
-        taxon_id: %Schema{type: :integer, nullable: true},
+        taxon_id: %Schema{type: :integer},
         parent1_id: %Schema{type: :integer, nullable: true},
         parent2_id: %Schema{type: :integer, nullable: true},
         synonyms: %Schema{type: :array, items: %Schema{type: :string}},
@@ -120,7 +120,7 @@ defmodule OaksWeb.Schemas do
           items: OaksWeb.Schemas.SpeciesSourceData
         }
       },
-      required: [:id, :scientific_name, :is_hybrid, :sources]
+      required: [:id, :scientific_name, :is_hybrid, :taxon_id, :sources]
     })
   end
 

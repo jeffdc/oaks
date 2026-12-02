@@ -17,7 +17,7 @@ defmodule Oaks.Species.Species do
   alias Oaks.Species.Name
   alias Oaks.Taxonomy.Taxon
 
-  @required_fields [:scientific_name, :is_hybrid]
+  @required_fields [:scientific_name, :is_hybrid, :taxon_id]
 
   @valid_conservation_statuses ~w(EX EW CR EN VU NT LC DD NE)
 

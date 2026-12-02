@@ -14,6 +14,12 @@ Template:
 - **Source:** commit, PR or plan doc
 ```
 
+## 2026-12-02: Drop the old name-link and JSON-list columns, and require a species' taxon
+
+- **Why:** the keys (2026-11-28, Links by key) and the `names` and `article_tags` tables (2026-11-28, Names, tags and links as rows) replaced these columns, and nothing has read them since; production has run on the new shape long enough to trust it. Every species has had a taxon since the 70 hybrid placements were imported on 2026-11-28, so code that coped with a species having none had stopped running.
+- **Changes:** a migration drops `idx_species_subgenus`, `idx_species_section` and `idx_taxa_parent`, then `species.subgenus`, `section`, `subsection`, `complex`, `parent1`, `parent2`, `hybrids`, `closely_related_to`, `subspecies_varieties` and `synonyms`, `species_sources.local_names`, `articles.tags` and `taxa.parent`; it refuses to run while any species lacks a `taxon_id`, and checks that row counts are unchanged and no foreign key is broken. `margaretiae`'s `closely_related_to` value goes with its column (Jeff, 2026-11-25). After this, a Litestream restore is the only way back to the old shape. `Species.changeset` requires `taxon_id`; the column stays nullable, since SQLite can't add NOT NULL without rebuilding `species`. Code for a species with no taxon goes: placing a hybrid where its parents sit, the taxonomy index listing unplaced species, and the nil cases in search, the species list and `Taxonomy.ancestry/1`; the API schemas mark `taxon_id` required. Rule D4's baseline reaches 0. [README.md](README.md)'s data section describes the result.
+- **Source:** Jeff, 2026-11-26, 2026-11-27 and 2026-12-02; [Architecture groundwork](../facts-expansion/architecture-groundwork.md#pr-6-the-old-columns-dropped), PR 6, and step 0 of [Workbench v1](../facts-expansion/workbench-v1-plan.md).
+
 ## 2026-11-28: Names, tags and links as rows
 
 - **Why:** synonyms, common names and article tags were JSON in TEXT columns, which search and the article filter read with LIKE and nothing validated; the link columns held the same shape twice, one with a dead `logo`, and their URLs were never checked.

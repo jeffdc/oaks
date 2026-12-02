@@ -262,24 +262,13 @@ defmodule Oaks.Species do
   map with `level`, `name` and `hybrid` (true only for a named hybrid's
   species, as in `"× kerneri montserratii"`).
 
-  A hybrid with no taxon sits where both its parents do: the ranks the two
-  parents share, from the subgenus down, stopping at the first they don't
-  (`"× albescens"`, `ilex × pubescens`, sits in the genus only). A formula
-  hybrid's own taxon already is that.
-
   A variety is any name of more than one word that isn't a formula
   (`"acutissima kingii"`); its species is the first word, with a named
   hybrid's sign, when that species exists.
   """
   @spec placement(Species.t()) :: [%{level: String.t(), name: String.t(), hybrid: boolean()}]
   def placement(%Species{} = species) do
-    ranks =
-      case species.taxon_id do
-        nil -> if species.is_hybrid, do: shared_parent_ranks(species), else: []
-        taxon_id -> taxon_ranks(taxon_id)
-      end
-
-    ranks ++ parent_species(species)
+    taxon_ranks(species.taxon_id) ++ parent_species(species)
   end
 
   defp taxon_ranks(taxon_id) do
@@ -288,22 +277,6 @@ defmodule Oaks.Species do
     |> Enum.reject(&(&1.level == "genus"))
     |> Enum.map(&%{level: &1.level, name: &1.name, hybrid: false})
   end
-
-  defp shared_parent_ranks(%Species{parent1_id: p1, parent2_id: p2})
-       when is_integer(p1) and is_integer(p2) do
-    with %Species{taxon_id: t1} when not is_nil(t1) <- Repo.get(Species, p1),
-         %Species{taxon_id: t2} when not is_nil(t2) <- Repo.get(Species, p2) do
-      t1
-      |> taxon_ranks()
-      |> Enum.zip(taxon_ranks(t2))
-      |> Enum.take_while(fn {a, b} -> a.level == b.level and a.name == b.name end)
-      |> Enum.map(fn {a, _b} -> a end)
-    else
-      _ -> []
-    end
-  end
-
-  defp shared_parent_ranks(_species), do: []
 
   defp parent_species(%Species{scientific_name: name}) do
     with false <- String.match?(name, ~r/\S\s*×/u),
