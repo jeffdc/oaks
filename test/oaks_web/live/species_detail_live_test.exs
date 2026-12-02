@@ -172,25 +172,6 @@ defmodule OaksWeb.SpeciesDetailLiveTest do
       refute has_element?(view, "#taxonomy-band-siblings")
     end
 
-    test "places a hybrid with no ranks of its own in the band where its parents sit",
-         %{
-           conn: conn,
-           alba: alba
-         } = ctx do
-      other = species_fixture(taxon_id: ctx.section.id)
-      hybrid = hybrid_fixture(parent1_name: alba, parent2_id: other.id)
-
-      {:ok, view, _html} = live(conn, ~p"/species/#{hybrid.scientific_name}")
-
-      assert has_element?(
-               view,
-               ~s(#taxonomy-band a[href="/taxonomy/#{ctx.subgenus.name}/#{ctx.section.name}"]),
-               "sect."
-             )
-
-      assert has_element?(view, "#taxonomy-band [aria-current]", "×")
-    end
-
     test "places a variety in the band under its species", %{conn: conn, alba: alba} = ctx do
       variety = species_fixture(scientific_name: "#{alba} latiloba", taxon_id: ctx.subgenus.id)
 

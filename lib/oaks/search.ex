@@ -211,7 +211,6 @@ defmodule Oaks.Search do
 
   # The ranks from the subgenus down to the taxon; the genus is left out
   # (its page is the taxonomy index).
-  defp ranks_for(nil, _index), do: []
   defp ranks_for(id, index), do: index |> Map.get(id, []) |> Enum.reject(&(&1.level == "genus"))
 
   defp name_at(ranks, level) do

@@ -97,7 +97,6 @@ defmodule Oaks.Taxonomy do
 
     direct =
       from(s in SpeciesSchema,
-        where: not is_nil(s.taxon_id),
         group_by: s.taxon_id,
         select: {s.taxon_id, count(s.id)}
       )
@@ -155,11 +154,9 @@ defmodule Oaks.Taxonomy do
 
   @doc """
   Returns the taxa from the genus down to the taxon with `id`, inclusive;
-  an empty list for nil or an unknown id.
+  an empty list for an unknown id.
   """
-  @spec ancestry(integer() | nil) :: [Taxon.t()]
-  def ancestry(nil), do: []
-
+  @spec ancestry(integer()) :: [Taxon.t()]
   def ancestry(id) do
     case get_taxon_by_id(id) do
       nil -> []
@@ -266,22 +263,10 @@ defmodule Oaks.Taxonomy do
   The path is a list of taxon names encoding the hierarchy, e.g.
   `["Quercus", "Quercus"]` for section Quercus within subgenus Quercus
   (see `resolve_path/1`). An empty path returns the species placed directly
-  in the genus or with no taxon at all. Unknown paths return an empty list.
+  in the genus. Unknown paths return an empty list.
   """
   @spec get_species_in_taxon([String.t()]) :: [SpeciesSchema.t()]
-  def get_species_in_taxon([]) do
-    case get_genus() do
-      nil ->
-        []
-
-      genus ->
-        from(s in SpeciesSchema,
-          where: s.taxon_id == ^genus.id or is_nil(s.taxon_id),
-          order_by: [asc: s.scientific_name]
-        )
-        |> Repo.all()
-    end
-  end
+  def get_species_in_taxon([]), do: species_directly_in(get_genus())
 
   def get_species_in_taxon(path) when is_list(path) do
     case resolve_path(path) do

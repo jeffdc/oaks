@@ -33,7 +33,7 @@ defmodule Oaks.ImportTest do
   end
 
   defp species!(attrs) do
-    {:ok, species} = Oaks.Species.create_species(attrs)
+    {:ok, species} = attrs |> Map.put_new(:taxon_id, genus_id()) |> Oaks.Species.create_species()
     species
   end
 
@@ -62,7 +62,12 @@ defmodule Oaks.ImportTest do
         }
       ],
       "species" => [
-        %{"$ref" => "imp", "scientific_name" => "importensis", "author" => "Tester 2026"}
+        %{
+          "$ref" => "imp",
+          "scientific_name" => "importensis",
+          "author" => "Tester 2026",
+          "taxon_id" => %{"$ref" => "importsection"}
+        }
       ],
       "species_sources" => [
         %{
@@ -101,7 +106,12 @@ defmodule Oaks.ImportTest do
       assert source.changes["name"] == "Import Test Flora"
       assert taxon.changes["level"] == "section"
       assert taxon.changes["parent_id"] == Taxonomy.get_genus().id
-      assert species.changes == %{"scientific_name" => "importensis", "author" => "Tester 2026"}
+
+      assert species.changes == %{
+               "scientific_name" => "importensis",
+               "author" => "Tester 2026",
+               "taxon_id" => %{"$ref" => "importsection"}
+             }
 
       assert species_source.changes["species_id"] == %{"$ref" => "imp"}
       assert species_source.changes["source_id"] == %{"$ref" => "book"}
@@ -121,6 +131,7 @@ defmodule Oaks.ImportTest do
         "species" => [
           %{
             "scientific_name" => "linkimport",
+            "taxon_id" => genus_id(),
             "external_links" => [%{"name" => "Example", "url" => "https://example.org"}]
           }
         ]
@@ -141,6 +152,7 @@ defmodule Oaks.ImportTest do
         "species" => [
           %{
             "scientific_name" => "badlinkimport",
+            "taxon_id" => genus_id(),
             "external_links" => [
               %{"name" => "Good", "url" => "https://good.org"},
               %{"name" => "Bad", "url" => "ftp://bad.org"}
@@ -558,7 +570,12 @@ defmodule Oaks.ImportTest do
 
       body = %{
         "species" => [
-          %{"$ref" => "bad", "scientific_name" => "failedref", "conservation_status" => "XX"}
+          %{
+            "$ref" => "bad",
+            "scientific_name" => "failedref",
+            "conservation_status" => "XX",
+            "taxon_id" => genus_id()
+          }
         ],
         "species_sources" => [%{"species_id" => %{"$ref" => "bad"}, "source_id" => source.id}]
       }
@@ -577,9 +594,9 @@ defmodule Oaks.ImportTest do
       body = %{
         "sources" => [%{"source_type" => "book"}],
         "species" => [
-          %{"scientific_name" => "collectone"},
-          %{"scientific_name" => "x", "conservation_status" => "XX"},
-          %{"scientific_name" => "collecttwo"}
+          %{"scientific_name" => "collectone", "taxon_id" => genus_id()},
+          %{"scientific_name" => "x", "conservation_status" => "XX", "taxon_id" => genus_id()},
+          %{"scientific_name" => "collecttwo", "taxon_id" => genus_id()}
         ]
       }
 
@@ -597,7 +614,10 @@ defmodule Oaks.ImportTest do
 
     test "a unique collision inside one body is the later record's error" do
       body = %{
-        "species" => [%{"scientific_name" => "twiceover"}, %{"scientific_name" => "twiceover"}]
+        "species" => [
+          %{"scientific_name" => "twiceover", "taxon_id" => genus_id()},
+          %{"scientific_name" => "twiceover", "taxon_id" => genus_id()}
+        ]
       }
 
       assert [%{index: 1, field: "scientific_name", message: "has already been taken"}] =
@@ -630,7 +650,7 @@ defmodule Oaks.ImportTest do
     end
 
     test "a dry run's digest doesn't depend on the ids new rows get" do
-      body = %{"species" => [%{"scientific_name" => "digestone"}]}
+      body = %{"species" => [%{"scientific_name" => "digestone", "taxon_id" => genus_id()}]}
       {_report, digest} = dry_run!(body)
       species!(%{scientific_name: "takes-an-id"})
       assert {_report, ^digest} = dry_run!(body)
@@ -639,7 +659,7 @@ defmodule Oaks.ImportTest do
 
   describe "the ledger" do
     test "re-sending an applied body changes nothing" do
-      body = %{"species" => [%{"scientific_name" => "ledgerone"}]}
+      body = %{"species" => [%{"scientific_name" => "ledgerone", "taxon_id" => genus_id()}]}
       {_report, digest} = dry_run!(body)
       assert {:ok, _} = Import.apply(body, hash(body), digest)
 
@@ -651,7 +671,10 @@ defmodule Oaks.ImportTest do
     end
 
     test "an applied import_id with another body is a conflict" do
-      apply!(%{"import_id" => "batch-1", "species" => [%{"scientific_name" => "ledgertwo"}]})
+      apply!(%{
+        "import_id" => "batch-1",
+        "species" => [%{"scientific_name" => "ledgertwo", "taxon_id" => genus_id()}]
+      })
 
       other = %{"import_id" => "batch-1", "species" => [%{"scientific_name" => "ledgerthree"}]}
       assert Import.dry_run(other, hash(other)) == {:error, :import_id_conflict}

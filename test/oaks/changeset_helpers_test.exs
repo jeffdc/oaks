@@ -183,7 +183,13 @@ defmodule Oaks.ChangesetHelpersTest do
 
   describe "schema changesets" do
     test "Species trims the scientific name" do
-      cs = Species.changeset(%Species{}, %{scientific_name: "  Quercus alba ", is_hybrid: false})
+      cs =
+        Species.changeset(%Species{}, %{
+          scientific_name: "  Quercus alba ",
+          is_hybrid: false,
+          taxon_id: 1
+        })
+
       assert cs.valid?
       assert Changeset.get_change(cs, :scientific_name) == "Quercus alba"
     end

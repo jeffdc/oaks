@@ -128,7 +128,7 @@ defmodule Oaks.SpeciesTest do
   describe "create_species/1" do
     test "creates species with valid attrs" do
       name = unique_species_name()
-      attrs = %{scientific_name: name, is_hybrid: false, author: "Muenchh."}
+      attrs = %{scientific_name: name, is_hybrid: false, author: "Muenchh.", taxon_id: genus_id()}
       assert {:ok, species} = Species.create_species(attrs)
       assert species.scientific_name == name
       assert species.author == "Muenchh."
@@ -136,7 +136,12 @@ defmodule Oaks.SpeciesTest do
     end
 
     test "fails with duplicate scientific_name" do
-      attrs = %{scientific_name: species_fixture().scientific_name, is_hybrid: false}
+      attrs = %{
+        scientific_name: species_fixture().scientific_name,
+        is_hybrid: false,
+        taxon_id: genus_id()
+      }
+
       assert {:error, changeset} = Species.create_species(attrs)
       assert %{scientific_name: ["has already been taken"]} = errors_on(changeset)
     end
@@ -145,6 +150,7 @@ defmodule Oaks.SpeciesTest do
       assert {:error, changeset} = Species.create_species(%{})
       errors = errors_on(changeset)
       assert errors[:scientific_name]
+      assert errors[:taxon_id] == ["can't be blank"]
     end
 
     test "validates conservation_status values" do
@@ -157,7 +163,8 @@ defmodule Oaks.SpeciesTest do
       attrs = %{
         scientific_name: unique_species_name(),
         is_hybrid: false,
-        conservation_status: "VU"
+        conservation_status: "VU",
+        taxon_id: genus_id()
       }
 
       assert {:ok, species} = Species.create_species(attrs)
@@ -316,6 +323,7 @@ defmodule Oaks.SpeciesTest do
         Species.change_species(%Oaks.Species.Species{}, %{
           scientific_name: "× test-hybrid",
           is_hybrid: true,
+          taxon_id: genus_id(),
           parent1_name: "  #{String.upcase(parent.scientific_name)}  ",
           parent2_name: other.scientific_name
         })
@@ -332,6 +340,7 @@ defmodule Oaks.SpeciesTest do
         Species.change_species(%Oaks.Species.Species{}, %{
           scientific_name: "× test-hybrid",
           is_hybrid: true,
+          taxon_id: genus_id(),
           parent1_name: parent.scientific_name,
           parent2_name: parent.scientific_name
         })
@@ -365,6 +374,7 @@ defmodule Oaks.SpeciesTest do
         Species.change_species(%Oaks.Species.Species{}, %{
           scientific_name: "× test-hybrid",
           is_hybrid: true,
+          taxon_id: genus_id(),
           parent1_name: "nowhere at all"
         })
 
@@ -437,29 +447,6 @@ defmodule Oaks.SpeciesTest do
                {"subgenus", tree.subgenus.name},
                {"section", tree.section.name}
              ]
-    end
-
-    test "places a hybrid with no taxon of its own where both parents sit" do
-      tree = tree()
-      other_subgenus = taxon_fixture(level: "subgenus")
-      other_section = taxon_fixture(level: "section", parent_id: other_subgenus.id)
-
-      a = species_fixture(taxon_id: tree.complex.id)
-      b = species_fixture(taxon_id: tree.subsection.id)
-      c = species_fixture(taxon_id: other_section.id)
-
-      shared = hybrid_fixture(parent1_id: a.id, parent2_id: b.id)
-      apart = hybrid_fixture(parent1_id: a.id, parent2_id: c.id)
-      unknown = hybrid_fixture()
-
-      assert steps(shared) == [
-               {"subgenus", tree.subgenus.name},
-               {"section", tree.section.name},
-               {"subsection", tree.subsection.name}
-             ]
-
-      assert steps(apart) == []
-      assert steps(unknown) == []
     end
 
     test "places a variety under its species, after the species' ranks" do
