@@ -16,6 +16,10 @@ Everything is a **claim** with a **source**. Sources disagree, and nothing resol
 
 A hybrid is a taxon like any other, with the same claims and comparisons, and its workspace shows its parents' conclusions beside its own, character by character. A hybrid's trait value may be stated relative to its parents (below).
 
+## Higher taxa
+
+Sections, subsections and complexes (all real taxa, complexes included) are mostly text (Jeff, 2026-12-02): tagged prose sections, open questions, and the material aimed at them, which is targeted at the group whenever it can be (1,142 of Jeff's snippets are tied only to sect. *Lobatae*). Their traits are not inherited by the species in them, since there are too many exceptions, and the tool has no comparisons between groups: telling sections apart is worth learning where it works, but it is not a rule that generalizes across every section and species. They open in the same workspace as a species.
+
 ## Sources and research
 
 | Entity | Fields | Notes |
@@ -75,10 +79,9 @@ Certainty is a short scale (sure, probable, tentative, unconfirmed: wording **Op
 - The spreadsheet's 4 literature sheets: trait and measure claims from its 13 works, with the Excel date cells decoded. Jeff's lobe and secondary vein counts: claims of his research source.
 - `compendium-notes` snippets: material, with links and set-aside flags from Jeff's 2026-11 sorting; his contradiction calls and review notes as material (review notes) linked to the taxa.
 - The Oak Compendium text on the site today, partly agent-assembled: Oak Compendium's sections and claims, as drafts (Jeff, 2026-12-02). They show as they do today, and the agent-assembled ones stay on the problems list until Jeff reworks them.
-- The prose on higher taxa (12 sections, subsections and complexes), where most agent-written text is: the same, once higher taxa's entries are worked out.
+- The prose on higher taxa (12 sections, subsections and complexes), where most agent-written text is: Oak Compendium sections, as drafts, the same way.
 
 ## Open questions
 
-1. **Higher taxa:** what a section's, subsection's or complex's entry is (prose, the traits that define the group, comparisons between groups?). Its own pass in the session.
-2. **Which material,** if any, is ever public.
-3. **Certainty** wording.
+1. **Which material,** if any, is ever public.
+2. **Certainty** wording.
