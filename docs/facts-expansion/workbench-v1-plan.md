@@ -32,7 +32,7 @@ The workspace, read-only, on real data: frames A (navigator, context panel) and 
 **Schema:**
 
 - `sources` gains a `kind` and an authored partial date (port gallformers' `PartialDate`), and the spreadsheet's 13 works and Jeff's research data become sources. Oak Compendium is the existing source 3.
-- **Vocabulary:** `parts` (a tree), `properties` (kind: categorical, measure, count, presence; unit), `characters` (part × property, label, order), `terms` (per property) and `term_mappings`. Seeded small by import from Jeff's note (2026-12-01) and the spreadsheet's 17 columns; Jeff adds to it from the workbench as he goes. It makes no eastern North American or red/white oak assumptions.
+- **Vocabulary:** `parts` (a tree), `properties` (kind: categorical, measure, count, presence; unit), `characters` (part × property, label, order), `terms` (per property) and `term_mappings`. Seeded small by import from Jeff's note (2026-12-01) and the spreadsheet's 17 columns (draft: [vocabulary-seed.md](vocabulary-seed.md)); Jeff adds to it from the workbench as he goes. It makes no eastern North American or red/white oak assumptions.
 - **Claims:** `claims` (source, species, kind, character, value as written, quote, page, URL, date stated) and `claim_values` (a term, or a measure (abs min) min–max (abs max) with its unit, or a value relative to a hybrid's parents), with `value_tags` as rows (loose qualifier tags, D4: never JSON). Oak Compendium's claims carry a note and how sure Jeff is; their citations come in step 2.
 - **Material:** `materials` (kind, verbatim text, date, URL, iNat observation id, authorship, set aside, duplicate group, triage state) and `material_links` (material; species or taxon; role: about, mentions, compares; optional character).
 
