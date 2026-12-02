@@ -2,7 +2,7 @@
 
 The design session that comes before any more code in the [Facts expansion](README.md) (Jeff, 2026-11-29; [decision](../architecture/decisions.md)). The workbench is Jeff's console for one species: he populates its structured traits and writes its prose, with what every other source says, his material and external references (BONAP maps, floras) at hand. It should be information dense, quick to navigate and well tooled, like a skilled woodworker's workspace. Designing it tests the data model: if the workbench can't be built on the model, the model is wrong.
 
-The data model being worked out in this session is in [species-model.md](species-model.md).
+The data model being worked out in this session is in [species-model.md](species-model.md). The plan for building v1 is [workbench-v1-plan.md](workbench-v1-plan.md).
 
 ## Decided (Jeff, 2026-11-29)
 
