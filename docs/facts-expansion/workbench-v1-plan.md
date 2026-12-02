@@ -27,6 +27,8 @@ The Taxonomy phase will make species and higher taxa one tree of taxa. v1 doesn'
 
 ## Step 1: read it
 
+Build spec: [workbench-v1-step1.md](workbench-v1-step1.md) (draft, 2026-12-02).
+
 The workspace, read-only, on real data: frames A (navigator, context panel) and E (lookup) of the wireframes. Jeff uses it for his daily lookups from the first deploy.
 
 **Schema:**
