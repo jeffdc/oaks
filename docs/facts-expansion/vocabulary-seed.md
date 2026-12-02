@@ -68,7 +68,7 @@ acorn (cup (scales), nut)
 
 ## Habitat
 
-The seed terms for the habitat property, a guess for Jeff to replace with the words he uses: bottomland, floodplain, swamp margin, wet flatwoods, mesic slope, dry upland, sandy, dry ridge, rocky, limestone, serpentine, coastal, chaparral, oak woodland, desert grassland, canyon, riparian, montane.
+The seed terms for the habitat property, good enough to start (Jeff, 2026-12-02); they grow in use like every term list: bottomland, floodplain, swamp margin, wet flatwoods, mesic slope, dry upland, sandy, dry ridge, rocky, limestone, serpentine, coastal, chaparral, oak woodland, desert grassland, canyon, riparian, montane.
 
 ## Characters
 
@@ -199,8 +199,8 @@ That is 36 ★ characters and 38 candidates. Range and conservation status are n
 - Color terms are open, compounds such as "reddish brown" included.
 - Gloss and bloom are one property, finish.
 - Units: cup coverage as a fraction of the nut; leaves and acorns in cm; buds and petioles in mm; tree height in m.
+- The habitat seed terms are good enough to start.
 
-## Questions for Jeff
+## Open
 
-1. **Habitat:** the seed list above is a guess. What words do you actually use?
-2. **What's missing** from the ★ core: not known yet; it shows in use.
+- **What's missing** from the ★ core: not known yet; it shows in use.
