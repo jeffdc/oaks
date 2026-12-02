@@ -44,7 +44,7 @@ The workspace, read-only, on real data: frames A (navigator, context panel) and 
 2. The spreadsheet's 4 literature sheets as claims of its 13 works (Excel date cells decoded), and Jeff's lobe and secondary-vein counts as claims of his research source.
 3. Sources' descriptions are not copied: the workbench reads today's `species_sources` text as each source's description claims, by field, until the site moves off it.
 
-**UI:** `/workbench` (a species list with what each has), `/workbench/:species` (navigator, a character's sources and material in the context panel, the problems list empty for now), `/workbench/taxa/:path` for higher taxa (their material), the palette (`S`), and the external references (BONAP, FNA, USDA, iNat, FEIS and the like, URLs built from the name).
+**UI:** `/workbench` (a species list with what each has), `/workbench/:species` (navigator, a character's sources and material in the context panel, the problems list empty for now), `/workbench/taxa/:path` for higher taxa (their material), the palette (`S`), and the external references (the list and URL patterns are in the [step 1 spec](workbench-v1-step1.md#5-liveviews-and-routes)).
 
 **Done when** Jeff can open *nigra* and *montana*, walk their characters, and see every source's words and his material for each; the palette finds a character, a source's words or a material item; and a test shows no public route returns material.
 
@@ -91,5 +91,4 @@ Approved with the plan (Jeff, 2026-12-02), and reflected in the [README](README.
 ## Open
 
 - The keyboard scheme in full (step 1).
-- Which external references, and their URL patterns.
 - Whether the daily sync also brings in Jeff's observations' photos as candidate exemplars (step 4).

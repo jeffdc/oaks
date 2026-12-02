@@ -258,7 +258,28 @@ end
 
 **Keys:** one JS hook, `WorkbenchKeys`, on the workbench root (no inline script, W4). Outside a text field and with no modifier held (the browser keeps ⌘K): `S` palette, `?` the key list, `↑`/`↓` and `j`/`k` move in the navigator, `Enter` selects. `Esc` leaves a field, closes the palette or the key list, or clears the selection. The `?` list is rendered from the same table the hook uses. The rest of the scheme stays open, as the plan says.
 
-**External references:** a separate small item Jeff is listing now (BONAP, FNA, USDA, iNat, FEIS and the like, URLs built from the name). Step 1 leaves the slot: the header row and the palette's commands, built by one function in `OaksWeb.Workbench` from that list. Until it lands, the row shows the species' existing `external_links`.
+**External references** (Jeff, 2026-12-02; patterns checked on *nigra* and *montana*): one function in `OaksWeb.Workbench` builds the header row and the palette's commands from the species' name, in this order. `{name}` is the binomial with a space between the words, URL-encoded as each pattern shows.
+
+| Reference | URL |
+|---|---|
+| iNaturalist | `https://www.inaturalist.org/taxa/Quercus-{epithet}` |
+| POWO | `https://powo.science.kew.org/results?q=Quercus%20{epithet}` |
+| GBIF | `https://www.gbif.org/taxon/search?q=quercus+{epithet}` |
+| BHL | `https://www.biodiversitylibrary.org/name/Quercus_{epithet}` |
+| Google Scholar | `https://scholar.google.com/scholar?q=%22Quercus+{epithet}%22` |
+| BONAP county map | `http://bonap.net/MapGallery/County/Quercus%20{epithet}.png` |
+| Flora of North America | `https://floranorthamerica.org/Quercus_{epithet}` |
+| Weakley FSUS | `https://fsus.ncbg.unc.edu/main.php?pg=show-taxon.php&plantname=Quercus+{epithet}` |
+| USDA PLANTS | the species' stored link (`external_links`, by its symbol; 102 species) |
+| FEIS | the species' stored link (32 species) |
+| SEINet | `https://swbiodiversity.org/seinet/taxa/index.php?taxon=Quercus%20{epithet}` |
+| SERNEC | `https://sernecportal.org/portal/taxa/index.php?taxon=Quercus%20{epithet}` |
+| iDigBio | `https://idigbio.gbif.us/occurrence/search?q=quercus+{epithet}` |
+| Go Botany | `https://gobotany.nativeplanttrust.org/species/quercus/{epithet}/` (New England species only; it 404s elsewhere) |
+| Jepson eFlora | `https://ucjeps.berkeley.edu/eflora/search_eflora.php?name=Quercus+{epithet}` (California) |
+| Oaks of the World | the species' Oaks of the World `species_sources.url`, already on the current domain (`https://oaksoftheworld.fr/quercus_{epithet}.htm`) |
+
+Dropped by Jeff: IUCN Red List and NatureServe. Parked: OakNames. Hybrids use the epithet as stored (`x-` forms to be checked per site when hybrids come up). Go Botany and Jepson are regional: v1 shows them in a "Regional" group for every species, and they can be limited by range once range claims exist.
 
 ## 6. Privacy
 
