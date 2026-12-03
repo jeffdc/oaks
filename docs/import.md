@@ -39,7 +39,7 @@ A JSON object with one key per table, each a list of records, and an optional `i
 {
   "import_id": "sibley-2026-11-batch-1",
   "sources": [
-    {"$ref": "sibley", "source_type": "book", "name": "The Sibley Guide to Trees", "author": "David Allen Sibley", "year": 2009}
+    {"$ref": "sibley", "source_type": "book", "kind": "book", "name": "The Sibley Guide to Trees", "author": "David Allen Sibley", "year": 2009, "authored_date": "2009-01-01", "authored_precision": "year"}
   ],
   "taxa": [
     {"$ref": "lobatae", "name": "Lobatae", "level": "section", "parent_id": {"$find": {"level": "subgenus", "name": "Quercus"}}}
@@ -55,15 +55,20 @@ A JSON object with one key per table, each a list of records, and an optional `i
 }
 ```
 
-Tables are processed in this order, whatever order the keys are in, and the records of each table in array order: `sources`, `taxa`, `species`, `species_sources`, `names`. A taxon's parent and a species' taxon, parents and names must therefore appear before the record that points at them, in the same table or an earlier one. Field names and types are exactly those of the Ecto schemas named below; unknown tables, unknown fields and unknown `$` keys are errors.
+Tables are processed in this order, whatever order the keys are in, and the records of each table in array order: `sources`, `taxa`, `species`, `species_sources`, `names`, `parts`, `properties`, `characters`, `terms`, `term_mappings`. A taxon's parent, a species' taxon, parents and names, a part's parent and a term's broader term must therefore appear before the record that points at them, in the same table or an earlier one. Field names and types are exactly those of the Ecto schemas named below; unknown tables, unknown fields and unknown `$` keys are errors.
 
 ### Tables and fields
 
-- `sources` (`Oaks.Sources.Source`): `source_type` and `name` (required), `description`, `author`, `year` (integer), `url`, `isbn`, `doi`, `notes`, `license`, `license_url`.
+- `sources` (`Oaks.Sources.Source`): `source_type`, `name` and `kind` (required; kind is book, flora, paper, website, database, inaturalist, dataset, jeff_research, oak_compendium or legacy, and there is at most one jeff_research and one oak_compendium source), `description`, `author`, `year` (integer), `url`, `isbn`, `doi`, `notes`, `license`, `license_url`, `authored_date` and `authored_precision` (a partial date, set together: the precision is year, month or day, and the date the first day of that period, `"1897-05-01"` with `"month"`). The app's form takes the date as one field (`"1897-05"`); an import can't send that field, only the two columns.
 - `species` (`Oaks.Species.Species`): `scientific_name` (required, unique), `author`, `is_hybrid` (boolean, default false; must be true when the name contains ×), `conservation_status` (one of EX EW CR EN VU NT LC DD NE), `taxon_id` (required: the lowest taxon it sits in; the genus for a species placed in no lower rank), `parent1_id` and `parent2_id` (a hybrid's parents), `external_links` (a list of `{name, url, source}` links; `source` optional, URLs `http` or `https`).
 - `taxa` (`Oaks.Taxonomy.Taxon`): `name` and `level` (required; level is genus, subgenus, section, subsection or complex; the pair is unique), `parent_id` (the parent taxon; only the genus has none, and every other taxon's parent must rank above it), `author`, `content`, `content_updated_at`, `links`. Changing `content` on an update stamps `content_updated_at` with today's date, as the app does.
 - `species_sources` (`Oaks.Sources.SpeciesSource`): `species_id` and `source_id` (required; one row per pair), `range`, `growth_habit`, `leaves`, `flowers`, `fruits`, `bark`, `twigs`, `buds`, `hardiness_habitat`, `miscellaneous`, `url`, `is_preferred` (boolean).
 - `names` (`Oaks.Species.Name`): `species_id` and `kind` (required; `synonym` or `common_name`), `name` (required), `source_id` (required for a common name, must be empty for a synonym), `position` (required; the name's place in its list, from 0). A common name must also have a `species_sources` row for its species and source, or it is a record error.
+- `parts` (`Oaks.Vocabulary.Part`): `key` (required, unique: a dotted lowercase slug such as `leaf.lower-surface`), `name` (required; unique under its parent, root parts included), `parent_id` (the parent part; none for a root), `position` (required; its place among its siblings, from 0).
+- `properties` (`Oaks.Vocabulary.Property`): `name` (required, unique), `kind` (required; categorical, measure, count or presence), `unit` (only on a measure), `definition`, `advanced` (boolean, default false).
+- `characters` (`Oaks.Vocabulary.Character`): `key` (required, unique, a slug as for parts: `leaf.lower-surface.domatia`), `part_id` and `property_id` (required), `label` (required; unique on its part), `position` (required; its place among its part's characters, from 0).
+- `terms` (`Oaks.Vocabulary.Term`): `property_id` (required), `name` (required; unique within its property), `definition`, `broader_id` (a broader term), `position` (required; its place in the property's list, from 0).
+- `term_mappings` (`Oaks.Vocabulary.TermMapping`): `property_id`, `wording` and `term_id` (required). A wording maps once per property, whatever its case, and the term must belong to the property, or it is a record error.
 
 Names are rows, not list fields: send one record per synonym or common name, in the order they should show (`position`).
 
@@ -75,12 +80,14 @@ Names are rows, not list fields: send one record per synonym or common name, in 
 
 An update changes only the fields you give. If they already have those values, the record is reported as `unchanged` and nothing is written. There is no upsert and no delete.
 
-Renames are refused: an update can't change a species' `scientific_name` or a taxon's `name` or `level`. Rename those in the app.
+Renames are refused: an update can't change a species' `scientific_name`, a taxon's `name` or `level`, a part's or character's `key`, a property's `kind`, or a character's or term's `property_id`. Rename species and taxa in the app; a part's or character's key never changes once set.
+
+Each table's natural key for `$find`: sources by `name`, taxa by `level` and `name`, species by `scientific_name`, parts and characters by `key`, properties by `name`, terms by `property_id` and `name`, term mappings by `property_id` and `wording`.
 
 ### Refs between records
 
 - `"$ref": "name"` names a record so later records can point at it. Names are unique across the body. Updates (`id` or `$find`) can have a `$ref` too.
-- A foreign key (`taxa.parent_id`, `species.taxon_id`, `species.parent1_id`, `species.parent2_id`, `species_sources.species_id`, `species_sources.source_id`, `names.species_id`, `names.source_id`) takes an integer id, `{"$ref": "name"}` or `{"$find": {...}}` on the key's table. A `$find` can itself use refs or `$find`s for its own foreign keys, as in the example.
+- A foreign key (`taxa.parent_id`, `species.taxon_id`, `species.parent1_id`, `species.parent2_id`, `species_sources.species_id`, `species_sources.source_id`, `names.species_id`, `names.source_id`, `parts.parent_id`, `characters.part_id`, `characters.property_id`, `terms.property_id`, `terms.broader_id`, `term_mappings.property_id`, `term_mappings.term_id`) takes an integer id, `{"$ref": "name"}` or `{"$find": {...}}` on the key's table. A `$find` can itself use refs or `$find`s for its own foreign keys, as in the example.
 - A `$ref` must name a record of the key's table that comes earlier in processing order. Refs never point forward.
 - If a record has errors, records that refer to it get the error "refers to <name>, which has errors".
 
@@ -109,7 +116,7 @@ Errors (422) list every problem found, one entry per message, and nothing is wri
 ```json
 {"errors": [
   {"table": "species", "index": 1, "ref": null, "field": "conservation_status", "message": "is invalid"},
-  {"table": null, "index": null, "ref": null, "field": null, "message": "\"articles\" is not a table the import accepts (sources, taxa, species, species_sources, names)"}
+  {"table": null, "index": null, "ref": null, "field": null, "message": "\"articles\" is not a table the import accepts (sources, taxa, species, species_sources, names, parts, properties, characters, terms, term_mappings)"}
 ]}
 ```
 

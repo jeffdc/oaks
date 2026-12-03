@@ -15,6 +15,7 @@ defmodule Oaks.Search do
 
   import Ecto.Query
 
+  alias Oaks.Like
   alias Oaks.Repo
   alias Oaks.Sources.Source
   alias Oaks.Species.Name
@@ -48,7 +49,7 @@ defmodule Oaks.Search do
   @spec search(String.t(), integer()) :: map()
   def search(query, limit \\ @default_limit) do
     limit = min(max(limit, 1), @max_limit)
-    term = "%#{sanitize_like(String.downcase(query))}%"
+    term = Like.contains(query)
 
     species = search_species(term, limit)
     taxa = search_taxa(term, limit)
@@ -91,7 +92,7 @@ defmodule Oaks.Search do
   def synonym_matches(species, query) do
     needle = String.downcase(query)
     ids = Enum.map(species, & &1.id)
-    term = "%#{sanitize_like(needle)}%"
+    term = Like.contains(query)
 
     from(n in Name,
       join: s in Species,
@@ -215,12 +216,5 @@ defmodule Oaks.Search do
 
   defp name_at(ranks, level) do
     Enum.find_value(ranks, fn taxon -> taxon.level == level && taxon.name end)
-  end
-
-  defp sanitize_like(str) do
-    str
-    |> String.replace("\\", "\\\\")
-    |> String.replace("%", "\\%")
-    |> String.replace("_", "\\_")
   end
 end

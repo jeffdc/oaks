@@ -110,7 +110,7 @@ Tests use a **separate test database** (`priv/oaks_test.sqlite`) that is:
 
 ### Fixtures
 
-Test fixtures live in `test/support/fixtures/`, one module per context: `Oaks.AccountsFixtures`, `Oaks.AnalyticsFixtures`, `Oaks.ArticlesFixtures`, `Oaks.SourcesFixtures`, `Oaks.SpeciesFixtures` and `Oaks.TaxonomyFixtures`. `DataCase` and `ConnCase` don't import them; each test file imports the ones it uses:
+Test fixtures live in `test/support/fixtures/`, one module per context: `Oaks.AccountsFixtures`, `Oaks.AnalyticsFixtures`, `Oaks.ArticlesFixtures`, `Oaks.SourcesFixtures`, `Oaks.SpeciesFixtures`, `Oaks.TaxonomyFixtures` and `Oaks.VocabularyFixtures`. `DataCase` and `ConnCase` don't import them; each test file imports the ones it uses:
 
 ```elixir
 import Oaks.SourcesFixtures

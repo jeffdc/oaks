@@ -47,6 +47,7 @@ defmodule OaksWeb.SourceFormLive do
   defp apply_action(socket, :edit, %{"id" => id_str}) do
     with {id, ""} <- Integer.parse(id_str),
          %{} = source <- Sources.get_source(id) do
+      source = Source.with_authored(source)
       changeset = Sources.change_source(source)
 
       socket
@@ -161,6 +162,15 @@ defmodule OaksWeb.SourceFormLive do
                 </div>
                 <div>
                   <.input
+                    field={@form[:kind]}
+                    type="select"
+                    label="Kind"
+                    options={kind_options()}
+                    prompt="Select kind..."
+                  />
+                </div>
+                <div>
+                  <.input
                     field={@form[:author]}
                     type="text"
                     label="Author"
@@ -174,6 +184,15 @@ defmodule OaksWeb.SourceFormLive do
                     type="number"
                     label="Year"
                     placeholder="e.g. 2009"
+                    phx-debounce="300"
+                  />
+                </div>
+                <div>
+                  <.input
+                    field={@form[:authored]}
+                    type="text"
+                    label="Authored"
+                    placeholder="e.g. 1897, 1897-05 or 1897-05-14"
                     phx-debounce="300"
                   />
                 </div>
@@ -278,4 +297,19 @@ defmodule OaksWeb.SourceFormLive do
   end
 
   defp source_type_options(_current), do: @source_types
+
+  @kind_labels %{
+    "book" => "Book",
+    "flora" => "Flora",
+    "paper" => "Paper",
+    "website" => "Website",
+    "database" => "Database",
+    "inaturalist" => "iNaturalist",
+    "dataset" => "Dataset",
+    "jeff_research" => "Jeff's research",
+    "oak_compendium" => "Oak Compendium",
+    "legacy" => "Legacy"
+  }
+
+  defp kind_options, do: Enum.map(Source.kinds(), &{Map.fetch!(@kind_labels, &1), &1})
 end

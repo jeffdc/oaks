@@ -2,6 +2,7 @@ defmodule Oaks.ImportTest do
   use Oaks.DataCase
 
   import Oaks.TaxonomyFixtures
+  import Oaks.VocabularyFixtures
 
   alias Oaks.Import
   alias Oaks.Import.AppliedImport
@@ -12,6 +13,8 @@ defmodule Oaks.ImportTest do
   alias Oaks.Species.Species
   alias Oaks.Taxonomy
   alias Oaks.Taxonomy.Taxon
+  alias Oaks.Vocabulary
+  alias Oaks.Vocabulary.{Character, Part, Property, Term, TermMapping}
 
   # Stands in for the hash of the raw request bytes.
   defp hash(body), do: :crypto.hash(:sha256, :erlang.term_to_binary(body))
@@ -38,7 +41,7 @@ defmodule Oaks.ImportTest do
   end
 
   defp source!(name) do
-    {:ok, source} = Sources.create_source(%{source_type: "book", name: name})
+    {:ok, source} = Sources.create_source(%{source_type: "book", kind: "book", name: name})
     source
   end
 
@@ -49,6 +52,7 @@ defmodule Oaks.ImportTest do
         %{
           "$ref" => "book",
           "source_type" => "book",
+          "kind" => "flora",
           "name" => "Import Test Flora",
           "url" => "https://example.org/flora"
         }
@@ -544,7 +548,14 @@ defmodule Oaks.ImportTest do
       source = source!("Import Ref Source")
 
       body = %{
-        "sources" => [%{"$ref" => "src", "source_type" => "book", "name" => "Import Ref Two"}],
+        "sources" => [
+          %{
+            "$ref" => "src",
+            "source_type" => "book",
+            "kind" => "book",
+            "name" => "Import Ref Two"
+          }
+        ],
         "species_sources" => [
           %{"species_id" => %{"$ref" => "src"}, "source_id" => source.id},
           %{"species_id" => %{"$ref" => "later"}, "source_id" => source.id},
@@ -592,7 +603,7 @@ defmodule Oaks.ImportTest do
   describe "errors" do
     test "every record's errors are collected and nothing is written" do
       body = %{
-        "sources" => [%{"source_type" => "book"}],
+        "sources" => [%{"source_type" => "book", "kind" => "book"}],
         "species" => [
           %{"scientific_name" => "collectone", "taxon_id" => genus_id()},
           %{"scientific_name" => "x", "conservation_status" => "XX", "taxon_id" => genus_id()},
@@ -680,6 +691,255 @@ defmodule Oaks.ImportTest do
       assert Import.dry_run(other, hash(other)) == {:error, :import_id_conflict}
       assert Import.apply(other, hash(other), <<0::256>>) == {:error, :import_id_conflict}
       refute Repo.get_by(Species, scientific_name: "ledgerthree")
+    end
+  end
+
+  describe "sources' kind and authored date" do
+    test "a source sends its kind and its authored date and precision, never authored" do
+      body = %{
+        "sources" => [
+          %{
+            "name" => "Import Dated Flora",
+            "source_type" => "Book",
+            "kind" => "flora",
+            "authored_date" => "1950-06-01",
+            "authored_precision" => "month"
+          }
+        ]
+      }
+
+      apply!(body)
+      source = Repo.get_by!(Source, name: "Import Dated Flora")
+
+      assert {source.kind, source.authored_date, source.authored_precision} ==
+               {"flora", ~D[1950-06-01], :month}
+
+      body = %{
+        "sources" => [
+          %{
+            "name" => "Import Undated",
+            "source_type" => "Book",
+            "kind" => "book",
+            "authored" => "1950"
+          }
+        ]
+      }
+
+      assert [%{field: "authored"}] = errors(body)
+
+      body = %{"sources" => [%{"name" => "Import Kindless", "source_type" => "Book"}]}
+      assert [%{table: "sources", field: "kind", message: "can't be blank"}] = errors(body)
+    end
+  end
+
+  describe "the vocabulary" do
+    defp vocabulary_body(n) do
+      %{
+        "import_id" => "vocabulary-#{n}",
+        "parts" => [
+          %{"$ref" => "leaf", "key" => "leaf#{n}", "name" => "leaf #{n}", "position" => 0},
+          %{
+            "$ref" => "lower",
+            "key" => "leaf#{n}.lower-surface",
+            "name" => "lower surface",
+            "parent_id" => %{"$ref" => "leaf"},
+            "position" => 0
+          }
+        ],
+        "properties" => [
+          %{"$ref" => "presence", "name" => "presence #{n}", "kind" => "presence"},
+          %{
+            "$ref" => "length",
+            "name" => "length #{n}",
+            "kind" => "measure",
+            "unit" => "cm",
+            "advanced" => false
+          }
+        ],
+        "characters" => [
+          %{
+            "key" => "leaf#{n}.lower-surface.domatia",
+            "part_id" => %{"$ref" => "lower"},
+            "property_id" => %{"$ref" => "presence"},
+            "label" => "lower surface: domatia",
+            "position" => 0
+          },
+          %{
+            "key" => "leaf#{n}.length",
+            "part_id" => %{"$ref" => "leaf"},
+            "property_id" => %{"$ref" => "length"},
+            "label" => "leaf length",
+            "position" => 0
+          }
+        ],
+        "terms" => [
+          %{
+            "$ref" => "present",
+            "property_id" => %{"$ref" => "presence"},
+            "name" => "present",
+            "position" => 0
+          },
+          %{
+            "$ref" => "absent",
+            "property_id" => %{"$ref" => "presence"},
+            "name" => "absent",
+            "position" => 1
+          },
+          %{
+            "property_id" => %{"$ref" => "presence"},
+            "name" => "sparse",
+            "broader_id" => %{"$ref" => "present"},
+            "position" => 2
+          }
+        ],
+        "term_mappings" => [
+          %{
+            "property_id" => %{"$ref" => "presence"},
+            "wording" => "yes",
+            "term_id" => %{"$ref" => "present"}
+          },
+          %{
+            "property_id" => %{"$ref" => "presence"},
+            "wording" => "no",
+            "term_id" => %{"$ref" => "absent"}
+          }
+        ]
+      }
+    end
+
+    test "every table accepts creates, with refs across them in processing order" do
+      n = System.unique_integer([:positive])
+      body = vocabulary_body(n)
+
+      {report, _digest} = dry_run!(body)
+
+      assert report.summary == %{
+               "parts" => %{create: 2, update: 0, unchanged: 0},
+               "properties" => %{create: 2, update: 0, unchanged: 0},
+               "characters" => %{create: 2, update: 0, unchanged: 0},
+               "terms" => %{create: 3, update: 0, unchanged: 0},
+               "term_mappings" => %{create: 2, update: 0, unchanged: 0}
+             }
+
+      refute Repo.get_by(Part, key: "leaf#{n}")
+
+      apply!(body)
+
+      domatia = Vocabulary.get_character_by_key("leaf#{n}.lower-surface.domatia")
+      assert domatia.part.key == "leaf#{n}.lower-surface"
+      assert domatia.property.kind == "presence"
+
+      assert Repo.get_by!(Part, key: "leaf#{n}.lower-surface").parent_id ==
+               Repo.get_by!(Part, key: "leaf#{n}").id
+
+      present = Repo.get_by!(Term, property_id: domatia.property_id, name: "present")
+
+      assert Repo.get_by!(Term, property_id: domatia.property_id, name: "sparse").broader_id ==
+               present.id
+
+      assert Repo.get_by!(TermMapping, property_id: domatia.property_id, wording: "yes").term_id ==
+               present.id
+
+      assert {:already_applied, _} = Import.dry_run(body, hash(body))
+    end
+
+    test "$find updates by each table's natural key" do
+      n = System.unique_integer([:positive])
+      apply!(vocabulary_body(n))
+
+      presence = %{"$find" => %{"name" => "presence #{n}"}}
+
+      body = %{
+        "parts" => [%{"$find" => %{"key" => "leaf#{n}"}, "name" => "leaf (renamed) #{n}"}],
+        "properties" => [%{"$find" => %{"name" => "length #{n}"}, "definition" => "Tip to base."}],
+        "characters" => [%{"$find" => %{"key" => "leaf#{n}.length"}, "label" => "blade length"}],
+        "terms" => [
+          %{
+            "$find" => %{"property_id" => presence, "name" => "absent"},
+            "definition" => "Not seen."
+          }
+        ],
+        "term_mappings" => [
+          %{"$find" => %{"property_id" => presence, "wording" => "no"}, "wording" => "none"}
+        ]
+      }
+
+      {report, _digest} = dry_run!(body)
+      assert Enum.all?(report.records, &(&1.action == "update"))
+
+      apply!(body)
+      assert Repo.get_by!(Part, key: "leaf#{n}").name == "leaf (renamed) #{n}"
+      assert Repo.get_by!(Property, name: "length #{n}").definition == "Tip to base."
+      assert Repo.get_by!(Character, key: "leaf#{n}.length").label == "blade length"
+    end
+
+    test "keys, a property's kind and a character's or term's property can't be changed" do
+      n = System.unique_integer([:positive])
+      apply!(vocabulary_body(n))
+      other = property_fixture()
+
+      body = %{
+        "parts" => [%{"$find" => %{"key" => "leaf#{n}"}, "key" => "leaf-#{n}"}],
+        "properties" => [%{"$find" => %{"name" => "presence #{n}"}, "kind" => "categorical"}],
+        "characters" => [%{"$find" => %{"key" => "leaf#{n}.length"}, "property_id" => other.id}],
+        "terms" => [
+          %{
+            "$find" => %{
+              "property_id" => %{"$find" => %{"name" => "presence #{n}"}},
+              "name" => "absent"
+            },
+            "property_id" => other.id
+          }
+        ]
+      }
+
+      assert [
+               %{table: "parts", field: "key"},
+               %{table: "properties", field: "kind"},
+               %{table: "characters", field: "property_id"},
+               %{table: "terms", field: "property_id"}
+             ] = errors(body) |> Enum.uniq_by(&{&1.table, &1.field})
+    end
+
+    test "a mapping's term must belong to its property (the prepare hook)" do
+      presence = property_fixture(kind: "presence")
+      other_term = term_fixture()
+
+      body = %{
+        "term_mappings" => [
+          %{"property_id" => presence.id, "wording" => "yes", "term_id" => other_term.id}
+        ]
+      }
+
+      assert [
+               %{
+                 table: "term_mappings",
+                 field: "term_id",
+                 message: "is a term of another property"
+               }
+             ] =
+               errors(body)
+    end
+
+    test "a constraint the table holds is the later record's error" do
+      n = System.unique_integer([:positive])
+
+      body = %{
+        "parts" => [
+          %{"key" => "root-a-#{n}", "name" => "root #{n}", "position" => 0},
+          %{"key" => "root-b-#{n}", "name" => "root #{n}", "position" => 1}
+        ]
+      }
+
+      assert [
+               %{
+                 table: "parts",
+                 index: 1,
+                 field: "name",
+                 message: "is already a part under this parent"
+               }
+             ] =
+               errors(body)
     end
   end
 end
