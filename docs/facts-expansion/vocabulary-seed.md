@@ -184,7 +184,7 @@ Sources: N Jeff's note · S the spreadsheet · C Jeff's counts sheets · O Oaks 
 | | nut striations | presence | O |
 | | nut vestiture | vestiture | N O |
 
-That is 36 ★ characters and 38 candidates. Range and conservation status are not characters: range is places, and status is IUCN's.
+That is 36 ★ characters and 39 candidates, 75 in all. Range and conservation status are not characters: range is places, and status is IUCN's.
 
 ## Left out on purpose
 
@@ -201,7 +201,7 @@ That is 36 ★ characters and 38 candidates. Range and conservation status are n
 - Units: cup coverage as a fraction of the nut; leaves and acorns in cm; buds and petioles in mm; tree height in m.
 - The habitat seed terms are good enough to start.
 - Margin terms are the standard botanical set; cup shapes will come from the data.
-- All 74 characters, core and candidates, load in step 1.
+- All 75 characters, core and candidates, load in step 1.
 
 ## Open
 

@@ -114,7 +114,7 @@ Sources' new fields (`kind`, `authored_date`, `authored_precision`) are importab
 
 ### (a) The vocabulary seed (`import_id` `workbench-vocabulary-1`)
 
-From [vocabulary-seed.md](vocabulary-seed.md): all 24 parts (the tree as written, with acorn › peduncle), all 34 properties with kind, unit and the advanced flag (trichome type), their seed terms in the listed order (the habitat list included; color's named compounds included, the "…" not), and all 74 characters, the 36 ★ and the 38 candidates (Jeff, 2026-12-02); the navigator can hide characters with nothing. Peduncle length sits on the part acorn › peduncle, added to the seed tree. Each character's part is the section it is listed under, narrowed to the sub-part its label names (upper or lower surface, margin, lobes, veins, petiole, cup, cup scales, nut). Term mappings: `yes` → present and `no` → absent on presence. The script prints every character with its key, part and property, which is the table Jeff checks.
+From [vocabulary-seed.md](vocabulary-seed.md): all 24 parts (the tree as written, with acorn › peduncle), all 34 properties with kind, unit and the advanced flag (trichome type), their seed terms in the listed order (the habitat list included; color's named compounds included, the "…" not), and all 75 characters, the 36 ★ and the 39 candidates (Jeff, 2026-12-02); the navigator can hide characters with nothing. Peduncle length sits on the part acorn › peduncle, added to the seed tree. Each character's part is the section it is listed under, narrowed to the sub-part its label names (upper or lower surface, margin, lobes, veins, petiole, cup, cup scales, nut). Term mappings: `yes` → present and `no` → absent on presence. The script prints every character with its key, part and property, which is the table Jeff checks.
 
 ### (b) and (c) The spreadsheet (`import_id` `workbench-sheet-1`)
 
@@ -306,7 +306,7 @@ Fixtures per new context, building through the context's create functions with u
 
 Four PRs to main, each deployable and useful on its own; a load runs after its PR is deployed. Each runs `make done-checks`, updates docs/import.md, the architecture README and rules.md's S1 baseline for what it adds, and is sized Medium under AGENTS.md: the wireframes are the approved design and the workbench is exempt from the design system (open point 9).
 
-1. **Sources and vocabulary.** `Oaks.PartialDate`, sources' kind and authored date (migration, changeset, form, seeds, fixture), the vocabulary tables, `Oaks.Vocabulary`, their import tables. Done when the migration is rehearsed and deployed and Jeff has read and applied `workbench-vocabulary-1` (23 parts, 34 properties, 36 characters, its terms and 2 mappings).
+1. **Sources and vocabulary.** `Oaks.PartialDate`, sources' kind and authored date (migration, changeset, form, seeds, fixture), the vocabulary tables, `Oaks.Vocabulary`, their import tables. Done when the migration is rehearsed and deployed and Jeff has read and applied `workbench-vocabulary-1` (24 parts, 34 properties, 75 characters, its terms and 2 mappings).
 2. **The workbench, reading.** `UserAuth`'s `:require_authenticated`, the routes, layout and live session, `Oaks.Workbench` and `Workbench.Fields`, the index, species and taxon pages with descriptions in place, the palette over taxa, characters and descriptions, the keys, the external references slot. Done when Jeff can open *nigra* and *montana*, walk their parts and see every source's description where it belongs, and find a description with the palette.
 3. **Material.** The material tables, `Oaks.Materials`, their import tables, the delete checks in `Species` and `Taxonomy`, material in the context panel, taxon pages, index counts and palette, and the router walk. Done when the router walk passes, Jeff has read and applied `workbench-material-1` with the counts in section 3, and *nigra*'s material shows by part and character.
 4. **Claims and the spreadsheet.** The claims tables, `Oaks.Claims`, their import tables, claims in the context panel, navigator markers and palette. Done when Jeff has read and applied `workbench-sheet-1` (12 sources created, 2 found, 403 claims, 167 values), and the plan's step 1 is done: Jeff can open *nigra* and *montana*, walk their characters, and see every source's words and his material for each; the palette finds a character, a source's words or a material item; and the router walk shows no public route returns material.
@@ -320,6 +320,6 @@ Four PRs to main, each deployable and useful on its own; a load runs after its P
 5. His research source is "Jeff Clark (field research)".
 6. `source_type` and `year` are dropped once nothing reads them (housekeeping, not Jeff's call).
 7. Deleting a species or taxon with claims or material is refused; deletion is for mistakes.
-8. All 74 characters load now.
+8. All 75 characters load now.
 9. The UI PR is Medium.
 10. The spreadsheet's free-text columns: Margins uses standard margin terms (vocabulary seed); cup shapes such as turbinate will fall out of the data, so values wait for normalization as the table says.
