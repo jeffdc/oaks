@@ -146,12 +146,10 @@ defmodule Oaks.TaxonomyTest do
   end
 
   describe "get_species_in_taxon/1" do
-    test "genus level returns species placed in the genus or with no taxon", ctx do
-      loose = species_fixture()
+    test "genus level returns the species placed in the genus", ctx do
       in_genus = species_fixture(taxon_id: Taxonomy.get_genus().id)
 
       species = Taxonomy.get_species_in_taxon([])
-      assert loose.id in ids(species)
       assert in_genus.id in ids(species)
       refute ctx.alba.id in ids(species)
     end

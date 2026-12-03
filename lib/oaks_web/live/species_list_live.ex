@@ -204,8 +204,6 @@ defmodule OaksWeb.SpeciesListLive do
     |> Map.new(fn %{taxon: taxon, ancestors: ancestors} -> {taxon.id, ancestors ++ [taxon]} end)
   end
 
-  defp ancestor_name(_ancestry, nil, _level), do: nil
-
   defp ancestor_name(ancestry, id, level) do
     ancestry
     |> Map.get(id, [])

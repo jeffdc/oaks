@@ -7,7 +7,7 @@ defmodule OaksWeb.PrivateAPI.ImportControllerTest do
   alias Oaks.Species.Species
   alias OaksWeb.ImportDryRunToken
 
-  @body ~s({\n  "import_id": "web-test",\n  "species": [{"$ref": "web", "scientific_name": "webimportensis", "author": "Tester"}]\n}\n)
+  @body ~s({\n  "import_id": "web-test",\n  "species": [{"$ref": "web", "scientific_name": "webimportensis", "author": "Tester", "taxon_id": {"$find": {"level": "genus", "name": "Quercus"}}}]\n}\n)
 
   setup %{conn: conn} do
     user = user_fixture()
@@ -91,7 +91,11 @@ defmodule OaksWeb.PrivateAPI.ImportControllerTest do
                  "index" => 0,
                  "ref" => "web",
                  "action" => "create",
-                 "changes" => %{"scientific_name" => "webimportensis", "author" => "Tester"}
+                 "changes" => %{
+                   "scientific_name" => "webimportensis",
+                   "author" => "Tester",
+                   "taxon_id" => Oaks.Taxonomy.get_genus().id
+                 }
                }
              ]
 
@@ -177,7 +181,13 @@ defmodule OaksWeb.PrivateAPI.ImportControllerTest do
     end
 
     test "is refused when the database changed since the dry run", %{conn: conn, raw: raw} do
-      {:ok, species} = Oaks.Species.create_species(%{scientific_name: "webchanged", author: "A"})
+      {:ok, species} =
+        Oaks.Species.create_species(%{
+          scientific_name: "webchanged",
+          author: "A",
+          taxon_id: Oaks.Taxonomy.get_genus().id
+        })
+
       body = ~s({"species": [{"id": #{species.id}, "author": "B"}]})
 
       token = dry_run!(conn, raw, body)["dry_run_token"]
