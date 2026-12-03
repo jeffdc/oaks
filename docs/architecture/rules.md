@@ -41,6 +41,8 @@ Baselines as of the [2026-11-26 first periodic review](reviews.md#2026-11-26-fir
 
 ## UI and design system
 
+The workbench (`lib/oaks_web/live/workbench/` and its own components, Jeff's editor-only tool) is exempt from U1–U6, the component library and the public design system (Jeff, 2026-12-02: function over form; [decisions.md](decisions.md)), and `OaksWeb.Conformance` skips its files. U7, U8 and every other rule apply to it.
+
 | ID | Rule | Source | Check | Baseline |
 |---|---|---|---|---|
 | U1 | Pages use the component library and never build their own version of something it covers; a missing component is added to the library first. | AGENTS.md, Working rules; docs/COMPONENTS.md | `OaksWeb.Conformance` (page widths, inline styles, daisyUI classes, hand-rolled scientific names), in `mix test`: both | `test/support/conformance_baseline.json`: 1 inline style (`species_compare_live.ex`). Not covered by the conformance test: 3 raw `<button>`s for option and toggle controls the library has no component for (`analytics_live.ex`, `species_compare_live.ex`), 3 `<table>`s in `analytics_live.ex` (the library has `CoreComponents.table/1`); a raw copy button (`user_settings_html/new_api_token.html.heex:13`); inputs hand-built from `oc-input`/`oc-field`/`oc-label` (`user_session_html/code.html.heex:17`, `user_settings_html/api_tokens.html.heex:36`); a hand-built field (`taxon_form_live.ex:243`); a raw checkbox (`api_tokens.html.heex:25`); a hand-copied section heading (`analytics_live.ex:274`). |

@@ -99,4 +99,43 @@ defmodule OaksWeb.ConformanceTest do
       assert Conformance.sci_name_lines("<i>{@note}</i>\n<img src={@url} />") == []
     end
   end
+
+  # Writes a file that breaks every page rule into the workbench's directory,
+  # and one into another live directory, and scans the tree as the guardrail
+  # does. Only GuardrailsTest also scans it, and it is not async, so it never
+  # runs alongside this.
+  describe "the workbench" do
+    setup do
+      name = "conformance_probe_#{System.unique_integer([:positive])}.heex"
+      workbench = Path.join("lib/oaks_web/live/workbench", name)
+      page = Path.join("lib/oaks_web/live", name)
+
+      text = """
+      <div class="max-w-4xl" style="color: red">
+      <span class="badge">x</span>
+      <i>{@species.scientific_name}</i>
+      """
+
+      dir_existed? = File.dir?("lib/oaks_web/live/workbench")
+      File.mkdir_p!("lib/oaks_web/live/workbench")
+      File.write!(workbench, text)
+      File.write!(page, text)
+
+      on_exit(fn ->
+        File.rm!(workbench)
+        File.rm!(page)
+        unless dir_existed?, do: File.rmdir!("lib/oaks_web/live/workbench")
+      end)
+
+      %{workbench: workbench, page: page}
+    end
+
+    test "is exempt from every rule; other pages are not", %{workbench: workbench, page: page} do
+      counts = Conformance.counts()
+
+      refute Map.has_key?(counts, workbench)
+
+      assert counts[page] == %{"width" => 1, "style" => 1, "daisyui" => 1, "sci_name" => 1}
+    end
+  end
 end
