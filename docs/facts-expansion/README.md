@@ -27,8 +27,8 @@ Done when:
 | 1 | Foundations | | Done | below |
 | 2 | Site shell and design system | 1 | Done | below |
 | 3 | Polish | 2 | Done | [polish.md](polish.md) |
-| 4 | Architecture groundwork | 1 | In progress: PRs 1–5 done; PR 6 is Workbench v1's step 0; the rule triage runs beside v1 | [architecture-groundwork.md](architecture-groundwork.md) |
-| 5 | Workbench v1 | 4 (PR 6) | Planned (Jeff approved, 2026-12-02) | [workbench-v1-plan.md](workbench-v1-plan.md), from the [design session](workbench.md) and the [species model](species-model.md) |
+| 4 | Architecture groundwork | 1 | In progress: PRs 1–6 done (PR 6, #60, was Workbench v1's step 0); the rule triage runs beside v1 | [architecture-groundwork.md](architecture-groundwork.md) |
+| 5 | Workbench v1 | 4 (PR 6) | Approved 2026-12-02; step 0's PR 6 done, the exemption next, then step 1 ([spec](workbench-v1-step1.md)) | [workbench-v1-plan.md](workbench-v1-plan.md), from the [design session](workbench.md) and the [species model](species-model.md) |
 | 6 | Taxonomy | 5 | Not started | [taxonomy.md](taxonomy.md) |
 | 7 | Taxon pages | 2, 5, 6 | Not started; an intermediate species page is built | [taxon-pages.md](taxon-pages.md) |
 | 8 | ID tool | 2, 5 | Not started | [id-tool.md](id-tool.md) |

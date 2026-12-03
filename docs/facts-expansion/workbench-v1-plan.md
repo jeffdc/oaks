@@ -6,7 +6,7 @@ The plan for the first version of Jeff's [species workbench](workbench.md), on t
 
 - **In the app, editor-only,** under its own routes (`/workbench/…`), behind the login like every editing page. Its UI is simple and plain, as in the wireframes (`compendium-notes/workbench-session/wireframes.html`, local); it does not follow the public site's design system or component library (Jeff, 2026-12-02: function over form). Its own few components live with it.
 - **Built against today's tables** (Claude's call, delegated by Jeff 2026-12-02; reasoning below).
-- **Architecture groundwork's PR 6** (dropping the old columns) goes first; the rule triage can run beside v1.
+- **Architecture groundwork's PR 6** (dropping the old columns) goes first (done: #60, 2026-12-02); the rule triage can run beside v1.
 - **Keyboard first:** outside a text field single keys are commands (S searches, as in gallformers), `Esc` leaves a field, `?` lists the keys. The full scheme is worked out in step 1 and grows with each step.
 - **Every load is an import,** dry run first, and Jeff reads the report before it applies. Schema changes are migrations.
 - **Material is private:** no public route or API returns it, and a test walks the router to prove it.
@@ -21,7 +21,7 @@ The Taxonomy phase will make species and higher taxa one tree of taxa. v1 doesn'
 
 ## Step 0: groundwork
 
-- **PR 6, the old columns dropped,** as written in [Architecture groundwork](architecture-groundwork.md#pr-6-the-old-columns-dropped), rehearsed on a fresh production copy.
+- **PR 6, the old columns dropped:** done, #60, deployed 2026-12-02.
 - **The workbench's exemption, written down:** AGENTS.md, docs/COMPONENTS.md and rules.md say the workbench (`lib/oaks_web/live/workbench/` and its components) is exempt from the component-library rule and the public design system, and `OaksWeb.Conformance` skips its files. Everything else (contexts, Boundary-style layering, tests, the reuse review) applies as usual.
 - **The rule triage** runs beside the steps, its small PRs batched.
 
