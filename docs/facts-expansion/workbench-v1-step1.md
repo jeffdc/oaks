@@ -59,13 +59,14 @@ Unique index `idx_sources_one_of_kind ON sources(kind) WHERE kind IN ('oak_compe
 
 | Table | Columns | Keys and checks |
 |---|---|---|
-| `materials` | `id`, `kind` TEXT NOT NULL `IN ('inat_comment','id_remark','manuscript','review_note','workbench_note')`, `text` TEXT NOT NULL, `written_on` DATE, `url` TEXT, `inat_observation_id` INTEGER, `location` TEXT (an iNat place, or a manuscript's binder path), `jeff_id_as_written` TEXT, `community_id_as_written` TEXT, `authorship` TEXT NOT NULL `IN ('jeff','cited','not_jeff')`, `set_aside` BOOLEAN NOT NULL DEFAULT false, `duplicate_of_id` → materials SET NULL, `triage_state` TEXT NOT NULL DEFAULT 'new' `IN ('new','triaged')`, `external_key` TEXT, `inserted_at`, `updated_at` | unique `external_key` (NULLs allowed); indexes on `inat_observation_id`, `duplicate_of_id`, and `triage_state WHERE triage_state = 'new'` |
+| `materials` | `id`, `kind` TEXT NOT NULL `IN ('inat_comment','id_remark','manuscript','review_note','workbench_note')`, `text` TEXT NOT NULL, `written_on` DATE, `url` TEXT, `inat_observation_id` INTEGER, `location` TEXT (an iNat place, or a manuscript's binder path), `jeff_id_as_written` TEXT, `community_id_as_written` TEXT, `authorship` TEXT NOT NULL `IN ('jeff','cited','not_jeff')`, `set_aside` BOOLEAN NOT NULL DEFAULT false, `set_aside_by` TEXT `IN ('jeff','rule')` (set exactly when `set_aside`), `duplicate_of_id` → materials SET NULL, `triage_state` TEXT NOT NULL DEFAULT 'new' `IN ('new','unreviewed','triaged')`, `external_key` TEXT, `inserted_at`, `updated_at` | unique `external_key` (NULLs allowed); indexes on `inat_observation_id`, `duplicate_of_id`, and `triage_state WHERE triage_state = 'new'` |
 | `material_links` | `id`, `material_id` → materials CASCADE NOT NULL, `species_id` → species RESTRICT, `taxon_id` → taxa RESTRICT, `role` TEXT NOT NULL `IN ('about','mentions','compares')`, `character_id` → characters RESTRICT, `part_id` → parts RESTRICT | named CHECKs: exactly one of `species_id`, `taxon_id`; not both `character_id` and `part_id`. Unique `(material_id, COALESCE(species_id,0), COALESCE(taxon_id,0), role, COALESCE(character_id,0), COALESCE(part_id,0))`; indexes on `(species_id, role)`, `(taxon_id, role)`, `character_id`, `part_id` |
 
 Choices the plan left open:
 
 - **`text` is stored exactly as sent:** no `trim_strings` on it, and it is immutable on update, since step 2's citations quote spans of it by offset.
 - **A link may name a part instead of a character.** The model's link has an optional character; Jeff's 2026-11 sorting put texts under the old site fields, which mostly name a part ("leaves"), not a character. A `part_id` keeps that sorting as data without inventing "general" characters (the seed forbids them). Material shown for a character is what is linked to it, then what is linked to its part.
+- **Three triage states:** `new` is what the inbox shows (step 4: material that arrives after the load); `unreviewed` is material Jeff has never looked at, shown in the species' material panel with a "never reviewed" filter and never in the inbox (Jeff, 2026-12-02); `triaged` is the rest.
 - **Duplicates are one level:** `duplicate_of_id` points at the group's original, never at another duplicate.
 - **Material is kept when a species or taxon is deleted:** links RESTRICT, so `Species.delete_changeset/1` and `Taxonomy.taxon_usage/1` call `Materials.linked?/1` and refuse with a message, as they do for hybrids' parents and child taxa (open point 7).
 
@@ -113,13 +114,13 @@ Sources' new fields (`kind`, `authored_date`, `authored_precision`) are importab
 
 ### (a) The vocabulary seed (`import_id` `workbench-vocabulary-1`)
 
-From [vocabulary-seed.md](vocabulary-seed.md): all 23 parts (the tree as written), all 34 properties with kind, unit and the advanced flag (trichome type), their seed terms in the listed order (the habitat list included; color's named compounds included, the "…" not), and the 36 ★ characters. The 38 candidates are not loaded: step 1 has no UI to add vocabulary, so they come by a later import when Jeff wants them (open point 8). Each character's part is the section it is listed under, narrowed to the sub-part its label names (upper or lower surface, margin, lobes, veins, petiole, cup, cup scales, nut). Term mappings: `yes` → present and `no` → absent on presence. The script prints every character with its key, part and property, which is the table Jeff checks.
+From [vocabulary-seed.md](vocabulary-seed.md): all 24 parts (the tree as written, with acorn › peduncle), all 34 properties with kind, unit and the advanced flag (trichome type), their seed terms in the listed order (the habitat list included; color's named compounds included, the "…" not), and all 74 characters, the 36 ★ and the 38 candidates (Jeff, 2026-12-02); the navigator can hide characters with nothing. Peduncle length sits on the part acorn › peduncle, added to the seed tree. Each character's part is the section it is listed under, narrowed to the sub-part its label names (upper or lower surface, margin, lobes, veins, petiole, cup, cup scales, nut). Term mappings: `yes` → present and `no` → absent on presence. The script prints every character with its key, part and property, which is the table Jeff checks.
 
 ### (b) and (c) The spreadsheet (`import_id` `workbench-sheet-1`)
 
 Read from `compendium-notes/research/Oak Research.xlsx` (the copy, never the original), with `oak_research.json` as a cross-check.
 
-**Sources:** the 13 works of the four literature sheets. Two exist and are `$find`-ed by name (The Sibley Guide to Trees, Oaks of the World); 11 are created with their title as `name`, `source_type` "Book", and `kind` `flora` for the six floras (North America, Southeastern US, Virginia, Florida, the Carolinas, New York Metropolitan) and `book` for the rest. Authors, editions and dates are not in the sheet (open point 4). Jeff's research source is created too: `kind` `jeff_research`, `source_type` "Personal Observation", name per open point 5. The Sources sheet's two titles with no data are not loaded.
+**Sources:** the 13 works of the four literature sheets. Two exist and are `$find`-ed by name (The Sibley Guide to Trees, Oaks of the World); 11 are created with their title as `name`, `source_type` "Book", and `kind` `flora` for the six floras (North America, Southeastern US, Virginia, Florida, the Carolinas, New York Metropolitan) and `book` for the rest. They load with their titles only (Jeff, 2026-12-02); authors, editions and dates can be filled in later. Jeff's research source is created too: `kind` `jeff_research`, `source_type` "Personal Observation", named "Jeff Clark (field research)" (Jeff, 2026-12-02). The Sources sheet's two titles with no data are not loaded.
 
 **Literature claims:** one trait claim per non-empty cell of the four species sheets: 357 claims from 36 work × species rows. `value_as_written` is the cell as typed. The column decides the character; a free-text column that spans several characters puts its claim on the one most of its cells describe, whole, and its values wait for later normalization. The workbench shows a part's other claims beside the selected character's (section 5), so a bud description is still in view on bud vestiture.
 
@@ -150,7 +151,7 @@ A measure is parsed only when the whole cell matches `(abs min)? min(-max)? (abs
 
 ### (d) Jeff's material (`import_id` `workbench-material-1`)
 
-**Snippets → materials.** The 4,111 signal rows of `data/snippets.jsonl` (`noise` null). The 1,113 noise rows (1,108 filtered by rule, 5 exact duplicates) are not loaded; they stay in `compendium-notes` (open point 2).
+**Snippets → materials.** All 5,224 rows of `data/snippets.jsonl`. The 4,111 signal rows (`noise` null) as below. The 1,108 rows the 2026-11 keyword filter (`scripts/extract_inat_comments.py`, `is_signal`) labelled noise are loaded set aside, `set_aside_by` `rule`, `triage_state` `triaged`, with an about link to their target: the filter was mechanical and dropped some real statements ("Bristle tips make this an oak in the Red Oak Section." lacked a keyword), so nothing of Jeff's is lost (Jeff, 2026-12-02). The 5 `duplicate_of` rows (manuscript paragraphs copying an iNat text) get `duplicate_of_id` to that text.
 
 | Snippet | Material |
 |---|---|
@@ -182,7 +183,7 @@ Then per snippet: it is **set aside** if it has cards and every one is dropped a
 
 A destination maps to a key: `species:<name>` → species by `scientific_name`; `taxon:<level>:<name>` → taxa by level and name; `genus` → the genus row; `article:…` and `unresolved` → no link. A kept card's field sets the about link's part or character through `Workbench.Fields` (section 4): leaves → part leaf, fruits → acorn, buds → bud, twigs → twig, bark → bark, flowers → flower, growth_habit → character growth form, hardiness_habitat → character habitat; range, miscellaneous, content and local_names → neither, since the 2026-11 tree was a one-time pass (workbench.md). A plain about link is dropped when the same material has a part or character link to the same taxon.
 
-**Triage state:** `new` for snippets Jeff never sorted (no card and no rescue: 2,047) and for those whose only live cards are maybe or unset (10); `triaged` for the rest (open point 1).
+**Triage state:** `unreviewed` for snippets Jeff never sorted (no card and no rescue: 2,047) and for those whose only live cards are maybe or unset (10), so they show in each species' material with a "never reviewed" filter and never in the inbox (Jeff, 2026-12-02); `triaged` for the rest. Set-aside material from his sorting has `set_aside_by` `jeff`. The load creates no `new` material.
 
 **Duplicates:** each id in a card's `dups` gets `duplicate_of_id` = the card's snippet; the first card wins, and a chain is followed to its root (4 chains). 327 duplicates of 73 originals. Originals come first in the body, since refs never point forward. (Merging the dups transitively would join unrelated stock texts into one group of 160.)
 
@@ -194,9 +195,9 @@ A destination maps to a key: `species:<name>` → species by `scientific_name`; 
 
 | | Count |
 |---|---|
-| materials | 4,258: 2,063 iNat comments, 1,916 ID remarks, 132 manuscript paragraphs, 147 review notes (19 notes, 128 calls) |
+| materials | 5,371: 4,258 as before (2,063 iNat comments, 1,916 ID remarks, 132 manuscript paragraphs, 147 review notes of 19 notes and 128 calls) plus the 1,113 noise rows; the script prints the exact split by kind |
 | authorship | 4,239 jeff, 11 cited, 8 not_jeff |
-| set aside / new / with a duplicate_of | 253 / 2,057 / 327 |
+| set aside by Jeff / by rule / unreviewed / with a duplicate_of | 253 / 1,108 / 2,057 / 332 |
 | about links from snippets | 5,575: 4,481 to species, 1,021 to sections and subsections, 73 to the genus; 1,768 with a part (leaf 1,070, bud 262, acorn 178, twig 130, bark 122, flower 6), 212 with a character (habitat 157, growth form 55), 3,595 plain; 370 of them on set-aside material |
 | mentions links | 1,819 |
 | review note and call links | 19 and 114 |
@@ -250,7 +251,7 @@ end
 
 - Header: the taxon path and name; the preferred source shown, with no switch (step 5); the external references row (below).
 - Navigator: Entry (Names & status, Range, Notes); Traits, the parts tree from `Vocabulary.tree/0` with each character's marker: ● Oak Compendium has a claim (none yet), ◐ only other sources' claims, ○ nothing, and a part marked ◐ when a description field shows there; filter all or empty. Also: Hybrids n, Material n · n new, Photos n (a link to the public page). Look-alikes, sections and open questions are left out until their steps; the problems list says none yet.
-- Context panel, following the selection. A character: its claims, one row per claim (source, value as written, parsed values, page, quote and URL when set), then the part's claims on its other characters, collapsed; then descriptions (section 4); then material linked to this character, then to its part, then "n more on <species>" one click away, with filters for set aside, role (about or mentions) and a keyword. Each item shows its key, kind, date, observation link, location, Jeff's ID and the text, with its duplicates folded under it. A part shows all of that for the part. The entry items show names and status (from `Species`), each source's range field, each source's miscellaneous field, all material, and hybrids.
+- Context panel, following the selection. A character: its claims, grouped by value so many sources don't swamp the panel (the spreadsheet's works are fact extractions, there for comparison more than attribution; Jeff, 2026-12-02): one row per distinct value as written with how many sources give it, the sources named on expand, and "n say the same" collapsed; Jeff's own sources' claims first. Each claim on expand: source, value as written, parsed values, page, quote and URL when set. Then the part's claims on its other characters, collapsed; then descriptions (section 4); then material linked to this character, then to its part, then "n more on <species>" one click away, with filters for set aside, role (about or mentions) and a keyword. Each item shows its key, kind, date, observation link, location, Jeff's ID and the text, with its duplicates folded under it. A part shows all of that for the part. The entry items show names and status (from `Species`), each source's range field, each source's miscellaneous field, all material, and hybrids.
 
 **`/workbench/taxa/*path`**: the taxon's path, its `content` (the site's prose, read-only), the species in it (each opens its workspace), and its material (about the taxon), with the same filters.
 
@@ -310,15 +311,15 @@ Four PRs to main, each deployable and useful on its own; a load runs after its P
 3. **Material.** The material tables, `Oaks.Materials`, their import tables, the delete checks in `Species` and `Taxonomy`, material in the context panel, taxon pages, index counts and palette, and the router walk. Done when the router walk passes, Jeff has read and applied `workbench-material-1` with the counts in section 3, and *nigra*'s material shows by part and character.
 4. **Claims and the spreadsheet.** The claims tables, `Oaks.Claims`, their import tables, claims in the context panel, navigator markers and palette. Done when Jeff has read and applied `workbench-sheet-1` (12 sources created, 2 found, 403 claims, 167 values), and the plan's step 1 is done: Jeff can open *nigra* and *montana*, walk their characters, and see every source's words and his material for each; the palette finds a character, a source's words or a material item; and the router walk shows no public route returns material.
 
-## 9. Open points for Jeff
+## 9. Settled with Jeff (2026-12-02)
 
-1. **Never-sorted material:** load the 2,057 snippets you never sorted as `new` (recommended: they are untriaged, and step 4's inbox and step 5's problems list will count them) or as `triaged`?
-2. **Noise:** leave the 1,113 noise rows out (recommended), or load them set aside?
-3. **Article material:** the 30 snippets aimed only at articles, 222 article cards and 14 article calls get no link in step 1 and are found by the palette. Link material to articles later?
-4. **The 11 new works:** their authors, editions and dates, or leave them blank for now.
-5. **Your research source's name.**
-6. **`source_type` and `year`** stay beside `kind` and the authored date until the public pages read the new fields; retire them then?
-7. **Deleting a species or taxon** with claims or material is refused (recommended), rather than cascading.
-8. **The 38 candidate characters:** load them in step 1 too, so the navigator shows them, or wait until you ask? (*Peduncle length* has no part in the seed tree; it would need acorn › peduncle.)
-9. **Process size:** the UI PR is sized Medium (no Impeccable decision page or finish review), since the wireframes are the design and the workbench is exempt.
-10. **The spreadsheet's column → character table** in section 3, for the free-text columns.
+1. Material Jeff never sorted loads as `unreviewed`: in each species' material, never in the inbox.
+2. The noise rows load set aside by rule, since the keyword filter was crude; nothing of his is lost.
+3. Material aimed only at articles gets no link in step 1 and is found by the palette; links to articles come later.
+4. The 11 new works load with titles only. Sources must not swamp the screens: the context panel groups claims by value and names sources on expand.
+5. His research source is "Jeff Clark (field research)".
+6. `source_type` and `year` are dropped once nothing reads them (housekeeping, not Jeff's call).
+7. Deleting a species or taxon with claims or material is refused; deletion is for mistakes.
+8. All 74 characters load now.
+9. The UI PR is Medium.
+10. The spreadsheet's free-text columns: Margins uses standard margin terms (vocabulary seed); cup shapes such as turbinate will fall out of the data, so values wait for normalization as the table says.

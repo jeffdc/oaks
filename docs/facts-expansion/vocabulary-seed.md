@@ -24,7 +24,7 @@ twig
 bud (scales, stipules)
 leaf (upper surface, lower surface, margin, lobes, petiole, midrib, veins)
 flower (male catkin)
-acorn (cup (scales), nut)
+acorn (peduncle, cup (scales), nut)
 ```
 
 ## Properties
@@ -41,11 +41,11 @@ acorn (cup (scales), nut)
 | surface texture | categorical | | smooth, scaly, plated, furrowed, ridged, blocky, flaky, papery, corky, spiraling | Bark, branches. |
 | shape | categorical | | elliptic, oblong, obovate, oblanceolate, lanceolate, linear, ovate, oval, orbicular, spatulate, rhombic, obtrullate, falcate | Leaf. Acorn, cup and bud shapes have their own lists below, since the words differ. |
 | bud shape | categorical | | ovoid, conic, globose, ellipsoid, pointed, blunt | |
-| cup shape | categorical | | saucer, bowl, cup, turbinate, goblet | |
+| cup shape | categorical | | saucer, bowl, cup, turbinate | More will fall out of the data quickly (Jeff, 2026-12-02). |
 | nut shape | categorical | | ovoid, ellipsoid, globose, subglobose, oblong, conic, cylindric | |
 | apex | categorical | | acute, acuminate, obtuse, rounded, truncate, mucronate, aristate | |
 | base | categorical | | cuneate, attenuate, rounded, truncate, cordate, subcordate, auriculate, U-shaped, V-shaped, asymmetric | U and V are Jeff's and Sibley's words for laurel oaks. |
-| margin | categorical | | entire, toothed, spiny-toothed, lobed, undulate, revolute, flat | Revolute and undulate are also tags in practice; kept as terms because sources state them. |
+| margin | categorical | | entire, lobed, cleft, divided, dentate, crenate, sinuate, undulate, involute, revolute | Standard botanical margin terms; oaks don't use every type (Jeff, 2026-12-02). Spiny teeth are the tooth tips character. |
 | tip | categorical | | bristle-tipped, mucronate, spine-tipped, rounded | Lobe and tooth tips. |
 | position | categorical | | distal, proximal, throughout | Where the lobes are (*nigra* distal, *phellos* proximal only). |
 | sinus shape | categorical | | U-shaped, C-shaped, V-shaped | |
@@ -166,7 +166,7 @@ Sources: N Jeff's note · S the spreadsheet · C Jeff's counts sheets · O Oaks 
 |---|---|---|---|
 | ★ | maturation | maturation | O |
 | | arrangement | arrangement | O |
-| | peduncle length | length | O M |
+| | peduncle length (acorn › peduncle) | length | O M |
 | ★ | cup shape | cup shape | N S O B M |
 | ★ | cup coverage | fraction | S O B |
 | | cup diameter | diameter | S O |
@@ -200,6 +200,8 @@ That is 36 ★ characters and 38 candidates. Range and conservation status are n
 - Gloss and bloom are one property, finish.
 - Units: cup coverage as a fraction of the nut; leaves and acorns in cm; buds and petioles in mm; tree height in m.
 - The habitat seed terms are good enough to start.
+- Margin terms are the standard botanical set; cup shapes will come from the data.
+- All 74 characters, core and candidates, load in step 1.
 
 ## Open
 
