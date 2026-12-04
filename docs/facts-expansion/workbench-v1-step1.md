@@ -49,7 +49,7 @@ Unique index `idx_sources_one_of_kind ON sources(kind) WHERE kind IN ('oak_compe
 |---|---|---|
 | `parts` | `id`, `key` TEXT NOT NULL, `name` TEXT NOT NULL, `parent_id` → parts RESTRICT, `position` INTEGER NOT NULL | unique `key`; unique `(COALESCE(parent_id,0), name)` (`scales` is under both bud and cup) |
 | `properties` | `id`, `name` TEXT NOT NULL, `kind` TEXT NOT NULL `IN ('categorical','measure','count','presence')`, `unit` TEXT, `definition` TEXT, `advanced` BOOLEAN NOT NULL DEFAULT false | unique `name`; `unit` only on measures (named CHECK) |
-| `characters` | `id`, `key` TEXT NOT NULL, `part_id` → parts RESTRICT NOT NULL, `property_id` → properties RESTRICT NOT NULL, `label` TEXT NOT NULL, `position` INTEGER NOT NULL | unique `key`; unique `(part_id, label)`. Not unique on part × property: cup outer and inner vestiture, bark texture and bark pattern share both. |
+| `characters` | `id`, `key` TEXT NOT NULL, `part_id` → parts RESTRICT NOT NULL, `property_id` → properties RESTRICT NOT NULL, `label` TEXT NOT NULL, `position` INTEGER NOT NULL, `unit` TEXT (overrides the property's; only on a measure, a `Vocabulary` validation, also the import hook) | unique `key`; unique `(part_id, label)`. Not unique on part × property: cup outer and inner vestiture, bark texture and bark pattern share both. |
 | `terms` | `id`, `property_id` → properties RESTRICT NOT NULL, `name` TEXT NOT NULL, `definition` TEXT, `broader_id` → terms RESTRICT, `position` INTEGER NOT NULL | unique `(property_id, name)` |
 | `term_mappings` | `id`, `property_id` → properties RESTRICT NOT NULL, `wording` TEXT NOT NULL, `term_id` → terms CASCADE NOT NULL | unique `(property_id, lower(wording))`; the term must belong to the property (`Vocabulary` validation, also the import hook) |
 
@@ -95,7 +95,7 @@ New tables in `Tables.all/0`, after the existing five, in this order:
 |---|---|---|---|
 | `parts` | `parent_id: parts` | `key` | |
 | `properties` | | `kind` | |
-| `characters` | `part_id: parts`, `property_id: properties` | `key`, `property_id` | |
+| `characters` | `part_id: parts`, `property_id: properties` | `key`, `property_id` | a unit only on a measure |
 | `terms` | `property_id: properties`, `broader_id: terms` | `property_id` | |
 | `term_mappings` | `property_id: properties`, `term_id: terms` | | the term belongs to the property |
 | `claims` | `source_id: sources`, `species_id: species`, `character_id: characters` | | |
@@ -323,3 +323,5 @@ Four PRs to main, each deployable and useful on its own; a load runs after its P
 8. All 75 characters load now.
 9. The UI PR is Medium.
 10. The spreadsheet's free-text columns: Margins uses standard margin terms (vocabulary seed); cup shapes such as turbinate will fall out of the data, so values wait for normalization as the table says.
+11. A character carries its own unit, overriding its property's: bud length, petiole length, cup depth, cup diameter and twig diameter in mm; leaf length and width, nut length and width and peduncle length in cm (Jeff, 2026-12-04).
+12. Timing has no seed terms: relative timing ("2 weeks later than *laurifolia*") is a distinction or a note, not a term (Jeff, 2026-12-04).

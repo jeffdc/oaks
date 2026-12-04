@@ -168,6 +168,30 @@ defmodule Oaks.VocabularyTest do
       other_part = part_fixture()
       character_fixture(part_id: other_part.id, label: "cup outer vestiture")
     end
+
+    test "a unit of their own, only on a measure, overrides the property's" do
+      length = property_fixture(kind: "measure", unit: "cm")
+      bud = character_fixture(property_id: length.id, unit: "mm")
+      leaf = character_fixture(property_id: length.id)
+
+      assert Vocabulary.unit(Repo.preload(bud, :property)) == "mm"
+      assert Vocabulary.unit(Repo.preload(leaf, :property)) == "cm"
+      assert Vocabulary.unit(Repo.preload(character_fixture(), :property)) == nil
+
+      for kind <- ["categorical", "count", "presence"] do
+        assert {:error, changeset} =
+                 Vocabulary.create_character(%{
+                   key: "unit-#{System.unique_integer([:positive])}",
+                   label: "x",
+                   position: 0,
+                   part_id: part_fixture().id,
+                   property_id: property_fixture(kind: kind).id,
+                   unit: "mm"
+                 })
+
+        assert %{unit: ["is only for a measure"]} = errors_on(changeset)
+      end
+    end
   end
 
   describe "terms and mappings" do

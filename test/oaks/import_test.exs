@@ -921,6 +921,32 @@ defmodule Oaks.ImportTest do
                errors(body)
     end
 
+    test "a character's unit is only for a measure (the prepare hook)" do
+      n = System.unique_integer([:positive])
+      part = part_fixture()
+      length = property_fixture(kind: "measure", unit: "cm")
+      color = property_fixture()
+
+      character = fn key, property, unit ->
+        %{
+          "key" => key,
+          "part_id" => part.id,
+          "property_id" => property.id,
+          "label" => key,
+          "position" => 0,
+          "unit" => unit
+        }
+      end
+
+      apply!(%{"characters" => [character.("bud-length-#{n}", length, "mm")]})
+      assert Repo.get_by!(Character, key: "bud-length-#{n}").unit == "mm"
+
+      body = %{"characters" => [character.("bud-color-#{n}", color, "mm")]}
+
+      assert [%{table: "characters", field: "unit", message: "is only for a measure"}] =
+               errors(body)
+    end
+
     test "a constraint the table holds is the later record's error" do
       n = System.unique_integer([:positive])
 

@@ -12,7 +12,10 @@ defmodule Oaks.Repo.Migrations.CreateVocabulary do
     presence. Only a measure has a unit.
   - `characters`: a part × property pair with its own label and order, the
     slot a claim fills. Unique by `key` and by label on a part, but not by
-    part × property: cup outer and inner vestiture share both.
+    part × property: cup outer and inner vestiture share both. A
+    character's `unit` overrides its property's (bud length in mm, leaf
+    length in cm); like the property's, it is only for a measure, which is
+    `Oaks.Vocabulary`'s check, since the kind is on the property's row.
   - `terms`: a property's values, with an optional broader term.
   - `term_mappings`: a source's wording mapped onto a term, unique per
     property and wording, case-insensitively. That the term belongs to the
@@ -74,7 +77,8 @@ defmodule Oaks.Repo.Migrations.CreateVocabulary do
         part_id INTEGER NOT NULL REFERENCES parts(id) ON DELETE RESTRICT,
         property_id INTEGER NOT NULL REFERENCES properties(id) ON DELETE RESTRICT,
         label TEXT NOT NULL,
-        position INTEGER NOT NULL
+        position INTEGER NOT NULL,
+        unit TEXT
     )
     """)
 

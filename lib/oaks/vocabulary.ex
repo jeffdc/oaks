@@ -101,9 +101,40 @@ defmodule Oaks.Vocabulary do
   @spec create_property(map()) :: {:ok, Property.t()} | {:error, Ecto.Changeset.t()}
   def create_property(attrs), do: %Property{} |> Property.changeset(attrs) |> Repo.insert()
 
-  @doc "Creates a character."
+  @doc "Creates a character; a unit only on a measure's."
   @spec create_character(map()) :: {:ok, Character.t()} | {:error, Ecto.Changeset.t()}
-  def create_character(attrs), do: %Character{} |> Character.changeset(attrs) |> Repo.insert()
+  def create_character(attrs) do
+    %Character{}
+    |> Character.changeset(attrs)
+    |> validate_character()
+    |> Repo.insert()
+  end
+
+  @doc """
+  Checks that a character has a unit only if its property is a measure: what
+  the table can't, since it reads the property's row. The import applies it
+  as its prepare hook.
+  """
+  @spec validate_character(Ecto.Changeset.t()) :: Ecto.Changeset.t()
+  def validate_character(changeset) do
+    unit = Ecto.Changeset.get_field(changeset, :unit)
+    property_id = Ecto.Changeset.get_field(changeset, :property_id)
+
+    with true <- changeset.valid? and not is_nil(unit),
+         %Property{kind: kind} when kind != "measure" <- Repo.get(Property, property_id) do
+      Ecto.Changeset.add_error(changeset, :unit, "is only for a measure")
+    else
+      _ -> changeset
+    end
+  end
+
+  @doc """
+  The unit a character's measures are in: its own, else its property's (nil
+  for anything but a measure). The property must be preloaded.
+  """
+  @spec unit(Character.t()) :: String.t() | nil
+  def unit(%Character{unit: unit, property: %Property{unit: property_unit}}),
+    do: unit || property_unit
 
   @doc "Creates a term."
   @spec create_term(map()) :: {:ok, Term.t()} | {:error, Ecto.Changeset.t()}

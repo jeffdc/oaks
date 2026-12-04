@@ -106,7 +106,7 @@ defmodule Oaks.Import.Tables do
         changeset: &Character.changeset/2,
         refs: %{part_id: "parts", property_id: "properties"},
         immutable_on_update: [:key, :property_id],
-        prepare: nil
+        prepare: fn changeset, _action -> Vocabulary.validate_character(changeset) end
       },
       %{
         name: "terms",
