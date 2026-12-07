@@ -37,6 +37,10 @@ defmodule OaksWeb.Conformance do
       component), italics that don't name a taxon, and names in CSS.
     * `app_css`: assets/css/app.css's line count, which only shrinks.
 
+  The workbench (lib/oaks_web/live/workbench/, Jeff's editor-only tool) is
+  exempt from every rule: it follows neither the library nor the public
+  design system (docs/COMPONENTS.md; Jeff, 2026-12-02).
+
   The rules came from `scripts/check-ui`, which this replaced. A new or raised
   baseline entry needs Jeff's approval.
   """
@@ -44,6 +48,7 @@ defmodule OaksWeb.Conformance do
 
   @web "lib/oaks_web/**/*.{ex,heex}"
   @components "lib/oaks_web/components/**/*.{ex,heex}"
+  @workbench "lib/oaks_web/live/workbench/**/*.{ex,heex}"
 
   # Each line once, from its first non-blank character; the filter decides.
   @line ~r/\S.*/
@@ -69,12 +74,13 @@ defmodule OaksWeb.Conformance do
   @impl Heartwood.Guardrails.Patterns
   def rules do
     components = Path.wildcard(@components)
+    workbench = Path.wildcard(@workbench)
 
     [
       [
         name: :width,
         files: [@web],
-        exempt: components,
+        exempt: components ++ workbench,
         pattern: @line,
         filter: &(not comment?(&1) and page_width?(&1)),
         hint: "Set the page's width with <.page> (CoreComponents)."
@@ -82,6 +88,7 @@ defmodule OaksWeb.Conformance do
       [
         name: :style,
         files: [@web],
+        exempt: workbench,
         pattern: @line,
         filter: &(not comment?(&1) and &1 =~ ~r/(^|\s)style=["{]/),
         hint: "Use a component, or a class in assets/css/system; no inline styles."
@@ -89,6 +96,7 @@ defmodule OaksWeb.Conformance do
       [
         name: :daisyui,
         files: [@web],
+        exempt: workbench,
         pattern: @line,
         filter: &(not comment?(&1) and daisyui?(&1)),
         hint:
@@ -97,7 +105,7 @@ defmodule OaksWeb.Conformance do
       [
         name: :sci_name,
         files: [@web],
-        exempt: ["lib/oaks_web/species_name.ex" | components],
+        exempt: ["lib/oaks_web/species_name.ex" | components ++ workbench],
         count: &length(sci_name_lines(&1)),
         hint:
           "Set scientific names with <.sci_name> (DesignComponents): no <i>/<em> or italic class " <>

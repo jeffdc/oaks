@@ -68,5 +68,5 @@ One field identifier's tested knowledge (5+ years, about 29,000 iNaturalist oak 
 - Oak Compendium's words by construction: text shown as Oak Compendium's own is Jeff's exact wording, traceable to where he wrote it, and is labelled "Oak Compendium", never with his name. Voice is preserved by the tooling, not by prompting.
 - Every fact has a source a reader can see and follow.
 - Identification first: every taxon answers "is it this, or that?", hybrids included.
-- Oak Compendium leads, sources back: conflicts between sources are shown and resolved by the editor, not hidden behind tabs.
+- Oak Compendium leads, sources back: conflicts between sources are shown, not hidden behind tabs, and never resolved for the reader; the editor's own conclusion is what leads (2026-12-01).
 - Missing is empty: a one-off remark never becomes a general fact; when there is no general statement, the field stays empty.

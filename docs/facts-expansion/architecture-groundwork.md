@@ -14,7 +14,7 @@ Order (Jeff, 2026-11-26; amended 2026-11-27): the public API goes off the air fi
 - Every rule in rules.md is automated, covered by the reviewer prompt, or retired; the reviewer prompt exists and has produced a review entry.
 - The architecture doc describes the result, and `make done-checks` passes.
 
-## Status (2026-11-29)
+## Status (2026-12-02)
 
 **Done:**
 
@@ -23,13 +23,13 @@ Order (Jeff, 2026-11-26; amended 2026-11-27): the public API goes off the air fi
 - PR 3, keys: #49, rehearsed on a fresh production copy, with a later fix refusing a hybrid that names itself or one species twice as its parents.
 - PR 4, the 70 placements: the import `hybrid-placements-2026-11-28` applied to production on 2026-11-28 (70 updates, matching its dry run).
 - PR 5, names, tags and links: #51. Links use `embeds_many` (section 2).
+- PR 6, the old columns dropped: #60, deployed 2026-12-02. It is also step 0 of [Workbench v1](workbench-v1-plan.md).
 - The second architecture review ([reviews.md](../architecture/reviews.md), 2026-11-28) and its fixes: #56, recorded in #58. That review entry meets the "reviewer has produced a review entry" condition above.
 - Outside this plan, the same days: the site's other hostnames redirect to oakcompendium.org (#50), adding photos from another observation while a batch is adding (#52), and the toast timeout (#53, fixed in #56).
 
-**Next, in order:**
+**Next** (Jeff, 2026-12-02): the workbench design session is done and [Workbench v1](workbench-v1-plan.md) is approved; the rule triage runs beside v1, its small PRs batched.
 
 1. **The rule triage** with Jeff (section 5). Start from the open items in the 2026-11-28 review entry (its proposed rules, checks to build, library gaps and unconfirmed questions) and the rules in [rules.md](../architecture/rules.md) whose check is manual or partial. Each ends as a conformance rule, Boundary, a router test, a CI change, the reviewer, or retired; then the small PRs it calls for, batched to save CI time.
-2. **PR 6, the old columns dropped**, once Jeff is comfortable with PR 5 in production. Its entry below is complete.
 
 **Loose ends:**
 
@@ -202,6 +202,8 @@ Section 2's schema and code.
 Done when the outputs match, search finds a species by a synonym and by a common name, each editor's save round-trips, a link with another scheme is refused, and `make done-checks` passes.
 
 ### PR 6: the old columns dropped
+
+**Done:** #60.
 
 After PR 5 has run in production long enough for Jeff to trust it. A fresh `make download-db` first, as the last copy in the old shape.
 

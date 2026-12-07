@@ -12,13 +12,14 @@ defmodule Oaks.SourcesFixtures do
 
   @doc """
   Creates a source through `Sources.create_source/1`. Defaults: a unique
-  `name` and `source_type: "website"`, with no URL.
+  `name`, `source_type: "website"` and `kind: "website"`, with no URL.
   """
   @spec source_fixture(map() | keyword()) :: Source.t()
   def source_fixture(attrs \\ %{}) do
     defaults = %{
       name: "Source #{System.unique_integer([:positive])}",
-      source_type: "website"
+      source_type: "website",
+      kind: "website"
     }
 
     {:ok, source} = defaults |> Map.merge(Map.new(attrs)) |> Sources.create_source()

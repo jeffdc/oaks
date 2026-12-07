@@ -121,7 +121,8 @@ defmodule Oaks.SourcesTest do
     end
 
     test "deletes a source with no species data" do
-      {:ok, source} = Sources.create_source(%{name: "Unused", source_type: "website"})
+      {:ok, source} =
+        Sources.create_source(%{name: "Unused", source_type: "website", kind: "website"})
 
       assert {:ok, _} = Sources.delete_source(source)
       refute Sources.get_source(source.id)

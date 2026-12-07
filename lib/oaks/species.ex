@@ -13,6 +13,7 @@ defmodule Oaks.Species do
 
   alias Ecto.Multi
   alias Oaks.Images
+  alias Oaks.Like
   alias Oaks.Links
   alias Oaks.Repo
   alias Oaks.Sources.{Source, SpeciesSource}
@@ -135,7 +136,7 @@ defmodule Oaks.Species do
   @spec search_species(String.t(), integer()) :: [Species.t()]
   def search_species(query, limit \\ @default_limit) do
     limit = clamp_limit(limit)
-    search_term = like_pattern(query)
+    search_term = Like.contains(query)
 
     from(s in Species,
       where: fragment("lower(?) LIKE ? ESCAPE '\\'", s.scientific_name, ^search_term),
@@ -179,7 +180,7 @@ defmodule Oaks.Species do
   # Elixir. Rows come in species id order, so a tie keeps the lowest id, as
   # before.
   defp synonym_candidates(word) do
-    search = "%#{escape_like(word)}%"
+    search = Like.contains(word)
 
     from(n in Name,
       join: s in Species,
@@ -232,10 +233,6 @@ defmodule Oaks.Species do
     |> strip_name_prefix()
     |> Enum.join(" ")
     |> String.downcase()
-  end
-
-  defp escape_like(str) do
-    String.replace(str, ~r/[\\%_]/, fn char -> "\\" <> char end)
   end
 
   @doc """
@@ -549,7 +546,7 @@ defmodule Oaks.Species do
   end
 
   defp sibling_names("species", name) do
-    pattern = escape_like(name) <> " %"
+    pattern = Like.escape(name) <> " %"
 
     from(s in Species,
       where: fragment("? LIKE ? ESCAPE '\\'", s.scientific_name, ^pattern),
@@ -870,7 +867,7 @@ defmodule Oaks.Species do
   defp maybe_filter_search(query, ""), do: query
 
   defp maybe_filter_search(query, search) when is_binary(search) do
-    search_term = like_pattern(search)
+    search_term = Like.contains(search)
     where(query, [s], fragment("lower(?) LIKE ? ESCAPE '\\'", s.scientific_name, ^search_term))
   end
 
@@ -979,6 +976,4 @@ defmodule Oaks.Species do
   end
 
   defp parse_int(_val), do: nil
-
-  defp like_pattern(term), do: "%#{escape_like(String.downcase(term))}%"
 end

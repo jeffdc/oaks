@@ -69,7 +69,8 @@ A Phoenix monolith: business logic in `lib/oaks/` as contexts, the web layer in 
 |---|---|---|
 | `Oaks.Accounts` | Users, password and TOTP or recovery-code login, session and setup tokens, agent API tokens | `users`, `users_tokens`, `users_recovery_codes`, `api_tokens` |
 | `Oaks.Species` (+ `Name`) | Species, hybrids, placements, parent names resolved to keys, synonyms and common names as rows, the per-field source display rules, API maps; `Name` is one synonym or common name | `species`, `names` |
-| `Oaks.Sources` | Sources and each species' per-source text | `sources`, `species_sources` |
+| `Oaks.Sources` | Sources (with their kind and authored partial date) and each species' per-source text | `sources`, `species_sources` |
+| `Oaks.Vocabulary` (+ `Part`, `Property`, `Character`, `Term`, `TermMapping`) | The vocabulary trait claims are written in: parts (a tree), properties, characters (part × property), terms and source wordings mapped onto terms; the parts tree for the workbench's navigator | `parts`, `properties`, `characters`, `terms`, `term_mappings` |
 | `Oaks.Taxonomy` | Higher taxa (genus to complex): the tree, the rank rule, ancestry, subtree species counts | `taxa` |
 | `Oaks.Articles` | Articles, guides and their tags | `articles`, `article_tags` |
 | `Oaks.Images` (+ workers) | Species photos from iNat: durable import, caption, order, delete, cleanup | `images`, `image_import_attempts`, `image_cleanups` |
@@ -81,7 +82,7 @@ A Phoenix monolith: business logic in `lib/oaks/` as contexts, the web layer in 
 | `Oaks.INaturalist` | iNat API client: observations, photos, licence mapping | none |
 | `Oaks.Release` | Migrations at boot, setup links for users | none |
 
-Shared utilities, usable by any context: `Oaks.Repo`, `ChangesetHelpers`, `Links` (the link shape embedded in species and taxa), `Licenses`, `Markdown` (MDEx, sanitized), `RateLimit`, `Version`.
+Shared utilities, usable by any context: `Oaks.Repo`, `ChangesetHelpers`, `Like` (escaped LIKE patterns, rule D1), `Links` (the link shape embedded in species and taxa), `Licenses`, `Markdown` (MDEx, sanitized), `PartialDate` (a date known to a year, month or day; ported from gallformers), `RateLimit`, `Version`.
 
 ### Dependencies as they are
 
@@ -102,6 +103,7 @@ flowchart LR
   Import --> Species
   Import --> Sources
   Import --> Taxonomy
+  Import --> Vocabulary
   Stats --> Species
   Stats --> Sources
   Stats --> Taxonomy
@@ -109,7 +111,7 @@ flowchart LR
   Release --> OaksWeb
 ```
 
-Species and Sources depend on each other (associations both ways, and each queries the other's table); names add more crossings: `Name`'s changeset queries `species_sources`, Sources calls `Name` directly, and a common name's composite foreign key cascades with its source data (rules.md, S1). Search and the import runner query and write other contexts' schemas through the Repo. Taxonomy reads species rows (species in a taxon, usage and subtree counts) but no longer writes them on a rename; Species asks Taxonomy for a taxon's ancestry and subtree, so the two contexts depend on each other's public functions. Stats uses only public functions. Nothing enforces the boundaries yet.
+Species and Sources depend on each other (associations both ways, and each queries the other's table); names add more crossings: `Name`'s changeset queries `species_sources`, Sources calls `Name` directly, and a common name's composite foreign key cascades with its source data (rules.md, S1). Search and the import runner query and write other contexts' schemas through the Repo. Vocabulary depends on no other context. Taxonomy reads species rows (species in a taxon, usage and subtree counts) but no longer writes them on a rename; Species asks Taxonomy for a taxon's ancestry and subtree, so the two contexts depend on each other's public functions. Stats uses only public functions. Nothing enforces the boundaries yet.
 
 ## Data
 
@@ -117,6 +119,8 @@ Species and Sources depend on each other (associations both ways, and each queri
 - **Schema is defined only by migrations** in `priv/repo/migrations`; there is no `structure.sql`. Production applies pending migrations at boot. Data changes go through the app or the import endpoint, never hand-run SQL.
 - **Links by key.** A species' `taxon_id` points at the lowest taxon it sits in (the ranks above come from walking `taxa.parent_id`), and a hybrid's `parent1_id` and `parent2_id` point at its parents; `taxa.parent_id` points at the rank above. All are foreign keys with restricted deletes. Only the genus (*Quercus*) has no parent. Every species has a taxon: the species changeset requires `taxon_id` (the column itself stays nullable, since SQLite can't add NOT NULL without rebuilding `species`), and a species placed in no lower rank points at the genus. A species' hybrids are a query on the two parent keys.
 - **Foreign keys that matter:** `species.taxon_id` and `taxa.parent_id` restrict the deletion of a taxon still in use, and `species.parent1_id`/`parent2_id` refuse to delete a hybrid's parent; `species_sources` cascade with their species and refuse a source's deletion; `names` cascade with their species, and their composite key `(species_id, source_id)` cascades with a species' source data, so a common name goes when its source's data does and a synonym (no source) stays; `article_tags` cascade with their article; `images` restrict a species' deletion (photos are removed through `Oaks.Images` first, so their files are cleaned up); `image_cleanups` have no foreign keys on purpose, so a cleanup outlives its image and species.
+- **Sources' kind and authored date.** `sources.kind` (book, flora, paper, website, database, inaturalist, dataset, jeff_research, oak_compendium, legacy) is nullable in the table, since SQLite can't add NOT NULL to `sources` without rebuilding it, and required by the changeset; a partial unique index allows one oak_compendium and one jeff_research source. `authored_date` and `authored_precision` hold a partial date (`Oaks.PartialDate`): the first day of the period and whether the year, month or day is known, set together (a named CHECK). `source_type` and `year` stay while the public pages read them.
+- **The vocabulary.** `parts` is a tree (`parent_id`, restricted deletes), unique by `key` and by name under one parent (an expression index on `COALESCE(parent_id, 0)`, since SQLite treats NULLs as distinct); `characters` pair a part with a property, unique by `key` and by label on a part, with a unit of their own that overrides a measure property's; `terms` belong to a property (unique by name) with an optional broader term; `term_mappings` map a wording onto a term, unique per property and lowercased wording. Keys are stable dotted slugs, immutable once set. Every CHECK is named, so changesets declare it and the import reports a record error instead of raising. The seed vocabulary arrives by import.
 - **Synonyms and common names are rows.** `names` holds a species' synonyms (`kind = 'synonym'`, no source) and its common names (`kind = 'common_name'`, with the source that gives the name), `position` ordering each list; uniqueness is two partial indexes, `(species_id, name)` for synonyms and `(species_id, source_id, name)` for common names. Article tags are rows too (`article_tags`).
 - **JSON in TEXT columns:** `species.external_links` and `taxa.links`, both cast through the `Oaks.Links` embedded schema (`{name, url, source}`, http(s) URLs only); arrays in `api_tokens` (scopes) and `image_cleanups` (file paths, and the ids of the import attempts the cleanup waits on). No other column holds JSON (rule D4).
 - **Analytics** keeps raw `page_views` for 30 days after they are rolled up; the four daily tables have no Ecto schemas and are read and written through Ecto by table name; only the rollup's pending-day select and per-day delete are SQL.

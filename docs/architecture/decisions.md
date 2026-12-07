@@ -14,11 +14,41 @@ Template:
 - **Source:** commit, PR or plan doc
 ```
 
+## 2026-12-02: Workbench v1 comes first, built on today's tables, outside the public design system
+
+- **Why:** synthesizing Jeff's research into his own entries is the hardest part of the work, and only daily use of a tool will show what he needs. Waiting for the Taxonomy phase would delay that learning, and the workbench's new data is mostly about species.
+- **Changes:** [Workbench v1](../facts-expansion/workbench-v1-plan.md) replaces the Facts expansion's phases Sources and facts core, Material and observations, Traits and fact review, and Authoring editor; Taxonomy, Taxon pages, the ID tool and Ranges and maps follow it. The workbench lives in the app, editor-only, under its own routes, with a simple UI exempt from the component library and the public design system (written into AGENTS.md, docs/COMPONENTS.md, rules.md and `OaksWeb.Conformance` in its step 0). Its claims and comparisons key to `species`; its sections, material links and open questions key to a species or a taxon, exactly one; Taxonomy repoints them. The species model's details are in [species-model.md](../facts-expansion/species-model.md): each species shows one preferred source, higher taxa are mostly text, prose is tagged sections, and there is no publishing or versioning system.
+- **Source:** Jeff, 2026-12-02, in conversation; the build-on-today's-tables call was delegated to Claude.
+
 ## 2026-12-02: Drop the old name-link and JSON-list columns, and require a species' taxon
 
 - **Why:** the keys (2026-11-28, Links by key) and the `names` and `article_tags` tables (2026-11-28, Names, tags and links as rows) replaced these columns, and nothing has read them since; production has run on the new shape long enough to trust it. Every species has had a taxon since the 70 hybrid placements were imported on 2026-11-28, so code that coped with a species having none had stopped running.
 - **Changes:** a migration drops `idx_species_subgenus`, `idx_species_section` and `idx_taxa_parent`, then `species.subgenus`, `section`, `subsection`, `complex`, `parent1`, `parent2`, `hybrids`, `closely_related_to`, `subspecies_varieties` and `synonyms`, `species_sources.local_names`, `articles.tags` and `taxa.parent`; it refuses to run while any species lacks a `taxon_id`, and checks that row counts are unchanged and no foreign key is broken. `margaretiae`'s `closely_related_to` value goes with its column (Jeff, 2026-11-25). After this, a Litestream restore is the only way back to the old shape. `Species.changeset` requires `taxon_id`; the column stays nullable, since SQLite can't add NOT NULL without rebuilding `species`. Code for a species with no taxon goes: placing a hybrid where its parents sit, the taxonomy index listing unplaced species, and the nil cases in search, the species list and `Taxonomy.ancestry/1`; the API schemas mark `taxon_id` required. Rule D4's baseline reaches 0. [README.md](README.md)'s data section describes the result.
 - **Source:** Jeff, 2026-11-26, 2026-11-27 and 2026-12-02; [Architecture groundwork](../facts-expansion/architecture-groundwork.md#pr-6-the-old-columns-dropped), PR 6, and step 0 of [Workbench v1](../facts-expansion/workbench-v1-plan.md).
+
+## 2026-12-01: Research and Jeff's conclusions are two layers; nothing resolves contradictions
+
+- **Why:** contradictions are the nature of oaks and of the literature's transcription, so a model that decides which source's value is current (gallformers' standing, even gated by Jeff) solves the wrong problem. The goal is Jeff's own data and prose, front and centre, with his research behind it and public as far as possible. Most oak identification is elimination by comparison, which a fact about one taxon can't hold.
+- **Changes:**
+  - **Two layers.** Research: every source's claims with their evidence, allowed to disagree indefinitely. Conclusions: Oak Compendium's statements, Jeff's own, each able to cite the research it rests on. The site and the book show his conclusion, falling back to a preferred source where he has none yet, for the transition. No standings, no newer-wins rule and no conflict queue.
+  - **Comparisons are their own kind:** how two taxa differ, by which traits, and how reliably.
+  - **Jeff's statements carry how sure he is** (hedged, unconfirmed and the like).
+  - **Jeff's tooling need not follow the public site's design system;** function over form.
+- **Supersedes in part:** 2026-11-29's standing rule (newer work wins once Jeff accepts it) and its open question on conflict records.
+- **Source:** Jeff, 2026-12-01, in conversation; [Species workbench](../facts-expansion/workbench.md).
+
+## 2026-11-29: Facts follow gallformers' model, prose included, and a workbench design session comes before more code
+
+- **Superseded in part by** 2026-12-01: the standing rule and conflict records.
+
+- **Why:** the Facts expansion's plan had drifted from gallformers' facts model without saying why: a lead rule for Jeff's facts in place of newer work wins, conflict records, and prose in a separate Entries model that only Jeff's editor session could write. Jeff's way of working is one model for all of it: material (the site's text, iNat comments, the book draft, the research spreadsheet) synthesized into each species' entry, which is structured traits and open-ended prose, with what other sources say at hand. Synthesis is the hardest part of the work, so the tool for it decides whether the model is right.
+- **Changes:**
+  - **Facts as in gallformers:** a fact is the claim (a taxon has this trait value), and each source that states it is an attribution on that one fact, confirming or denying, with its own words. Most traits can hold several values and have no slot; only single-answer facts compete in a slot. Oak Compendium is a source, and Jeff's statements are its dated attributions, so copying another source's value is confirming the same fact. Oaks adds measure facts (min, usual range, max, unit), which gallformers lacks. Traits sit under a part path (leaf, lower surface, vestiture; acorn, cap, scales) so they can be filtered.
+  - **Standing is newer work wins with a curator gate:** another source's statement counts only once Jeff accepts it, as gallformers does for taxonomy. This replaces the plan's rule that Jeff's fact leads its slot. Whether conflict records are still needed, beyond showing the sources side by side, is for the workbench to show.
+  - **Prose is a description fact,** as in gallformers: each source's description is its attribution on the taxon's description fact, and Oak Compendium's description holds Jeff's prose. The separate Entries model (entry structure, entries, section versions, provenance spans) is dropped. Text may come in through the import like any other data (Jeff: the "Jeff writes the prose" rule was over-applied).
+  - **A printed field guide**, assembled from Jeff's prose and facts, is the long-term goal, so the model must serve print as well as the site.
+  - **A workbench design session comes before any more code,** the rest of Architecture groundwork included: a console per species for populating the traits and writing the prose, with other sources, material and external references (BONAP maps, floras) at hand. It tests the data model. Whether the workbench lives in the site or apart from it is open.
+- **Source:** Jeff, 2026-11-29, in conversation; [Facts expansion](../facts-expansion/README.md).
 
 ## 2026-11-28: Names, tags and links as rows
 

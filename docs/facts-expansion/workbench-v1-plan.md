@@ -1,0 +1,94 @@
+# Workbench v1
+
+The plan for the first version of Jeff's [species workbench](workbench.md), on the [species model](species-model.md). Approved by Jeff on 2026-12-02; nothing here is built yet. v1 is expected to be wrong in ways only daily use will show, so it is built as usable steps, each something Jeff uses on real data, and changed as he learns what he needs (Jeff: "until I use it I will not really know for sure").
+
+## Decisions
+
+- **In the app, editor-only,** under its own routes (`/workbench/…`), behind the login like every editing page. Its UI is simple and plain, as in the wireframes (`compendium-notes/workbench-session/wireframes.html`, local); it does not follow the public site's design system or component library (Jeff, 2026-12-02: function over form). Its own few components live with it.
+- **Built against today's tables** (Claude's call, delegated by Jeff 2026-12-02; reasoning below).
+- **Architecture groundwork's PR 6** (dropping the old columns) goes first (done: #60, 2026-12-02); the rule triage can run beside v1.
+- **Keyboard first:** outside a text field single keys are commands (S searches, as in gallformers), `Esc` leaves a field, `?` lists the keys. The full scheme is worked out in step 1 and grows with each step.
+- **Every load is an import,** dry run first, and Jeff reads the report before it applies. Schema changes are migrations.
+- **Material is private:** no public route or API returns it, and a test walks the router to prove it.
+
+### Why build against today's tables
+
+The Taxonomy phase will make species and higher taxa one tree of taxa. v1 doesn't wait for it:
+
+- Most of v1's new data is about species only: claims (traits, measures, range places) and comparisons point at `species`. Only sections, material links and open questions can be about a higher taxon too; they carry a species key or a taxon key, exactly one, enforced by a CHECK.
+- When Taxonomy lands, each of those keys is repointed by one migration that maps a species to its new taxon row, the same mapping Taxonomy needs anyway for `images`, `names` and `species_sources`. It is mechanical: a few more tables in a move that has to happen regardless.
+- Doing Taxonomy first would put the name parsing, the infraspecific ranks and the iNat sync ahead of any workbench use, which delays the learning v1 is for. A taxon iNat lacks (*Q. hemisphaerica* × *Q. laevis*) is a species row today, as any hybrid is.
+
+## Step 0: groundwork
+
+- **PR 6, the old columns dropped:** done, #60, deployed 2026-12-02.
+- **The workbench's exemption, written down:** AGENTS.md, docs/COMPONENTS.md and rules.md say the workbench (`lib/oaks_web/live/workbench/` and its components) is exempt from the component-library rule and the public design system, and `OaksWeb.Conformance` skips its files. Everything else (contexts, Boundary-style layering, tests, the reuse review) applies as usual.
+- **The rule triage** runs beside the steps, its small PRs batched.
+
+## Step 1: read it
+
+Build spec: [workbench-v1-step1.md](workbench-v1-step1.md) (draft, 2026-12-02).
+
+The workspace, read-only, on real data: frames A (navigator, context panel) and E (lookup) of the wireframes. Jeff uses it for his daily lookups from the first deploy.
+
+**Schema:**
+
+- `sources` gains a `kind` and an authored partial date (port gallformers' `PartialDate`), and the spreadsheet's 13 works and Jeff's research data become sources. Oak Compendium is the existing source 3.
+- **Vocabulary:** `parts` (a tree), `properties` (kind: categorical, measure, count, presence; unit), `characters` (part × property, label, order), `terms` (per property) and `term_mappings`. Seeded small by import from Jeff's note (2026-12-01) and the spreadsheet's 17 columns (draft: [vocabulary-seed.md](vocabulary-seed.md)); Jeff adds to it from the workbench as he goes. It makes no eastern North American or red/white oak assumptions.
+- **Claims:** `claims` (source, species, kind, character, value as written, quote, page, URL, date stated) and `claim_values` (a term, or a measure (abs min) min–max (abs max) with its unit, or a value relative to a hybrid's parents), with `value_tags` as rows (loose qualifier tags, D4: never JSON). Oak Compendium's claims carry a note and how sure Jeff is; their citations come in step 2.
+- **Material:** `materials` (kind, verbatim text, date, URL, iNat observation id, authorship, set aside, duplicate group, triage state) and `material_links` (material; species or taxon; role: about, mentions, compares; optional character).
+
+**Loads (imports):**
+
+1. Jeff's snippets (`compendium-notes/data/snippets.jsonl`, the 4,111 signal texts) as material, with his 2026-11 decisions carried onto the originals: links from his kept cards' destinations and fields, set-aside from cards he dropped (after his conflict calls), rescues, and his review notes and contradiction calls as material of kind review note.
+2. The spreadsheet's 4 literature sheets as claims of its 13 works (Excel date cells decoded), and Jeff's lobe and secondary-vein counts as claims of his research source.
+3. Sources' descriptions are not copied: the workbench reads today's `species_sources` text as each source's description claims, by field, until the site moves off it.
+
+**UI:** `/workbench` (a species list with what each has), `/workbench/:species` (navigator, a character's sources and material in the context panel, the problems list empty for now), `/workbench/taxa/:path` for higher taxa (their material), the palette (`S`), and the external references (the list and URL patterns are in the [step 1 spec](workbench-v1-step1.md#5-liveviews-and-routes)).
+
+**Done when** Jeff can open *nigra* and *montana*, walk their characters, and see every source's words and his material for each; the palette finds a character, a source's words or a material item; and a test shows no public route returns material.
+
+## Step 2: write it
+
+Frames A (the trait editor) and F (writing).
+
+- Oak Compendium claims are created and edited in the trait editor: values, tags, note, how sure, citations. "Use" copies a source's value in; "cite" adds a citation.
+- `citations`: one table, each row citing from exactly one claim, distinction or section to exactly one claim, material passage (with its span) or observation, enforced by CHECKs.
+- `sections` (source, species or taxon, text, provenance) and `section_tags`; the writing view with the fact sheet, `@` to cite, and pinning.
+- **Load:** today's Oak Compendium text (`species_sources`, source 3, and the 12 higher taxa's `content`) as Oak Compendium sections, one per field, tagged with the field's name, provenance "site text, 2026-11", shown as drafts. Jeff's × *fontana* edit (Laughlin's description) is marked as his, not agent text. The site keeps showing them as today.
+- Jeff's view over time: his research source's dated claims and material for the character, beside the conclusion.
+
+**Done when** Jeff has written *nigra*'s traits and a section with citations, and they survive a reload.
+
+## Step 3: comparisons
+
+Frame B. `comparisons` (source, species A, species B, unordered and unique per source) and `distinctions` (character or free aspect, each side's state, reliability, conditions, note, order; cited as in step 2). The look-alikes list, the comparison editor reachable from both species, and the check of each distinction against both species' own claims.
+
+**Done when** a comparison made on *phellos* shows and edits the same on *imbricaria*, and a distinction that disagrees with a species' own trait is flagged.
+
+## Step 4: the inbox
+
+Frame C. A daily Oban job fetches Jeff's new iNat comments and ID remarks (`Oaks.INaturalist`, from his last sync) into material, new; capture by iNat URL and typed notes; the triage screen with suggested links (named taxa, his ID, similar earlier links), the notice when a text contradicts one of his conclusions, and one key per decision, undoable. "Make a claim" turns a selected passage into a claim of his research source.
+
+**Done when** a comment Jeff writes on iNat in the morning is in his inbox the next day, and triaging 20 items takes a few minutes.
+
+## Step 5: show it
+
+- **Open questions** (`open_questions`, their taxa, characters or comparisons, evidence for and against).
+- **The problems list:** the checks in the [species model](species-model.md#checks-the-workbench-keeps-its-problems-list), per taxon and across all.
+- **Preview and the switch:** the public species page shows Oak Compendium's claims and sections for a species whose preferred source is Oak Compendium (today's `is_preferred`), in a plain rendering of the intermediate page; Jeff previews it from the workbench, then switches. The full taxon page design stays with Taxon pages.
+
+**Done when** Jeff has switched one species to Oak Compendium and its public page shows his entry.
+
+## What this does to the Facts plan
+
+Approved with the plan (Jeff, 2026-12-02), and reflected in the [README](README.md) and the phase docs.
+
+- **Replaced by v1:** Sources and facts core (former phase 5): claims, citations and sources here, without standings or conflict records. Material and observations (former 7): material in steps 1 and 4; observation roles beyond exemplar photos wait for use. Traits and fact review (former 8): the vocabulary grows in use; there is no review queue, since using or citing a claim is how Jeff takes it up. Authoring editor (former 9): steps 2 and 5.
+- **Still ahead, after v1:** Taxonomy (6), which repoints v1's species keys; Taxon pages (7); ID tool (8); Ranges and maps (9).
+- **Agents' part:** proposing character-level claims from sources' text (Oaks of the World's semicolon clauses first) through the import, dry run first, any time after step 1. Not needed for v1 to be useful.
+
+## Open
+
+- The keyboard scheme in full (step 1).
+- Whether the daily sync also brings in Jeff's observations' photos as candidate exemplars (step 4).

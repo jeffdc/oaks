@@ -26,6 +26,8 @@ defmodule Oaks.Import.Tables do
   alias Oaks.Species.Species
   alias Oaks.Taxonomy
   alias Oaks.Taxonomy.Taxon
+  alias Oaks.Vocabulary
+  alias Oaks.Vocabulary.{Character, Part, Property, Term, TermMapping}
 
   @type action :: :create | :update
 
@@ -81,6 +83,46 @@ defmodule Oaks.Import.Tables do
         refs: %{species_id: "species", source_id: "sources"},
         immutable_on_update: [],
         prepare: nil
+      },
+      %{
+        name: "parts",
+        schema: Part,
+        changeset: &Part.changeset/2,
+        refs: %{parent_id: "parts"},
+        immutable_on_update: [:key],
+        prepare: nil
+      },
+      %{
+        name: "properties",
+        schema: Property,
+        changeset: &Property.changeset/2,
+        refs: %{},
+        immutable_on_update: [:kind],
+        prepare: nil
+      },
+      %{
+        name: "characters",
+        schema: Character,
+        changeset: &Character.changeset/2,
+        refs: %{part_id: "parts", property_id: "properties"},
+        immutable_on_update: [:key, :property_id],
+        prepare: fn changeset, _action -> Vocabulary.validate_character(changeset) end
+      },
+      %{
+        name: "terms",
+        schema: Term,
+        changeset: &Term.changeset/2,
+        refs: %{property_id: "properties", broader_id: "terms"},
+        immutable_on_update: [:property_id],
+        prepare: nil
+      },
+      %{
+        name: "term_mappings",
+        schema: TermMapping,
+        changeset: &TermMapping.changeset/2,
+        refs: %{property_id: "properties", term_id: "terms"},
+        immutable_on_update: [],
+        prepare: fn changeset, _action -> Vocabulary.validate_term_mapping(changeset) end
       }
     ]
   end

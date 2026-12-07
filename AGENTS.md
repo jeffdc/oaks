@@ -25,6 +25,8 @@ If you're unsure about scope, ASK. Examples:
 
 **UI work uses the shared component library, always.** Before touching any page, read [docs/COMPONENTS.md](docs/COMPONENTS.md): it says which component to use for each need. Never build a page-local version of a name, width, title row, button, dialog, stamp or anything else the library covers. If the component you need is missing or doesn't fit, stop: add it to the library as its own change for Jeff's review in `/dev/components`, or ask Jeff. An agent that briefs other agents on UI work names the components they must use.
 
+**The workbench is the exception** (Jeff, 2026-12-02: his own tooling is function over form). The workbench, `lib/oaks_web/live/workbench/` with its own few components there, is exempt from the component library and the public design system: its UI is simple and plain, as in the wireframes, and `OaksWeb.Conformance` skips its files. Everything else applies to it as to any code: contexts own their tables, the architecture rules, tests, the reuse review and `make done-checks`.
+
 **Dev servers: start them as background tasks and stop them with your stop tool, never with `kill`.** Run `PORT=<port> mix phx.server` (inside the Nix shell) through your shell tool's background option and stop it with the tool that stops background tasks (TaskStop in Claude Code), so stopping needs no approval. For a server left running, `scripts/stop-dev-server <port>` is the one pre-approved fallback: it stops only a Phoenix server on that port. Never touch Jeff's servers on 4444 (his `make dev`) and 4460 (the integration preview); the script refuses them.
 
 **Size the work before starting it** (Jeff, 2026-11-22). Small changes must not take half an hour.
@@ -108,7 +110,7 @@ Tests use a **separate test database** (`priv/oaks_test.sqlite`) that is:
 
 ### Fixtures
 
-Test fixtures live in `test/support/fixtures/`, one module per context: `Oaks.AccountsFixtures`, `Oaks.AnalyticsFixtures`, `Oaks.ArticlesFixtures`, `Oaks.SourcesFixtures`, `Oaks.SpeciesFixtures` and `Oaks.TaxonomyFixtures`. `DataCase` and `ConnCase` don't import them; each test file imports the ones it uses:
+Test fixtures live in `test/support/fixtures/`, one module per context: `Oaks.AccountsFixtures`, `Oaks.AnalyticsFixtures`, `Oaks.ArticlesFixtures`, `Oaks.SourcesFixtures`, `Oaks.SpeciesFixtures`, `Oaks.TaxonomyFixtures` and `Oaks.VocabularyFixtures`. `DataCase` and `ConnCase` don't import them; each test file imports the ones it uses:
 
 ```elixir
 import Oaks.SourcesFixtures

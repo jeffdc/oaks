@@ -10,10 +10,10 @@
 -- Sources
 -- =============================================================================
 
-INSERT INTO sources (id, source_type, name, description, url) VALUES
-  (1, 'website', 'iNaturalist', 'Authoritative taxonomy and species list', 'https://www.inaturalist.org'),
-  (2, 'website', 'Oaks of the World', 'Rich descriptive data (morphology, distribution)', 'https://oaksoftheworld.fr'),
-  (3, 'personal_observation', 'Oak Compendium', 'Field notes and curated content', NULL);
+INSERT INTO sources (id, source_type, kind, name, description, url) VALUES
+  (1, 'website', 'inaturalist', 'iNaturalist', 'Authoritative taxonomy and species list', 'https://www.inaturalist.org'),
+  (2, 'website', 'website', 'Oaks of the World', 'Rich descriptive data (morphology, distribution)', 'https://oaksoftheworld.fr'),
+  (3, 'personal_observation', 'oak_compendium', 'Oak Compendium', 'Field notes and curated content', NULL);
 
 -- =============================================================================
 -- Taxa

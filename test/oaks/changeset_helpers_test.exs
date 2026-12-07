@@ -198,6 +198,7 @@ defmodule Oaks.ChangesetHelpersTest do
       cs =
         Source.changeset(%Source{}, %{
           source_type: "website",
+          kind: "website",
           name: "Example",
           url: "example.com",
           license_url: "CC BY 4.0"
@@ -212,6 +213,7 @@ defmodule Oaks.ChangesetHelpersTest do
       cs =
         Source.changeset(%Source{}, %{
           source_type: "website",
+          kind: "website",
           name: "Example",
           url: " www.example.com "
         })
@@ -221,7 +223,13 @@ defmodule Oaks.ChangesetHelpersTest do
     end
 
     test "Source doesn't check a url it isn't changing" do
-      source = %Source{source_type: "website", name: "Example", url: "legacy text"}
+      source = %Source{
+        source_type: "website",
+        kind: "website",
+        name: "Example",
+        url: "legacy text"
+      }
+
       cs = Source.changeset(source, %{name: "Renamed"})
       assert cs.valid?
     end

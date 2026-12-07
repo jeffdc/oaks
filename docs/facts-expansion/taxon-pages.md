@@ -1,6 +1,8 @@
 # Taxon pages
 
-Phase 10 of the [Facts expansion](README.md). The public taxon pages from the prototypes, on real data. Needs Taxonomy, Traits and fact review, Authoring editor and the site shell.
+Phase 7 of the [Facts expansion](README.md). The public taxon pages from the prototypes, on real data. Needs [Workbench v1](workbench-v1-plan.md) (Jeff's entries), Taxonomy and the site shell.
+
+**2026-12-02:** the model changed in the [workbench session](workbench.md) ([species model](species-model.md)). A species shows one source, its preferred source, never a mix; Jeff's entry is Oak Compendium's traits, comparisons and tagged sections; there are no standings, so DESIGN.md's Standing Marks (agree, differs, unreviewed) and the field marks table's "other sources behind a disclosure" are revisited here with Jeff. Workbench v1's step 5 gives the intermediate page a plain rendering of a switched species, which this phase replaces.
 
 ## Done when
 

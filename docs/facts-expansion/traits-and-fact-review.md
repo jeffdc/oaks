@@ -1,29 +1,8 @@
 # Traits and fact review
 
-Phase 8 of the [Facts expansion](README.md). A global trait vocabulary, sourced trait facts, and Jeff's review screens. Needs Taxonomy and Material and observations.
+Replaced by [Workbench v1](workbench-v1-plan.md) (Jeff, 2026-12-02). This was a phase of the [Facts expansion](README.md) for the trait vocabulary, sourced trait facts and the fact and conflict review screens; the [workbench design session](workbench.md) reworked the model ([species model](species-model.md)), and the work moved into the workbench. Its earlier text is in git history. Where its pieces went:
 
-## Done when
-
-- Jeff has approved the vocabulary.
-- Jeff's counts and other sources' values are loaded as facts.
-- An agent can propose a fact with its quote through the import endpoint.
-- Jeff can accept, edit or decline proposals and resolve conflicts in the editor frame (prototypes `ed-facts`, `ed-conflicts`).
-
-## Design input
-
-`design/prototype/ed-facts.html` and `ed-conflicts.html`; DESIGN.md, Authoring Editor. The review screens are Large UI work: the full Impeccable process.
-
-## Known so far
-
-1. **Trait vocabulary.** Organs, traits, kinds (categorical, range, count), units, values, source-term mappings. Seeded from the research workbook and the ID tool prototype's list; checked for eastern North American bias. Jeff approves it.
-2. **Load measure and source facts.** Jeff's lobe and tooth counts as measure facts sourced to his counts; the research workbook's literature values as other sources' facts; `species_sources` text kept verbatim as source descriptions.
-3. **Fact proposals through the import endpoint.** Agents propose facts, dry run first; they arrive as proposals for the review screen. Producer notes for agents, added to [docs/import.md](../import.md): facts from Jeff's materials carry the exact supporting sentence, never prose. Anecdotes from single observations are flagged, not promoted.
-4. **Fact review screen.** Prototype `ed-facts`: accept, edit the value then accept, decline with a reason, undo, focus, keyboard.
-5. **Conflict review screen.** Prototype `ed-conflicts`: values side by side, resolutions recorded with when, undo.
-
-"Undo" in steps 4 and 5 reverses a review decision in the app. It is not an audit log, which was dropped.
-
-## To work out
-
-- Where the research workbook lives and what it holds, for steps 1 and 2.
-- Whether the conflict records built in Sources and facts core need anything more for the screen.
+- The vocabulary (parts, properties, characters, terms, term mappings): v1 step 1, seeded small from Jeff's note and the research spreadsheet's columns and grown in use. It makes no eastern North American or red/white oak assumptions.
+- Jeff's counts and the spreadsheet's literature values as claims: v1 step 1.
+- Agents' claim proposals with their quotes, through the import, dry run first: any time after v1 step 1; facts from Jeff's material carry the exact supporting sentence, and anecdotes from single observations are flagged, not promoted.
+- There are no review screens: using or citing a claim in the workbench is how Jeff takes it up. The `ed-facts` and `ed-conflicts` prototypes are superseded.
