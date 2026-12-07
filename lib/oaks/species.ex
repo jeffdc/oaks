@@ -16,6 +16,7 @@ defmodule Oaks.Species do
   alias Oaks.Like
   alias Oaks.Links
   alias Oaks.Repo
+  alias Oaks.Sources
   alias Oaks.Sources.{Source, SpeciesSource}
   alias Oaks.Species.Name
   alias Oaks.Species.Species
@@ -290,8 +291,6 @@ defmodule Oaks.Species do
   @oak_compendium 3
   @oaks_of_the_world 2
 
-  @text_fields ~w(range growth_habit leaves flowers fruits bark twigs buds hardiness_habitat miscellaneous)a
-
   @doc """
   Returns a species' source rows in the source order: the row marked
   preferred, then Oak Compendium, then Oaks of the World, then the rest by
@@ -332,7 +331,7 @@ defmodule Oaks.Species do
   """
   @spec has_text?(SpeciesSource.t()) :: boolean()
   def has_text?(%SpeciesSource{} = ss) do
-    common_names(ss) != [] or Enum.any?(@text_fields, &present?(Map.get(ss, &1)))
+    common_names(ss) != [] or Enum.any?(Sources.description_fields(), &present?(Map.get(ss, &1)))
   end
 
   @doc """
@@ -490,7 +489,18 @@ defmodule Oaks.Species do
     end)
   end
 
-  defp bare_name(name) do
+  @doc """
+  A name without its genus or leading hybrid sign, as a word in a query
+  names it.
+
+      iex> Oaks.Species.bare_name("× bebbiana")
+      "bebbiana"
+
+      iex> Oaks.Species.bare_name("Quercus alba")
+      "alba"
+  """
+  @spec bare_name(String.t() | nil) :: String.t()
+  def bare_name(name) do
     (name || "")
     |> String.replace(~r/^Quercus\s+/, "")
     |> String.replace(~r/^×\s*/, "")

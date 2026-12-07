@@ -105,6 +105,60 @@ defmodule Oaks.SourcesTest do
     end
   end
 
+  describe "list_species_sources/1" do
+    test "returns a species' rows with their sources, by source name", ctx do
+      species_source_fixture(ctx.alba, ctx.compendium)
+
+      assert [first, second] = Sources.list_species_sources(ctx.alba.id)
+      assert first.source.id == ctx.compendium.id
+      assert second.source.id == ctx.ootw.id
+    end
+  end
+
+  describe "count_descriptions_by_species/0" do
+    test "counts rows with any nonblank description field", ctx do
+      species_source_fixture(ctx.alba, ctx.compendium, leaves: "Lobed.")
+      species_source_fixture(ctx.rubra, ctx.compendium, bark: "  ", url: "https://example.org/r")
+
+      counts = Sources.count_descriptions_by_species()
+
+      assert counts[ctx.alba.id] == 1
+      refute Map.has_key?(counts, ctx.rubra.id)
+    end
+  end
+
+  describe "search_descriptions/2" do
+    setup ctx do
+      species_source_fixture(ctx.alba, ctx.compendium,
+        leaves: "Lobed, 5-9 lobes",
+        bark: "Pale, lobed plates"
+      )
+
+      species_source_fixture(ctx.rubra, ctx.compendium, leaves: "Bristle-tipped lobes")
+      :ok
+    end
+
+    test "returns each field containing every word, case-insensitively", ctx do
+      hits = Sources.search_descriptions(["LOBED"], [ctx.alba.id, ctx.rubra.id])
+
+      assert Enum.map(hits, &{&1.species_source.species_id, &1.field}) ==
+               [{ctx.alba.id, :leaves}, {ctx.alba.id, :bark}]
+
+      assert [%{field: :bark}] = Sources.search_descriptions(["lobed", "plates"], :all)
+    end
+
+    test "searches only the given species", ctx do
+      assert Sources.search_descriptions(["bristle"], [ctx.alba.id]) == []
+      assert [%{text: "Bristle-tipped lobes"}] = Sources.search_descriptions(["bristle"], :all)
+    end
+
+    test "finds nothing for no words or no species", ctx do
+      assert Sources.search_descriptions([], :all) == []
+      assert Sources.search_descriptions(["lobed"], []) == []
+      assert Sources.search_descriptions(["lobed%"], [ctx.alba.id]) == []
+    end
+  end
+
   describe "count/0" do
     test "returns total number of sources" do
       before = Sources.count()

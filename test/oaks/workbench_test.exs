@@ -1,0 +1,302 @@
+defmodule Oaks.WorkbenchTest do
+  use Oaks.DataCase
+
+  import Oaks.SourcesFixtures
+  import Oaks.SpeciesFixtures
+  import Oaks.TaxonomyFixtures
+  import Oaks.VocabularyFixtures
+
+  alias Oaks.Sources
+  alias Oaks.Workbench
+  alias Oaks.Workbench.Fields
+
+  doctest Oaks.Workbench.Fields
+
+  # The parts and characters the old fields are placed at, as the seed
+  # vocabulary keys them: leaf › lower surface › domatia, acorn, and plant ›
+  # growth form.
+  defp vocabulary(_context) do
+    plant = part_fixture(key: "plant", name: "plant", position: 0)
+    leaf = part_fixture(key: "leaf", name: "leaf", position: 1)
+    lower = part_fixture(key: "leaf.lower-surface", name: "lower surface", parent_id: leaf.id)
+    acorn = part_fixture(key: "acorn", name: "acorn", position: 2)
+
+    presence = property_fixture(kind: "presence")
+
+    domatia =
+      character_fixture(
+        key: "leaf.lower-surface.domatia",
+        label: "lower surface: domatia",
+        part_id: lower.id,
+        property_id: presence.id
+      )
+
+    growth_form =
+      character_fixture(key: "plant.growth-form", label: "growth form", part_id: plant.id)
+
+    %{
+      plant: plant,
+      leaf: leaf,
+      lower: lower,
+      acorn: acorn,
+      domatia: domatia,
+      growth_form: growth_form
+    }
+  end
+
+  describe "Fields" do
+    test "places every description field of a source row" do
+      assert Enum.sort(Fields.fields()) == Enum.sort(Sources.description_fields())
+    end
+
+    test "puts each old field where the spec says" do
+      assert Fields.place(:leaves) == {:part, "leaf"}
+      assert Fields.place(:fruits) == {:part, "acorn"}
+      assert Fields.place(:buds) == {:part, "bud"}
+      assert Fields.place(:twigs) == {:part, "twig"}
+      assert Fields.place(:bark) == {:part, "bark"}
+      assert Fields.place(:flowers) == {:part, "flower"}
+      assert Fields.place(:growth_habit) == {:character, "plant.growth-form"}
+      assert Fields.place(:hardiness_habitat) == {:character, "plant.habitat"}
+      assert Fields.place(:range) == {:entry, "range"}
+      assert Fields.place(:miscellaneous) == {:entry, "notes"}
+      assert Fields.place(:url) == nil
+    end
+  end
+
+  describe "species_workspace/1 and context/2" do
+    setup :vocabulary
+
+    setup do
+      species = species_fixture()
+      book = source_fixture(name: "Book #{System.unique_integer([:positive])}", kind: "book")
+      website = source_fixture()
+
+      species_source_fixture(species, book,
+        leaves: "Leaves of the book.",
+        fruits: "Acorns of the book.",
+        growth_habit: "A tree.",
+        range: "Book range.",
+        miscellaneous: "Book notes."
+      )
+
+      species_source_fixture(species, website,
+        leaves: "Leaves of the site.",
+        bark: "   ",
+        url: "https://example.org/sp"
+      )
+
+      %{species: species, book: book, website: website}
+    end
+
+    test "is nil for an unknown name" do
+      assert Workbench.species_workspace("no-such-species") == nil
+    end
+
+    test "loads the species' descriptions, blank fields left out", %{species: species} do
+      ws = Workbench.species_workspace(species.scientific_name)
+
+      assert ws.species.id == species.id
+      fields = Enum.map(ws.descriptions, &{&1.source.name, &1.field})
+      refute Enum.any?(fields, fn {_source, field} -> field == :bark end)
+      assert length(ws.descriptions) == 6
+    end
+
+    test "a character shows its part's field, from every source, whole", %{species: species} do
+      ws = Workbench.species_workspace(species.scientific_name)
+      context = Workbench.context(ws, {:character, "leaf.lower-surface.domatia"})
+
+      assert context.row.key == "leaf.lower-surface.domatia"
+
+      assert Enum.map(context.descriptions, & &1.text) |> Enum.sort() ==
+               ["Leaves of the book.", "Leaves of the site."]
+    end
+
+    test "a part shows its own field and what is placed under it", %{species: species} do
+      ws = Workbench.species_workspace(species.scientific_name)
+
+      assert [%{text: "Acorns of the book."}] =
+               Workbench.context(ws, {:part, "acorn"}).descriptions
+
+      assert [%{text: "A tree.", field: :growth_habit}] =
+               Workbench.context(ws, {:part, "plant"}).descriptions
+
+      assert [%{text: "A tree."}] =
+               Workbench.context(ws, {:character, "plant.growth-form"}).descriptions
+
+      assert length(Workbench.context(ws, {:part, "leaf.lower-surface"}).descriptions) == 2
+    end
+
+    test "the range and notes entries show those fields", %{species: species} do
+      ws = Workbench.species_workspace(species.scientific_name)
+
+      assert [%{text: "Book range."}] = Workbench.context(ws, {:entry, "range"}).descriptions
+      assert [%{text: "Book notes."}] = Workbench.context(ws, {:entry, "notes"}).descriptions
+    end
+
+    test "an unknown key selects nothing", %{species: species} do
+      ws = Workbench.species_workspace(species.scientific_name)
+      assert %{selection: nil, descriptions: []} = Workbench.context(ws, {:character, "nope"})
+    end
+
+    test "marks the rows a description is placed at", %{species: species} do
+      ws = Workbench.species_workspace(species.scientific_name)
+
+      assert ws.markers["leaf"] == :description
+      assert ws.markers["acorn"] == :description
+      assert ws.markers["plant.growth-form"] == :description
+      assert ws.markers["leaf.lower-surface"] == :none
+      assert ws.markers["leaf.lower-surface.domatia"] == :none
+    end
+
+    test "the outline lists a part, its characters, then its child parts", %{species: species} do
+      ws = Workbench.species_workspace(species.scientific_name)
+
+      keys = Enum.map(ws.outline, & &1.key)
+
+      assert Enum.take(keys, 6) == [
+               "plant",
+               "plant.growth-form",
+               "leaf",
+               "leaf.lower-surface",
+               "leaf.lower-surface.domatia",
+               "acorn"
+             ]
+    end
+  end
+
+  describe "taxon_workspace/1" do
+    test "resolves a path to its taxon, ancestors, children and species" do
+      tree = taxon_tree_fixture()
+      species = species_fixture(taxon_id: tree.section.id)
+      path = [tree.subgenus.name, tree.section.name]
+
+      ws = Workbench.taxon_workspace(path)
+
+      assert ws.taxon.id == tree.section.id
+      assert Enum.map(ws.ancestors, & &1.level) == ["genus", "subgenus"]
+      assert [%{taxon: %{id: sub_id}, path: child_path}] = ws.children
+      assert sub_id == tree.subsection.id
+      assert child_path == path ++ [tree.subsection.name]
+      assert Enum.map(ws.species, & &1.id) == [species.id]
+    end
+
+    test "the empty path is the genus, and a bad path is nil" do
+      assert Workbench.taxon_workspace([]).taxon.level == "genus"
+      assert Workbench.taxon_workspace(["no such taxon"]) == nil
+    end
+  end
+
+  describe "index/0" do
+    test "counts each species' sources with description text" do
+      described = species_fixture()
+      bare = species_fixture()
+      species_source_fixture(described, source_fixture(), leaves: "Some text.")
+      species_source_fixture(described, source_fixture(), range: "More.")
+      species_source_fixture(bare, source_fixture(), url: "https://example.org/bare")
+
+      rows = Map.new(Workbench.index().species, &{&1.name, &1.descriptions})
+
+      assert rows[described.scientific_name] == 2
+      assert rows[bare.scientific_name] == 0
+    end
+  end
+
+  describe "lookup/2" do
+    setup :vocabulary
+
+    setup do
+      n = System.unique_integer([:positive])
+      tree = taxon_tree_fixture()
+      here = species_fixture(scientific_name: "hereis#{n}", taxon_id: tree.subsection.id)
+      there = species_fixture(scientific_name: "thereis#{n}")
+      source = source_fixture()
+
+      # Unescaped, "50%" would also match "150 mm" and "0_p" would match "10xp".
+      species_source_fixture(here, source,
+        fruits: "cup saucer-shaped, 50% covered",
+        leaves: "glossy, 10xp"
+      )
+
+      species_source_fixture(there, source,
+        fruits: "cup saucer-shaped, deep",
+        leaves: "100_percent, 150 mm"
+      )
+
+      %{here: here, there: there, tree: tree, n: n}
+    end
+
+    test "a species name scopes the rest of the query", %{here: here, there: there} do
+      result = Workbench.lookup("#{there.scientific_name} saucer", {:species, here})
+
+      assert {:species, %{id: id}} = result.scope
+      assert id == there.id
+      assert result.words == ["saucer"]
+      assert [%{species: name, field: :fruits}] = result.sources_say.items
+      assert name == there.scientific_name
+    end
+
+    test "without a name, the page's scope holds", %{here: here} do
+      result = Workbench.lookup("saucer", {:species, here})
+
+      assert [%{species: name}] = result.sources_say.items
+      assert name == here.scientific_name
+      assert result.sources_say.total == 1
+    end
+
+    test "a taxon name scopes to the species in its subtree", %{here: here, tree: tree} do
+      result = Workbench.lookup("#{tree.section.name} saucer", :all)
+
+      assert {:taxon, %{id: id}} = result.scope
+      assert id == tree.section.id
+      assert Enum.map(result.sources_say.items, & &1.species) == [here.scientific_name]
+    end
+
+    test "every other word must match, in the same field", %{here: here, there: there} do
+      result = Workbench.lookup("saucer deep", :all)
+      names = Enum.map(result.sources_say.items, & &1.species)
+
+      assert there.scientific_name in names
+      refute here.scientific_name in names
+      assert Workbench.lookup("saucer glossy", {:species, here}).sources_say.items == []
+    end
+
+    test "% and _ match themselves", %{here: here, there: there} do
+      percent = Enum.map(Workbench.lookup("50%", :all).sources_say.items, & &1.species)
+      assert here.scientific_name in percent
+      refute there.scientific_name in percent
+
+      underscore = Enum.map(Workbench.lookup("0_p", :all).sources_say.items, & &1.species)
+      assert there.scientific_name in underscore
+      refute here.scientific_name in underscore
+    end
+
+    test "go to finds the scoped species' parts and characters", %{here: here} do
+      result = Workbench.lookup("lower domatia", {:species, here})
+
+      assert [%{type: :character, key: "leaf.lower-surface.domatia", species: name}] =
+               Enum.filter(result.go_to.items, &(&1.type in [:part, :character]))
+
+      assert name == here.scientific_name
+    end
+
+    test "go to finds species and taxa by name", %{n: n, tree: tree} do
+      species = Enum.filter(Workbench.lookup("is#{n}", :all).go_to.items, &(&1.type == :species))
+      assert length(species) == 2
+
+      assert [%{type: :taxon, path: path}] =
+               Workbench.lookup(tree.subsection.name, :all).go_to.items
+
+      assert List.last(path) == tree.subsection.name
+    end
+
+    test "each group shows at most 8, with its total" do
+      for _ <- 1..10,
+          do: species_source_fixture(species_fixture(), source_fixture(), bark: "zzplated")
+
+      result = Workbench.lookup("zzplated", :all)
+      assert length(result.sources_say.items) == 8
+      assert result.sources_say.total == 10
+    end
+  end
+end

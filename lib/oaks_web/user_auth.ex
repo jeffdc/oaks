@@ -163,9 +163,28 @@ defmodule OaksWeb.UserAuth do
 
     * `:mount_current_scope` - assigns `:current_scope` from the session
       (nil when logged out). On every page.
+    * `:require_authenticated` - the same, then halts and redirects to the
+      login page when no one is logged in: the socket's half of
+      `require_authenticated_user/2`, for live sessions whose every page
+      is editor-only (the workbench).
   """
   def on_mount(:mount_current_scope, _params, session, socket) do
     {:cont, mount_current_scope(socket, session)}
+  end
+
+  def on_mount(:require_authenticated, _params, session, socket) do
+    socket = mount_current_scope(socket, session)
+
+    if editor?(socket.assigns.current_scope) do
+      {:cont, socket}
+    else
+      socket =
+        socket
+        |> Phoenix.LiveView.put_flash(:error, "You must log in to access this page.")
+        |> Phoenix.LiveView.redirect(to: ~p"/users/log-in")
+
+      {:halt, socket}
+    end
   end
 
   defp mount_current_scope(socket, session) do

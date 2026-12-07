@@ -3,6 +3,8 @@ defmodule Oaks.LikeTest do
 
   alias Oaks.Like
 
+  doctest Oaks.Like
+
   test "escapes the backslash, % and _" do
     assert Like.escape(~S|100% a_b \x|) == ~S|100\% a\_b \\x|
   end

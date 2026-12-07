@@ -145,6 +145,65 @@ const Hooks = {
       this.focusId = null
     }
   },
+  // The workbench's keys (OaksWeb.Workbench.Keys, whose table arrives in
+  // data-keys and is the same one the ? list shows). On the page, outside a
+  // text field and with no Cmd, Ctrl or Alt: S opens the palette, ? the key
+  // list, Down/Up and j/k move through the navigator's rows, Enter selects,
+  // Esc closes what is open or clears the selection (the server decides).
+  // In the palette's field: Down/Up move, Enter goes (a command is a link,
+  // clicked here so its tab opens from the key press), Shift+Enter shows
+  // the item in the context panel, Esc closes. In any other field, Esc
+  // leaves it.
+  WorkbenchKeys: {
+    mounted() {
+      this.keys = JSON.parse(this.el.dataset.keys)
+      this.onKey = e => this.key(e)
+      window.addEventListener("keydown", this.onKey)
+    },
+    destroyed() { window.removeEventListener("keydown", this.onKey) },
+    key(e) {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || e.isComposing) return
+      const target = e.target
+      if (target.closest?.("[data-palette-input]")) return this.palette(e)
+      if (target.closest?.("input, textarea, select, [contenteditable]")) {
+        if (e.key === "Escape") target.blur()
+        return
+      }
+      const action = this.keys.page[e.key]
+      if (!action) return
+      if (action === "palette") { e.preventDefault(); this.pushEvent("wb:palette", {}) }
+      else if (action === "keys") { e.preventDefault(); this.pushEvent("wb:keys", {}) }
+      else if (action === "escape") { this.pushEvent("wb:escape", {}) }
+      else if (action === "next" || action === "prev") { this.move(e, action === "next" ? 1 : -1) }
+      else if (action === "select") {
+        const row = document.activeElement?.closest("[data-nav-row]")
+        if (row) { e.preventDefault(); row.click() }
+      }
+    },
+    // Focus the next or previous navigator row, starting from the focused
+    // row, else the selected one.
+    move(e, by) {
+      const rows = [...document.querySelectorAll("[data-nav-row]")]
+      if (!rows.length) return
+      e.preventDefault()
+      let i = rows.indexOf(document.activeElement?.closest("[data-nav-row]"))
+      if (i < 0) i = rows.findIndex(row => row.hasAttribute("aria-current"))
+      const next = rows[i < 0 ? (by > 0 ? 0 : rows.length - 1) : Math.min(Math.max(i + by, 0), rows.length - 1)]
+      next.focus()
+      next.scrollIntoView({block: "nearest"})
+    },
+    palette(e) {
+      const name = e.shiftKey && e.key === "Enter" ? "Shift+Enter" : e.key
+      const action = this.keys.palette[name]
+      if (!action) return
+      e.preventDefault()
+      if (action === "escape") return this.pushEvent("wb:escape", {})
+      if (action === "down" || action === "up") return this.pushEventTo("#palette", action, {})
+      const selected = document.querySelector("#palette [data-palette-item][aria-selected='true']")
+      if (selected?.hasAttribute("data-external")) return selected.click()
+      this.pushEventTo("#palette", "choose", {peek: action === "peek"})
+    }
+  },
   TagInput: {
     mounted() {
       this.el.addEventListener("keydown", (e) => {

@@ -1,0 +1,485 @@
+defmodule OaksWeb.Workbench.SpeciesLive do
+  @moduledoc """
+  `/workbench/:species`: one species' workspace, read-only (wireframe
+  frame A): the header with its taxon path, the source its public page
+  shows and the external references; the navigator (entries, the traits
+  outline with markers, hybrids, material, photos); and the context panel,
+  which follows the selection in the URL (`?c=`, `?p=`, `?e=`).
+
+  The workspace loads once on mount; a selection is filtered from it in
+  memory. Nothing here writes. Oak Compendium's trait editor (step 2),
+  claims and material (this step's later PRs) and the problems list (step
+  5) say "none yet" where they will be.
+  """
+
+  use OaksWeb, :live_view
+
+  alias Oaks.Workbench
+  alias OaksWeb.Workbench, as: Paths
+  alias OaksWeb.Workbench.Components
+
+  on_mount OaksWeb.Workbench.Shell
+
+  @impl true
+  def mount(_params, _session, socket),
+    do: {:ok, assign(socket, workspace: nil, nav_filter: :all)}
+
+  @impl true
+  def handle_params(%{"species" => name} = params, _uri, socket) do
+    socket =
+      case socket.assigns.workspace do
+        %{species: %{scientific_name: ^name}} -> socket
+        _ -> load(socket, name)
+      end
+
+    selection = Paths.selection(params)
+
+    {:noreply,
+     assign(socket,
+       selection: selection,
+       context: Workbench.context(socket.assigns.workspace, selection),
+       escape_path: selection && Paths.species_path(name, nil),
+       peek: nil
+     )}
+  end
+
+  defp load(socket, name) do
+    case Workbench.species_workspace(name) do
+      nil ->
+        raise OaksWeb.NotFoundError, kind: :species, query: name
+
+      workspace ->
+        assign(socket,
+          workspace: workspace,
+          page_title: "#{name} · Workbench",
+          palette_scope: {:species, workspace.species},
+          references: Paths.references(workspace.species, workspace.sources)
+        )
+    end
+  end
+
+  @impl true
+  def handle_event("nav_filter", %{"show" => show}, socket) when show in ~w(all empty),
+    do: {:noreply, assign(socket, :nav_filter, String.to_existing_atom(show))}
+
+  @doc """
+  The palette's choice (`OaksWeb.Workbench.Shell`): an item on this
+  species is patched in rather than remounted; a peek shows a description,
+  or one of this species' parts or characters, in the context panel
+  without changing the selection. Anything else is the default (go).
+  """
+  def handle_palette(action, item, socket) do
+    name = socket.assigns.workspace.species.scientific_name
+
+    case {action, item} do
+      {:peek, %{type: :description}} ->
+        {:noreply, assign(socket, :peek, %{kind: :description, item: item})}
+
+      {:peek, %{type: type, species: ^name, key: key}} when type in [:part, :character] ->
+        context = Workbench.context(socket.assigns.workspace, {type, key})
+        {:noreply, assign(socket, :peek, %{kind: :context, context: context})}
+
+      {_action, %{species: ^name}} ->
+        {:noreply, push_patch(socket, to: item.path)}
+
+      _ ->
+        :default
+    end
+  end
+
+  # -- Render --
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <div class="flex flex-1 flex-col">
+      <.species_header workspace={@workspace} references={@references} />
+      <div class="grid flex-1 md:grid-cols-[17rem_minmax(0,1fr)]">
+        <.navigator workspace={@workspace} selection={@selection} filter={@nav_filter} />
+        <section
+          id="context-panel"
+          class="order-first min-w-0 bg-white px-4 py-3 md:order-none"
+          aria-live="polite"
+        >
+          <.peek :if={@peek} peek={@peek} />
+          <.panel :if={!@peek} context={@context} workspace={@workspace} />
+        </section>
+      </div>
+      <footer class="border-t border-rule bg-paper-2 px-3 py-1.5">
+        <b>Problems</b> <span class="text-ink-3">none yet (step 5)</span>
+      </footer>
+    </div>
+    """
+  end
+
+  attr :workspace, :map, required: true
+  attr :references, :list, required: true
+
+  defp species_header(assigns) do
+    assigns =
+      assign(assigns,
+        main: Enum.filter(assigns.references, &(&1.group == :main)),
+        regional: Enum.filter(assigns.references, &(&1.group == :regional)),
+        path: header_path(assigns.workspace.placement)
+      )
+
+    ~H"""
+    <header class="border-b border-rule px-3 py-2">
+      <p class="text-ink-3">
+        <.link navigate={Paths.taxon_path([])}>Quercus</.link>
+        <span :for={step <- @path}>
+          › <.link navigate={step.path}>{step.label}</.link>
+        </span>
+      </p>
+      <h1 class="text-lg">
+        <b><i>Quercus {@workspace.species.scientific_name}</i></b>
+        <span :if={@workspace.species.author} class="text-ink-2">{@workspace.species.author}</span>
+        <span :if={@workspace.common_name} class="text-ink-2">· {@workspace.common_name}</span>
+      </h1>
+      <p class="text-ink-2">
+        On the site: <b :if={@workspace.shown_source}>{@workspace.shown_source.source.name}</b>
+        <span :if={!@workspace.shown_source}>no source yet</span>
+        <.link href={~p"/species/#{@workspace.species.scientific_name}"} class="ml-2 text-pencil">
+          public page
+        </.link>
+      </p>
+      <p class="mt-1 flex flex-wrap gap-x-3 gap-y-0.5" id="references">
+        <a
+          :for={ref <- @main}
+          href={ref.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-pencil"
+        >
+          {ref.name}
+        </a>
+        <span :if={@regional != []} class="text-ink-3">
+          Regional:
+          <a
+            :for={ref <- @regional}
+            href={ref.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="ml-2 text-pencil"
+          >
+            {ref.name}
+          </a>
+        </span>
+      </p>
+    </header>
+    """
+  end
+
+  # The placement's steps below the genus, each with its workbench page:
+  # a rank's taxon page, a variety's species' workspace.
+  defp header_path(placement) do
+    {steps, _names} =
+      Enum.map_reduce(placement, [], fn
+        %{level: "species", name: name}, names ->
+          {%{label: "Q. #{name}", path: Paths.species_path(name, nil)}, names}
+
+        %{level: level, name: name}, names ->
+          names = names ++ [name]
+          {%{label: "#{level} #{name}", path: Paths.taxon_path(names)}, names}
+      end)
+
+    steps
+  end
+
+  attr :workspace, :map, required: true
+  attr :selection, :any, required: true
+  attr :filter, :atom, required: true
+
+  defp navigator(assigns) do
+    ws = assigns.workspace
+    entry_marker = &marker_for(ws.descriptions, {:entry, &1})
+
+    assigns =
+      assign(assigns,
+        name: ws.species.scientific_name,
+        rows: visible_rows(ws, assigns.filter),
+        range: entry_marker.("range"),
+        notes: entry_marker.("notes")
+      )
+
+    ~H"""
+    <nav
+      id="navigator"
+      class="border-r border-rule bg-paper py-2 md:sticky md:top-0 md:max-h-screen md:overflow-y-auto"
+      aria-label="Navigator"
+    >
+      <Components.heading title="Entry" class="px-3" />
+      <.nav_row name={@name} selection={@selection} to={{:entry, "names"}}>
+        Names &amp; status
+      </.nav_row>
+      <.nav_row name={@name} selection={@selection} to={{:entry, "range"}} marker={@range}>
+        Range
+      </.nav_row>
+      <.nav_row name={@name} selection={@selection} to={{:entry, "notes"}} marker={@notes}>
+        Notes
+      </.nav_row>
+
+      <h4 class="mt-3 mb-1 flex justify-between px-3 text-[11px] uppercase tracking-wider text-ink-3">
+        <span>Traits</span>
+        <span class="normal-case tracking-normal">
+          <button
+            type="button"
+            phx-click="nav_filter"
+            phx-value-show="all"
+            aria-pressed={to_string(@filter == :all)}
+            class="aria-pressed:font-semibold aria-pressed:text-ink"
+          >
+            all
+          </button>
+          ·
+          <button
+            type="button"
+            phx-click="nav_filter"
+            phx-value-show="empty"
+            aria-pressed={to_string(@filter == :empty)}
+            class="aria-pressed:font-semibold aria-pressed:text-ink"
+          >
+            empty
+          </button>
+        </span>
+      </h4>
+      <.nav_row
+        :for={row <- @rows}
+        name={@name}
+        selection={@selection}
+        to={{row.type, row.key}}
+        marker={@workspace.markers[row.key]}
+        depth={row.depth}
+        part={row.type == :part}
+      >
+        {row.label}
+      </.nav_row>
+
+      <Components.heading title="Also" class="px-3" />
+      <.nav_row
+        name={@name}
+        selection={@selection}
+        to={{:entry, "hybrids"}}
+        count={length(@workspace.hybrids)}
+      >
+        Hybrids
+      </.nav_row>
+      <.nav_row name={@name} selection={@selection} to={{:entry, "material"}} count="none yet">
+        Material
+      </.nav_row>
+      <.link
+        href={~p"/species/#{@name}"}
+        target="_blank"
+        data-nav-row
+        class="flex justify-between gap-2 px-3 py-px text-ink no-underline hover:bg-paper-2 focus:bg-pencil/15 focus:outline-none"
+      >
+        <span>Photos ↗</span><span class="text-ink-3">{@workspace.photo_count}</span>
+      </.link>
+    </nav>
+    """
+  end
+
+  # The traits outline, all of it or only what has nothing (parts stay,
+  # as headings).
+  defp visible_rows(workspace, :all), do: workspace.outline
+
+  defp visible_rows(workspace, :empty),
+    do: Enum.filter(workspace.outline, &(&1.type == :part or workspace.markers[&1.key] == :none))
+
+  defp marker_for(descriptions, place),
+    do: if(Enum.any?(descriptions, &(&1.place == place)), do: :description, else: :none)
+
+  attr :name, :string, required: true
+  attr :selection, :any, required: true
+  attr :to, :any, required: true
+  attr :marker, :atom, default: nil
+  attr :count, :any, default: nil
+  attr :depth, :integer, default: 0
+  attr :part, :boolean, default: false
+  slot :inner_block, required: true
+
+  defp nav_row(assigns) do
+    ~H"""
+    <.link
+      patch={Paths.species_path(@name, @to)}
+      data-nav-row
+      aria-current={if @selection == @to, do: "true"}
+      class={[
+        "flex justify-between gap-2 py-px pr-3 text-ink no-underline hover:bg-paper-2",
+        "focus:bg-pencil/15 focus:outline-none",
+        "aria-[current]:bg-pencil/20 aria-[current]:font-semibold",
+        Components.indent(@depth),
+        @part && @depth == 0 && "mt-1 font-semibold"
+      ]}
+    >
+      <span>{render_slot(@inner_block)}</span>
+      <Components.marker :if={@marker} marker={@marker} />
+      <span :if={@count} class="text-ink-3">{@count}</span>
+    </.link>
+    """
+  end
+
+  # -- The context panel --
+
+  attr :context, :map, required: true
+  attr :workspace, :map, required: true
+
+  defp panel(%{context: %{selection: {type, _key}, row: row}} = assigns)
+       when type in [:part, :character] do
+    assigns = assign(assigns, row: row, title: trait_title(row))
+
+    ~H"""
+    <h2 class="text-base font-semibold">{@title}</h2>
+    <p :if={@row.type == :character} class="mb-2 text-ink-3">
+      {@row.item.property.kind}{unit(@row.item)}{definition(@row.item.property)}
+    </p>
+    <p :if={@row.type == :part} class="mb-2 text-ink-3">part</p>
+    <Components.heading title="Oak Compendium">
+      <:note>the trait editor comes in step 2</:note>
+    </Components.heading>
+    <Components.none_yet>None yet.</Components.none_yet>
+    <Components.heading title="Sources' claims" />
+    <Components.none_yet>None yet.</Components.none_yet>
+    <Components.heading title="Descriptions">
+      <:note>{length(@context.descriptions)}</:note>
+    </Components.heading>
+    <Components.descriptions descriptions={@context.descriptions} />
+    <Components.heading title="Material" />
+    <Components.none_yet>None yet.</Components.none_yet>
+    """
+  end
+
+  defp panel(%{context: %{selection: {:entry, "names"}}} = assigns) do
+    ~H"""
+    <h2 class="mb-2 text-base font-semibold">Names &amp; status</h2>
+    <dl class="grid grid-cols-[9rem_minmax(0,1fr)] gap-x-3 gap-y-1">
+      <dt class="text-ink-3">Name</dt>
+      <dd><i>Quercus {@workspace.species.scientific_name}</i> {@workspace.species.author}</dd>
+      <dt :if={@workspace.species.is_hybrid} class="text-ink-3">Parents</dt>
+      <dd :if={@workspace.species.is_hybrid}>
+        <.parent species={@workspace.species.parent1} /> ×
+        <.parent species={@workspace.species.parent2} />
+      </dd>
+      <dt class="text-ink-3">Status</dt>
+      <dd>{@workspace.species.conservation_status || "none recorded"}</dd>
+      <dt class="text-ink-3">Synonyms</dt>
+      <dd>{if @workspace.synonyms == [], do: "none", else: Enum.join(@workspace.synonyms, "; ")}</dd>
+      <%= for row <- @workspace.sources, names = Map.get(@workspace.common_names, row.source_id, []), names != [] do %>
+        <dt class="text-ink-3">Common names · {Components.source_label(row.source)}</dt>
+        <dd>{Enum.join(names, ", ")}</dd>
+      <% end %>
+    </dl>
+    """
+  end
+
+  defp panel(%{context: %{selection: {:entry, entry}}} = assigns) when entry in ~w(range notes) do
+    assigns = assign(assigns, title: if(entry == "range", do: "Range", else: "Notes"))
+
+    ~H"""
+    <h2 class="mb-2 text-base font-semibold">{@title}</h2>
+    <Components.descriptions descriptions={@context.descriptions} />
+    <Components.heading title="Material" />
+    <Components.none_yet>None yet.</Components.none_yet>
+    """
+  end
+
+  defp panel(%{context: %{selection: {:entry, "hybrids"}}} = assigns) do
+    ~H"""
+    <h2 class="mb-2 text-base font-semibold">Hybrids</h2>
+    <p :if={@workspace.hybrids == []} class="text-ink-3">None recorded.</p>
+    <ul>
+      <li :for={hybrid <- @workspace.hybrids}>
+        <.link navigate={Paths.species_path(hybrid.name, nil)}><Components.sci name={hybrid.name} /></.link>
+        <span :if={hybrid.other} class="text-ink-3">with <i>{hybrid.other}</i></span>
+      </li>
+    </ul>
+    """
+  end
+
+  defp panel(%{context: %{selection: {:entry, "material"}}} = assigns) do
+    ~H"""
+    <h2 class="mb-2 text-base font-semibold">Material</h2>
+    <Components.none_yet>None yet: Jeff's material loads with step 1's third PR.</Components.none_yet>
+    """
+  end
+
+  defp panel(assigns) do
+    ~H"""
+    <p class="mb-3 text-ink-3">
+      Select an entry, part or character in the navigator (↑↓ or j k, then Enter), or press <b>S</b>.
+    </p>
+    <Components.heading title="Sources">
+      <:note>{length(@workspace.sources)}</:note>
+    </Components.heading>
+    <ul>
+      <li :for={row <- @workspace.sources} class="py-0.5">
+        <span class="text-ink-2">{Components.source_label(row.source)}:</span>
+        <%= for d <- Enum.filter(@workspace.descriptions, &(&1.row.id == row.id)) do %>
+          <.link
+            patch={Paths.species_path(@workspace.species.scientific_name, d.place)}
+            class="mr-2 text-pencil"
+          >
+            {Oaks.Workbench.Fields.label(d.field)}
+          </.link>
+        <% end %>
+      </li>
+    </ul>
+    """
+  end
+
+  attr :species, :any, required: true
+
+  defp parent(%{species: nil} = assigns) do
+    ~H"""
+    <span class="text-ink-3">not recorded</span>
+    """
+  end
+
+  defp parent(assigns) do
+    ~H"""
+    <.link navigate={Paths.species_path(@species.scientific_name, nil)}>
+      <Components.sci name={@species.scientific_name} />
+    </.link>
+    """
+  end
+
+  attr :peek, :map, required: true
+
+  defp peek(assigns) do
+    ~H"""
+    <p class="mb-2 border-b border-rule pb-1 text-ink-3">Shown from the palette · Esc goes back</p>
+    <Components.descriptions
+      :if={@peek.kind == :description}
+      descriptions={[peek_description(@peek.item)]}
+      species={@peek.item.species}
+    />
+    <div :if={@peek.kind == :context}>
+      <h2 class="text-base font-semibold">{trait_title(@peek.context.row)}</h2>
+      <Components.heading title="Descriptions" />
+      <Components.descriptions descriptions={@peek.context.descriptions} />
+    </div>
+    """
+  end
+
+  # A palette hit as a description: its row's URL isn't carried, so its
+  # source name isn't linked.
+  defp peek_description(item),
+    do: %{row: %{url: nil}, source: item.source, field: item.field, text: item.text}
+
+  # A part's path; a character's label (which names its part) after the
+  # parts above its own.
+  defp trait_title(%{type: :part, chain: chain}), do: Enum.map_join(chain, " › ", & &1.name)
+
+  defp trait_title(%{type: :character, chain: chain, label: label}),
+    do: chain |> Enum.drop(-1) |> Enum.map(& &1.name) |> Enum.concat([label]) |> Enum.join(" › ")
+
+  defp unit(character) do
+    case Oaks.Vocabulary.unit(character) do
+      nil -> ""
+      unit -> " · " <> unit
+    end
+  end
+
+  defp definition(%{definition: nil}), do: ""
+  defp definition(%{definition: text}), do: " · " <> text
+end

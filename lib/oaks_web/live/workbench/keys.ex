@@ -1,0 +1,84 @@
+defmodule OaksWeb.Workbench.Keys do
+  @moduledoc """
+  The workbench's keys: one table that the `WorkbenchKeys` hook
+  (assets/js/app.js) acts on and the `?` list shows, so the two never
+  disagree.
+
+  Page keys act outside a text field with no ⌘, Ctrl or Alt held (the
+  browser keeps ⌘K); palette keys act in the palette's field. `match`
+  holds the `KeyboardEvent.key` values (`Shift+Enter` for Enter with
+  Shift) and `action` what the hook does.
+  """
+
+  @table [
+    %{
+      in: :page,
+      keys: ["S"],
+      match: ["s", "S"],
+      action: "palette",
+      does: "Go to or look up (the palette)"
+    },
+    %{in: :page, keys: ["?"], match: ["?"], action: "keys", does: "Show or hide this list"},
+    %{
+      in: :page,
+      keys: ["↓", "j"],
+      match: ["ArrowDown", "j"],
+      action: "next",
+      does: "Next row in the navigator"
+    },
+    %{
+      in: :page,
+      keys: ["↑", "k"],
+      match: ["ArrowUp", "k"],
+      action: "prev",
+      does: "Previous row in the navigator"
+    },
+    %{
+      in: :page,
+      keys: ["Enter"],
+      match: ["Enter"],
+      action: "select",
+      does: "Select the navigator row"
+    },
+    %{
+      in: :page,
+      keys: ["Esc"],
+      match: ["Escape"],
+      action: "escape",
+      does: "Leave a field, close the palette or this list, or clear the selection"
+    },
+    %{in: :palette, keys: ["↓"], match: ["ArrowDown"], action: "down", does: "Next result"},
+    %{in: :palette, keys: ["↑"], match: ["ArrowUp"], action: "up", does: "Previous result"},
+    %{in: :palette, keys: ["Enter"], match: ["Enter"], action: "choose", does: "Go there"},
+    %{
+      in: :palette,
+      keys: ["⇧ Enter"],
+      match: ["Shift+Enter"],
+      action: "peek",
+      does: "Show it in the context panel, staying where you are"
+    },
+    %{in: :palette, keys: ["Esc"], match: ["Escape"], action: "escape", does: "Close the palette"}
+  ]
+
+  @doc "The table: every key, where it acts, what the hook does and what the list says."
+  @spec table() :: [map()]
+  def table, do: @table
+
+  @doc "The rows the `?` list shows for `where` (`:page` or `:palette`)."
+  @spec listed(:page | :palette) :: [map()]
+  def listed(where), do: Enum.filter(@table, &(&1.in == where))
+
+  @doc """
+  The hook's map, as JSON for its element's `data-keys`: for each of
+  `page` and `palette`, each matched key to its action.
+  """
+  @spec json() :: String.t()
+  def json do
+    @table
+    |> Enum.group_by(& &1.in)
+    |> Map.new(fn {where, rows} ->
+      {where, Map.new(for row <- rows, key <- row.match, do: {key, row.action})}
+    end)
+    |> Jason.encode!()
+  end
+end

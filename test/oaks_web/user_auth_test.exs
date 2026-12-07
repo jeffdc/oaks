@@ -204,6 +204,36 @@ defmodule OaksWeb.UserAuthTest do
     end
   end
 
+  describe "on_mount :require_authenticated" do
+    setup %{conn: conn} do
+      %{conn: UserAuth.fetch_current_scope_for_user(conn, [])}
+    end
+
+    test "lets a logged-in user through, with the scope", %{conn: conn, user: user} do
+      token = Accounts.generate_user_session_token(user)
+      session = conn |> put_session(:user_token, token) |> get_session()
+
+      {:cont, socket} =
+        UserAuth.on_mount(:require_authenticated, %{}, session, %LiveView.Socket{})
+
+      assert socket.assigns.current_scope.user.id == user.id
+    end
+
+    test "halts and sends anyone else to the login page", %{conn: conn} do
+      session = conn |> put_session(:user_token, "bad") |> get_session()
+
+      socket = %LiveView.Socket{
+        endpoint: OaksWeb.Endpoint,
+        assigns: %{__changed__: %{}, flash: %{}}
+      }
+
+      {:halt, socket} = UserAuth.on_mount(:require_authenticated, %{}, session, socket)
+
+      assert socket.assigns.current_scope == nil
+      assert {:redirect, %{to: "/users/log-in"}} = socket.redirected
+    end
+  end
+
   describe "require_authenticated_user/2" do
     setup %{conn: conn} do
       %{conn: UserAuth.fetch_current_scope_for_user(conn, [])}

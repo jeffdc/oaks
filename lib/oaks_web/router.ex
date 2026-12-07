@@ -80,6 +80,26 @@ defmodule OaksWeb.Router do
     end
   end
 
+  # The workbench: Jeff's editor-only research tool (docs/facts-expansion/
+  # workbench-v1-plan.md). Its own live session, with its plain layout and no
+  # analytics hook, so his daily use doesn't count as page views. The taxa
+  # routes come before /:species.
+  scope "/workbench", OaksWeb.Workbench do
+    pipe_through [:browser, :require_authenticated_user]
+
+    live_session :workbench,
+      layout: {OaksWeb.Workbench.Layouts, :app},
+      on_mount: [
+        {OaksWeb.UserAuth, :mount_current_scope},
+        {OaksWeb.UserAuth, :require_authenticated}
+      ] do
+      live "/", IndexLive
+      live "/taxa", TaxonLive
+      live "/taxa/*path", TaxonLive
+      live "/:species", SpeciesLive
+    end
+  end
+
   # API routes (public, read-only)
   scope "/api/v1", OaksWeb.API do
     pipe_through :api
