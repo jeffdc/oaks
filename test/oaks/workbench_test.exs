@@ -165,6 +165,34 @@ defmodule Oaks.WorkbenchTest do
     end
   end
 
+  describe "outline/1" do
+    test "folds a part's only character into one row when they share a name" do
+      leaf = part_fixture(key: "fold-leaf", name: "fold leaf")
+      margin = part_fixture(key: "fold-leaf.margin", name: "margin", parent_id: leaf.id)
+      character_fixture(key: "fold-leaf.margin.form", label: "margin", part_id: margin.id)
+      lobes = part_fixture(key: "fold-leaf.lobes", name: "lobes", parent_id: leaf.id, position: 1)
+
+      character_fixture(
+        key: "fold-leaf.lobes.per-side",
+        label: "lobes per side",
+        part_id: lobes.id
+      )
+
+      rows =
+        Oaks.Vocabulary.tree()
+        |> Workbench.outline()
+        |> Enum.filter(&String.starts_with?(&1.key, "fold-leaf"))
+        |> Enum.map(&{&1.type, &1.key, &1.depth})
+
+      assert rows == [
+               {:part, "fold-leaf", 0},
+               {:character, "fold-leaf.margin.form", 1},
+               {:part, "fold-leaf.lobes", 1},
+               {:character, "fold-leaf.lobes.per-side", 2}
+             ]
+    end
+  end
+
   describe "taxon_workspace/1" do
     test "resolves a path to its taxon, ancestors, children and species" do
       tree = taxon_tree_fixture()

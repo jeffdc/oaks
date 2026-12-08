@@ -67,23 +67,25 @@ defmodule Oaks.Workbench do
   # -- The index --
 
   @doc """
-  Every species, by name, with how many sources describe it; and every
-  higher taxon in tree order, with its path below the genus (as
+  Every species, by name, with how many sources describe it and whether
+  Oak Compendium does (`mine`: Jeff has worked on it); and every higher
+  taxon in tree order, with its path below the genus (as
   `taxon_workspace/1` takes it), its depth and its species count.
   """
   @spec index() :: %{species: [map()], taxa: [map()]}
   def index do
     counts = Sources.count_descriptions_by_species()
+    mine = Sources.species_ids_described_by("oak_compendium")
 
     species =
-      Enum.map(
-        Species.list_all_species(),
-        &%{
-          name: &1.scientific_name,
-          hybrid: &1.is_hybrid,
-          descriptions: Map.get(counts, &1.id, 0)
+      Enum.map(Species.list_all_species(), fn sp ->
+        %{
+          name: sp.scientific_name,
+          hybrid: sp.is_hybrid,
+          descriptions: Map.get(counts, sp.id, 0),
+          mine: MapSet.member?(mine, sp.id)
         }
-      )
+      end)
 
     counts = Map.new(Taxonomy.list_taxa_with_counts(), &{&1.id, &1.species_count})
     taxa = Enum.map(taxa_rows(), &Map.put(&1, :species_count, Map.get(counts, &1.taxon.id, 0)))
@@ -146,24 +148,39 @@ defmodule Oaks.Workbench do
   @doc """
   Flattens the parts tree (`Vocabulary.tree/0`) into the navigator's
   rows: each part, then its characters, then its child parts, depth first.
+  A part whose only character bears its name, with no child parts, is that
+  character's row alone, so the navigator doesn't list the name twice.
   """
   @spec outline([Vocabulary.tree_node()]) :: [outline_row()]
   def outline(tree), do: Enum.flat_map(tree, &outline_part(&1, [], 0))
+
+  # A part whose only character has the part's name (leaf › margin, whose
+  # character is "margin") is one row, the character's, in the part's place.
+  defp outline_part(
+         %{part: %{name: name} = part, characters: [%{label: name} = character], children: []},
+         chain,
+         depth
+       ) do
+    [character_row(character, chain ++ [part], depth)]
+  end
 
   defp outline_part(%{part: part, characters: characters, children: children}, chain, depth) do
     chain = chain ++ [part]
 
     [%{type: :part, key: part.key, label: part.name, depth: depth, chain: chain, item: part}] ++
-      Enum.map(characters, fn character ->
-        %{
-          type: :character,
-          key: character.key,
-          label: character.label,
-          depth: depth + 1,
-          chain: chain,
-          item: character
-        }
-      end) ++ Enum.flat_map(children, &outline_part(&1, chain, depth + 1))
+      Enum.map(characters, &character_row(&1, chain, depth + 1)) ++
+      Enum.flat_map(children, &outline_part(&1, chain, depth + 1))
+  end
+
+  defp character_row(character, chain, depth) do
+    %{
+      type: :character,
+      key: character.key,
+      label: character.label,
+      depth: depth,
+      chain: chain,
+      item: character
+    }
   end
 
   # Each outline row's marker: :description when a source's description

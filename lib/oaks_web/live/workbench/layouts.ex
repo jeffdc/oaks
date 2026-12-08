@@ -17,6 +17,8 @@ defmodule OaksWeb.Workbench.Layouts do
   attr :palette_open, :boolean, default: false
   attr :keys_open, :boolean, default: false
   attr :palette_scope, :any, default: :all
+  attr :opened, :string, default: nil, doc: "the species a page has open, for the recent list"
+  attr :wants_recent, :boolean, default: false, doc: "the page shows the recent list"
 
   def app(assigns) do
     ~H"""
@@ -24,6 +26,8 @@ defmodule OaksWeb.Workbench.Layouts do
       id="workbench"
       phx-hook="WorkbenchKeys"
       data-keys={Keys.json()}
+      data-opened={@opened}
+      data-wants-recent={@wants_recent}
       class="flex min-h-screen flex-col bg-paper font-sans text-[13px] leading-snug text-ink"
     >
       <header class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-rule bg-paper-2 px-3 py-1.5">

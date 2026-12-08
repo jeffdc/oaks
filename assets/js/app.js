@@ -155,11 +155,26 @@ const Hooks = {
   // clicked here so its tab opens from the key press), Shift+Enter shows
   // the item in the context panel, Esc closes. In any other field, Esc
   // leaves it.
+  // It also keeps the species recently opened in this browser
+  // (localStorage, most recent first): a species page names its species in
+  // data-opened, and the index (data-wants-recent) is sent the list.
   WorkbenchKeys: {
     mounted() {
       this.keys = JSON.parse(this.el.dataset.keys)
       this.onKey = e => this.key(e)
       window.addEventListener("keydown", this.onKey)
+      this.remember()
+      if (this.el.hasAttribute("data-wants-recent")) this.pushEvent("wb:recent", {names: this.recent()})
+    },
+    updated() { this.remember() },
+    recent() {
+      try { return JSON.parse(localStorage.getItem("workbench:recent")) || [] } catch (_e) { return [] }
+    },
+    remember() {
+      const name = this.el.dataset.opened
+      if (!name) return
+      const names = [name, ...this.recent().filter(n => n !== name)].slice(0, 10)
+      try { localStorage.setItem("workbench:recent", JSON.stringify(names)) } catch (_e) { /* storage off */ }
     },
     destroyed() { window.removeEventListener("keydown", this.onKey) },
     key(e) {

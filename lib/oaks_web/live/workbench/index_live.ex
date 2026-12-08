@@ -1,9 +1,15 @@
 defmodule OaksWeb.Workbench.IndexLive do
   @moduledoc """
-  `/workbench`: every species with what it has (how many sources describe
-  it), filterable by name and sortable by each column; below, the higher
-  taxa. Each row opens its workspace. Claims and material join the counts
-  with step 1's later PRs.
+  `/workbench`, the landing page: the species Jeff has opened lately, then
+  the species he has worked on (Oak Compendium has text for them; his
+  material and claims join with step 1's later PRs), sorted by what each
+  has, with a toggle for all of them and a filter by name; below, the
+  higher taxa. Each row opens its workspace; the palette (`S`) is the main
+  way to jump. A fuller design for this page is still to come (Jeff,
+  2026-12-08).
+
+  The recently opened list is kept per browser by the `WorkbenchKeys`
+  hook, which sends it here as `"wb:recent"`; no table holds it.
   """
 
   use OaksWeb, :live_view
@@ -15,6 +21,8 @@ defmodule OaksWeb.Workbench.IndexLive do
 
   on_mount OaksWeb.Workbench.Shell
 
+  @recent_max 10
+
   @impl true
   def mount(_params, _session, socket) do
     index = Workbench.index()
@@ -25,7 +33,10 @@ defmodule OaksWeb.Workbench.IndexLive do
        species: index.species,
        taxa: index.taxa,
        filter: "",
-       sort: :name
+       show: :mine,
+       sort: :has,
+       recent: [],
+       wants_recent: true
      )}
   end
 
@@ -33,20 +44,44 @@ defmodule OaksWeb.Workbench.IndexLive do
   def handle_event("filter", %{"filter" => filter}, socket),
     do: {:noreply, assign(socket, :filter, filter)}
 
-  def handle_event("sort", %{"by" => by}, socket) when by in ~w(name descriptions),
+  def handle_event("sort", %{"by" => by}, socket) when by in ~w(name has),
     do: {:noreply, assign(socket, :sort, String.to_existing_atom(by))}
+
+  def handle_event("show", %{"which" => which}, socket) when which in ~w(mine all),
+    do: {:noreply, assign(socket, :show, String.to_existing_atom(which))}
+
+  # The browser's recently opened names, most recent first: only those
+  # that name a species are kept.
+  def handle_event("wb:recent", %{"names" => names}, socket) when is_list(names) do
+    known = Map.new(socket.assigns.species, &{&1.name, &1})
+    recent = for name <- Enum.take(names, @recent_max), row = known[name], do: row
+    {:noreply, assign(socket, :recent, recent)}
+  end
 
   @impl true
   def render(assigns) do
-    assigns = assign(assigns, :rows, rows(assigns.species, assigns.filter, assigns.sort))
+    assigns =
+      assign(assigns,
+        rows: rows(assigns.species, assigns.filter, assigns.show, assigns.sort),
+        mine_count: Enum.count(assigns.species, & &1.mine)
+      )
 
     ~H"""
     <div class="mx-auto w-full max-w-3xl px-3 py-3">
+      <section :if={@recent != []} id="recent" class="mb-4">
+        <Components.heading title="Recently opened" />
+        <p class="flex flex-wrap gap-x-4 gap-y-0.5">
+          <.link :for={row <- @recent} navigate={Paths.species_path(row.name, nil)}>
+            <Components.sci name={row.name} />
+          </.link>
+        </p>
+      </section>
+
       <form
         id="species-filter"
         phx-change="filter"
         phx-submit="filter"
-        class="mb-2 flex items-center gap-2"
+        class="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1"
       >
         <input
           name="filter"
@@ -57,7 +92,28 @@ defmodule OaksWeb.Workbench.IndexLive do
           phx-debounce="100"
           class="w-64 border border-ink-3/50 bg-white px-2 py-0.5"
         />
-        <span class="text-ink-3">{length(@rows)} of {length(@species)} species</span>
+        <span>
+          <button
+            type="button"
+            phx-click="show"
+            phx-value-which="mine"
+            aria-pressed={to_string(@show == :mine)}
+            class="aria-pressed:font-semibold"
+          >
+            Worked on ({@mine_count})
+          </button>
+          ·
+          <button
+            type="button"
+            phx-click="show"
+            phx-value-which="all"
+            aria-pressed={to_string(@show == :all)}
+            class="aria-pressed:font-semibold"
+          >
+            All ({length(@species)})
+          </button>
+        </span>
+        <span class="text-ink-3">{length(@rows)} shown</span>
       </form>
 
       <table class="w-full border-collapse">
@@ -77,10 +133,10 @@ defmodule OaksWeb.Workbench.IndexLive do
               <button
                 type="button"
                 phx-click="sort"
-                phx-value-by="descriptions"
-                aria-pressed={to_string(@sort == :descriptions)}
+                phx-value-by="has"
+                aria-pressed={to_string(@sort == :has)}
               >
-                Description sources{if @sort == :descriptions, do: " ↓"}
+                Oak Compendium · sources{if @sort == :has, do: " ↓"}
               </button>
             </th>
           </tr>
@@ -92,10 +148,13 @@ defmodule OaksWeb.Workbench.IndexLive do
                 <Components.sci name={row.name} />
               </.link>
             </td>
-            <td class="py-0.5 text-right tabular-nums text-ink-2">{row.descriptions}</td>
+            <td class="py-0.5 text-right tabular-nums text-ink-2">
+              {if row.mine, do: "✓", else: "–"} · {row.descriptions}
+            </td>
           </tr>
         </tbody>
       </table>
+      <p :if={@rows == []} class="py-2 text-ink-3">No species match.</p>
 
       <h2 class="mt-6 mb-1 border-b border-rule pb-1 text-[11px] uppercase tracking-wider text-ink-3">
         Higher taxa
@@ -113,14 +172,16 @@ defmodule OaksWeb.Workbench.IndexLive do
     """
   end
 
-  defp rows(species, filter, sort) do
+  defp rows(species, filter, show, sort) do
     words = String.split(filter)
 
     species
-    |> Enum.filter(&Like.contains_all?(&1.name, words))
+    |> Enum.filter(&((show == :all or &1.mine) and Like.contains_all?(&1.name, words)))
     |> sort(sort)
   end
 
+  # By what each has: Oak Compendium's first, then by how many sources
+  # describe it.
   defp sort(rows, :name), do: rows
-  defp sort(rows, :descriptions), do: Enum.sort_by(rows, &{-&1.descriptions, &1.name})
+  defp sort(rows, :has), do: Enum.sort_by(rows, &{not &1.mine, -&1.descriptions, &1.name})
 end

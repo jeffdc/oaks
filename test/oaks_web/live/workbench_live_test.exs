@@ -57,15 +57,36 @@ defmodule OaksWeb.WorkbenchLiveTest do
   describe "the index" do
     setup :register_and_log_in_user
 
-    test "lists species with their description sources, filterable", %{
+    test "shows the species worked on by default, all on the toggle", %{
       conn: conn,
       species: species
     } do
+      mine = species_fixture()
+      species_source_fixture(mine, oak_compendium_fixture(), leaves: "Jeff's leaves.")
+
       {:ok, view, html} = live(conn, ~p"/workbench")
+      assert html =~ mine.scientific_name
+      refute html =~ species.scientific_name
+
+      html = view |> element(~s|button[phx-value-which="all"]|) |> render_click()
+      assert html =~ mine.scientific_name
       assert html =~ species.scientific_name
 
-      html = view |> element("form") |> render_change(%{filter: "zz-no-such-name"})
-      refute html =~ species.scientific_name
+      html = view |> element("#species-filter") |> render_change(%{filter: "zz-no-such-name"})
+      refute html =~ mine.scientific_name
+    end
+
+    test "lists the species recently opened in this browser, known ones only", %{
+      conn: conn,
+      species: species
+    } do
+      {:ok, view, _html} = live(conn, ~p"/workbench")
+      refute has_element?(view, "#recent")
+
+      render_hook(view, "wb:recent", %{"names" => ["no-such-species", species.scientific_name]})
+
+      assert has_element?(view, "#recent", species.scientific_name)
+      refute has_element?(view, "#recent", "no-such-species")
     end
 
     test "lists the higher taxa", %{conn: conn, tree: tree} do
@@ -83,6 +104,7 @@ defmodule OaksWeb.WorkbenchLiveTest do
       tree: tree
     } do
       {:ok, view, _html} = live(conn, Workbench.species_path(species.scientific_name, nil))
+      view |> element(~s|button[phx-value-show="all"]|) |> render_click()
 
       assert has_element?(view, ~s|#navigator a[href$="p=leaf"]|, "◐")
       assert has_element?(view, ~s|#navigator a[href$="c=leaf.lower-surface.domatia"]|, "○")
@@ -92,6 +114,49 @@ defmodule OaksWeb.WorkbenchLiveTest do
                view,
                ~s|#references a[href="https://www.inaturalist.org/taxa/Quercus-#{species.scientific_name}"]|
              )
+    end
+
+    test "the navigator shows what has data by default, and all or empty on request", %{
+      conn: conn,
+      species: species
+    } do
+      {:ok, view, _html} = live(conn, Workbench.species_path(species.scientific_name, nil))
+
+      assert has_element?(view, ~s|#navigator a[href$="p=leaf"]|)
+      refute has_element?(view, ~s|#navigator a[href$="c=leaf.lower-surface.domatia"]|)
+
+      view |> element(~s|button[phx-value-show="all"]|) |> render_click()
+      assert has_element?(view, ~s|#navigator a[href$="c=leaf.lower-surface.domatia"]|)
+
+      view |> element(~s|button[phx-value-show="empty"]|) |> render_click()
+      assert has_element?(view, ~s|#navigator a[href$="c=leaf.lower-surface.domatia"]|)
+    end
+
+    test "marks a character on an advanced property", %{conn: conn, species: species} do
+      lower =
+        Oaks.Vocabulary.tree()
+        |> Oaks.Workbench.outline()
+        |> Enum.find(&(&1.key == "leaf.lower-surface"))
+
+      advanced = property_fixture(advanced: true)
+
+      character_fixture(
+        key: "leaf.lower-surface.trichome-type",
+        label: "lower surface: trichome type",
+        part_id: lower.item.id,
+        property_id: advanced.id
+      )
+
+      {:ok, view, _html} = live(conn, Workbench.species_path(species.scientific_name, nil))
+      view |> element(~s|button[phx-value-show="all"]|) |> render_click()
+
+      assert has_element?(view, ~s|#navigator a[href$="trichome-type"]|, "(advanced)")
+      refute has_element?(view, ~s|#navigator a[href$="domatia"]|, "(advanced)")
+    end
+
+    test "the opened species is named for the recent list", %{conn: conn, species: species} do
+      {:ok, view, _html} = live(conn, Workbench.species_path(species.scientific_name, nil))
+      assert has_element?(view, ~s|#workbench[data-opened="#{species.scientific_name}"]|)
     end
 
     test "?c= selects a character and shows its part's descriptions", %{

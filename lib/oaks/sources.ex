@@ -62,6 +62,16 @@ defmodule Oaks.Sources do
   end
 
   @doc """
+  Returns the source of `kind`, the first by id; nil when there is none.
+  Oak Compendium and Jeff's research are one of their kind.
+  """
+  @spec get_source_by_kind(String.t()) :: Source.t() | nil
+  def get_source_by_kind(kind) do
+    from(s in Source, where: s.kind == ^kind, order_by: [asc: s.id], limit: 1)
+    |> Repo.one()
+  end
+
+  @doc """
   Returns species associated with a given source, ordered by scientific name.
 
   Each species is returned with basic fields needed for display and linking.
@@ -128,6 +138,23 @@ defmodule Oaks.Sources do
     )
     |> Repo.all()
     |> Map.new()
+  end
+
+  @doc """
+  The ids of the species that a source of `kind` (`"oak_compendium"`, say)
+  describes: their row from it has any nonblank description field.
+  """
+  @spec species_ids_described_by(String.t()) :: MapSet.t(integer())
+  def species_ids_described_by(kind) do
+    from(ss in SpeciesSource,
+      join: s in assoc(ss, :source),
+      where: s.kind == ^kind,
+      where: ^any_description(),
+      distinct: true,
+      select: ss.species_id
+    )
+    |> Repo.all()
+    |> MapSet.new()
   end
 
   defp any_description do

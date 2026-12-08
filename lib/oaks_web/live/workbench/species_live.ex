@@ -22,7 +22,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
 
   @impl true
   def mount(_params, _session, socket),
-    do: {:ok, assign(socket, workspace: nil, nav_filter: :all)}
+    do: {:ok, assign(socket, workspace: nil, nav_filter: :data)}
 
   @impl true
   def handle_params(%{"species" => name} = params, _uri, socket) do
@@ -52,6 +52,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
         assign(socket,
           workspace: workspace,
           page_title: "#{name} · Workbench",
+          opened: name,
           palette_scope: {:species, workspace.species},
           references: Paths.references(workspace.species, workspace.sources)
         )
@@ -59,7 +60,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   end
 
   @impl true
-  def handle_event("nav_filter", %{"show" => show}, socket) when show in ~w(all empty),
+  def handle_event("nav_filter", %{"show" => show}, socket) when show in ~w(data all empty),
     do: {:noreply, assign(socket, :nav_filter, String.to_existing_atom(show))}
 
   @doc """
@@ -197,7 +198,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     assigns =
       assign(assigns,
         name: ws.species.scientific_name,
-        rows: visible_rows(ws, assigns.filter),
+        rows: visible_rows(ws, assigns.filter, assigns.selection),
         range: entry_marker.("range"),
         notes: entry_marker.("notes")
       )
@@ -222,25 +223,17 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       <h4 class="mt-3 mb-1 flex justify-between px-3 text-[11px] uppercase tracking-wider text-ink-3">
         <span>Traits</span>
         <span class="normal-case tracking-normal">
-          <button
-            type="button"
-            phx-click="nav_filter"
-            phx-value-show="all"
-            aria-pressed={to_string(@filter == :all)}
-            class="aria-pressed:font-semibold aria-pressed:text-ink"
-          >
-            all
-          </button>
-          ·
-          <button
-            type="button"
-            phx-click="nav_filter"
-            phx-value-show="empty"
-            aria-pressed={to_string(@filter == :empty)}
-            class="aria-pressed:font-semibold aria-pressed:text-ink"
-          >
-            empty
-          </button>
+          <%= for {show, label} <- [data: "has data", all: "all", empty: "empty"] do %>
+            <button
+              type="button"
+              phx-click="nav_filter"
+              phx-value-show={show}
+              aria-pressed={to_string(@filter == show)}
+              class="aria-pressed:font-semibold aria-pressed:text-ink"
+            >
+              {label}
+            </button><span :if={show != :empty}> · </span>
+          <% end %>
         </span>
       </h4>
       <.nav_row
@@ -253,7 +246,16 @@ defmodule OaksWeb.Workbench.SpeciesLive do
         part={row.type == :part}
       >
         {row.label}
+        <span :if={advanced?(row)} class="text-ink-3" title="An advanced property">(advanced)</span>
       </.nav_row>
+      <p :if={@rows == []} class="px-3 text-ink-3">
+        Nothing here has data yet: show <button
+          type="button"
+          phx-click="nav_filter"
+          phx-value-show="all"
+          class="underline"
+        >all</button>.
+      </p>
 
       <Components.heading title="Also" class="px-3" />
       <.nav_row
@@ -278,12 +280,32 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     """
   end
 
-  # The traits outline, all of it or only what has nothing (parts stay,
-  # as headings).
-  defp visible_rows(workspace, :all), do: workspace.outline
+  # The traits outline: what has data (a description, later a claim or
+  # material), all of it, or what has nothing. Has data keeps the parts
+  # above what it shows, as headings, and always the selected row; empty
+  # keeps every part.
+  defp visible_rows(workspace, :all, _selection), do: workspace.outline
 
-  defp visible_rows(workspace, :empty),
+  defp visible_rows(workspace, :empty, _selection),
     do: Enum.filter(workspace.outline, &(&1.type == :part or workspace.markers[&1.key] == :none))
+
+  defp visible_rows(workspace, :data, selection) do
+    shown =
+      for row <- workspace.outline,
+          workspace.markers[row.key] != :none or {row.type, row.key} == selection,
+          into: MapSet.new(),
+          do: row
+
+    above = for row <- shown, part <- row.chain, into: MapSet.new(), do: part.key
+
+    Enum.filter(
+      workspace.outline,
+      &(MapSet.member?(shown, &1) or (&1.type == :part and MapSet.member?(above, &1.key)))
+    )
+  end
+
+  defp advanced?(%{type: :character, item: %{property: %{advanced: true}}}), do: true
+  defp advanced?(_row), do: false
 
   defp marker_for(descriptions, place),
     do: if(Enum.any?(descriptions, &(&1.place == place)), do: :description, else: :none)
