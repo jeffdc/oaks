@@ -60,6 +60,7 @@ Decided (Jeff, 2026-12-08):
 - **Citations belong to the section** (or the claim), not to a spot in a sentence: a field guide lists its references at the back rather than citing every statement as an academic book does.
 - **Vocabulary grows in the trait editor:** a value that isn't a term yet can be added there and then.
 - **Certainty** is sure, probable, tentative or unconfirmed.
+- **Every source is facts, cited from Oak Compendium only** (Jeff, 2026-12-08): entering a source means extracting its facts into claims, which are editable in the workbench; Jeff's prose is the only prose, and it and his conclusions cite other sources' claims, his material or observations, never the reverse. Sources' existing prose (`species_sources`) is input to extract from. Its bulk extraction (Oaks of the World, Sibley, Sargent: agents propose claims through the import, Jeff checks samples) is a phase after the deploy, still to be planned with Jeff; whether the original text is kept once extracted is open. The public site keeps showing it until a species' facts replace it.
 - **Editing moves to the workbench:** Oak Compendium's prose is edited only there once its sections load, and in general all editing moves there over time; the public site's edit forms retire as the workbench covers them.
 
 - Oak Compendium claims are created and edited in the trait editor: values, tags, note, how sure, citations. "Use" copies a source's value in; "cite" adds a citation.

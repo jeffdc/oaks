@@ -2,7 +2,20 @@
 
 The build spec for step 2 ("write it") of the [Workbench v1 plan](workbench-v1-plan.md): what a coding session must build and what it must not get wrong. Written 2026-12-08 against the `workbench` branch as step 1 left it (all four PRs merged), and against Jeff's step 2 decisions of 2026-12-08 in the plan. Frames A (the trait editor) and F (writing) of the wireframes (`compendium-notes/workbench-session/wireframes.html`, local) are the design; the model is [species-model.md](species-model.md), the import protocol [docs/import.md](../import.md). Counts were computed read-only from the 2026-12-08 production copy in the worktree (`oaks.db`) and `compendium-notes/`.
 
-Step 2 is the first step that writes from the workbench. Everything Jeff changes is stored as he makes it (no save button, change set or publish step), only Oak Compendium's claims and sections are editable, and the usability round after it will change the UI: section 9 says which pieces are expected to move and keeps each in one place.
+Step 2 is the first step that writes from the workbench. Everything Jeff changes is stored as he makes it (no save button, change set or publish step), the rule on what is editable is section 0's, and the usability round after it will change the UI: section 9 says which pieces are expected to move and keeps each in one place.
+
+## 0. Revised with Jeff (2026-12-08): facts from every source, citations from Oak Compendium only
+
+This overrides anything below that disagrees, and the sections below are brought into line as they are built.
+
+- **Every source is facts.** Jeff enters other sources' facts as well as his own: a book or paper is entered by extracting its facts into claims (its words, quote, page, date and values). Sources' claims are created, edited and deleted in the workbench like Oak Compendium's; they still belong to their source. "Only Oak Compendium is editable" and `{:error, :not_oak_compendium}` on every write are gone, and section 7's "Only Oak Compendium" tests become the citation rule's tests and sources' claim writes.
+- **Citations go from Oak Compendium only.** The citing side, a claim or a section, is always Oak Compendium's; the cited side is any source's claim, a material passage or an iNat observation. A source's claim never cites anything.
+- **Sections are Oak Compendium's only:** prose is Jeff's. Other sources' prose is not part of the model: it is input to extract facts from, with a rare text-only remark for a fact that fits no character (naming history and the like).
+- **"Cite a source's description" (settled point 3) becomes "extract"** (PR 2): select words in a source's existing text (`species_sources`), choose the character and values, and a claim of that source is created, or the source's existing claim for that character gains the values and the words. Jeff then cites the claim from his own work.
+- **Structure:** `Citations` reads `Claims` and `Sections` to check that the citing side is Oak Compendium's; `Claims` and `Sections` never call `Citations`. Every claim delete goes through `Editing.delete_claim/2`, which removes the citations to the claim and then the claim, in one transaction, after an inline warning naming them; a cited claim's delete is warned, not blocked (Jeff).
+- **One claim per source, species and character** stays (the unique index): a source's several statements on one character are several values with tags in one claim.
+- **PR 1 includes sources' claim writes** (through `Claim.changeset/2`; their UI is PR 2).
+- **Two fixes:** the CHECK `citations_not_self` is `claim_id IS NULL OR claim_id IS NOT cited_claim_id` (a section citing a passage has both NULL); the delete-check test also covers `NO ACTION` keys (`species_sources.source_id`, `names.source_id`), which block a delete as RESTRICT does.
 
 Left out, for their steps: comparisons and "used by comparisons" (step 3), the problems list, preview as site or book, and the preferred-source switch (step 5), and mention recognition in prose (later). Nothing public reads sections, citations or Oak Compendium's new claims in step 2; the site keeps showing `species_sources`.
 
@@ -240,7 +253,7 @@ The usability round will move these; each lives in one place, with no logic in t
 
 1. **Count lines** written from his counts are his claims, not agent text: unflagged (section 6).
 2. **The 90 later site edits** are all his writing.
-3. **Citing a source's description:** selecting words and pressing `c` makes a claim of that source for the character with those words verbatim, and cites it.
+3. **Citing a source's description:** superseded by section 0: selecting words in a source's text extracts a claim of that source (PR 2), which Jeff then cites.
 4. **"Use" also cites** the claim it copied.
 5. **Editing moves to the workbench.** Oak Compendium's prose is edited only in the workbench from the load on, and PR 3 hides the public source form's edit link for Oak Compendium rows. In general, all editing moves to the workbench over time.
 6. **Taxon sections' tag:** `overview`.
