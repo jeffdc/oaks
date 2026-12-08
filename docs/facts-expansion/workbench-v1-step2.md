@@ -47,10 +47,10 @@ Named CHECKs: `citations_citing` (exactly one of `claim_id`, `section_id`); `cit
 
 ### What claims need for editing
 
-No migration: step 1's tables already allow it.
+One small addition to the step 2 migration (from the step 1 reviews), otherwise step 1's tables already allow it.
 
 - **Oak Compendium's conclusions have values and no wording.** `value_as_written` is nullable in the table; `Claim.changeset/2` keeps requiring it (the import and sources' claims), and a new `Claim.conclusion_changeset/2` doesn't: it casts only `source_id`, `species_id`, `kind`, `character_id` on create and `note`, `certainty` after. `Workbench.claim_item/5` must give `as_written: nil` when `value_as_written` is nil: today it compares `""` and would print an empty "as written:".
-- **One conclusion per species and character,** enforced by `Claims` (a second create returns the first), not by an index: the table doesn't know which source is Oak Compendium.
+- **One claim per source, species and character,** enforced by a unique index `(source_id, species_id, character_id)` on `claims` (the import's natural key already assumes it, and the loaded data has no duplicates), so a double event or two tabs can't make two conclusions; `Claims` returns the existing one on a second create. A source stating several values for a character puts them in one claim.
 - **Certainty stays an integer:** sure 4, probable 3, tentative 2, unconfirmed 1, exactly `Claim`'s `@certainties` today. The words are now Jeff's (remove the "still open" comment; species-model.md's open question 2 is settled). The integer keeps the problems list's "tentative or unconfirmed" a comparison (`certainty <= 2`) and the labels in one map.
 - **Value order:** a new value takes `max(position) + 1`; gaps are fine. Step 2 has no reordering. If it is added, renumber in one transaction through negative temporaries: the unique `(claim_id, position)` index is checked per statement.
 - **`updated_at`** is the conclusion's "saved at": changing its values, tags or citations touches the claim (`Claims.touch/1`) in the same transaction.
@@ -59,6 +59,17 @@ No migration: step 1's tables already allow it.
 ### Delete checks
 
 Sections are RESTRICT on species, taxa and sources: `Species.delete_changeset/1`, `Taxonomy.taxon_usage/1` and `Sources.delete_source/1` call `Sections.about?/1` and `Sections.from_source?/1` and refuse with a message, as they do for claims and material.
+
+### From the step 1 reviews (2026-12-08)
+
+The reviews of step 1 (`compendium-notes/workbench-session/reviews/`) named these for step 2; each is part of the PR that touches it.
+
+- **Values are validated as a set.** "Several terms, or one measure, or one relative value" is checked over the claim's whole set of values inside the write's transaction, not per row against the database (`validate_value/1` reads siblings from the database, which a nested save hasn't written yet). Every values write goes through `replace_values/3` or a single-value function that runs the set check.
+- **Reload after every write,** and keep two tabs fresh: each write broadcasts on a per-species (or per-taxon) PubSub topic, and the workspace reloads what changed (`reload/2`) on its own writes and on the broadcast. Deriving `context` happens in one function that both `handle_params` and the reload call, so a save keeps the open palette peek and the "show more" limit.
+- **Material text immutable in the database too:** a `BEFORE UPDATE OF text ON materials` trigger that raises, beside the changeset rule, since citation spans depend on it.
+- **Material with no `external_key`** (workbench notes later): the palette links it and the keyword filter matches it by `#id`, the form `material_head` already shows.
+- **Delete checks proven complete:** a test lists the RESTRICT foreign keys to `species`, `taxa` and `sources` with `PRAGMA foreign_key_list` and asserts each is checked by `Species.delete_changeset/1`, `Taxonomy.taxon_usage/1` or `Sources.delete_source/1`, so sections and citations, and step 3's comparisons, can't be forgotten.
+- **A forged-event test helper** for workbench pages, used by every writing handler's tests (section 7's W1 test).
 
 ## 2. Contexts and writes
 
