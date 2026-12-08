@@ -9,6 +9,7 @@ defmodule Oaks.Sources do
   import Ecto.Query
 
   alias Ecto.Multi
+  alias Oaks.Like
   alias Oaks.Repo
   alias Oaks.Sources.{Source, SpeciesSource}
   alias Oaks.Species, as: SpeciesContext
@@ -61,6 +62,16 @@ defmodule Oaks.Sources do
   end
 
   @doc """
+  Returns the source of `kind`, the first by id; nil when there is none.
+  Oak Compendium and Jeff's research are one of their kind.
+  """
+  @spec get_source_by_kind(String.t()) :: Source.t() | nil
+  def get_source_by_kind(kind) do
+    from(s in Source, where: s.kind == ^kind, order_by: [asc: s.id], limit: 1)
+    |> Repo.one()
+  end
+
+  @doc """
   Returns species associated with a given source, ordered by scientific name.
 
   Each species is returned with basic fields needed for display and linking.
@@ -86,6 +97,121 @@ defmodule Oaks.Sources do
   end
 
   # -- SpeciesSource queries --
+
+  # The text fields of a species_sources row: each is that source's
+  # description of the species for one topic.
+  @description_fields ~w(range growth_habit leaves flowers fruits bark twigs buds hardiness_habitat miscellaneous)a
+
+  @doc """
+  The text fields of a species' source row, each that source's description
+  of one topic (`leaves`, `range` ...), in the order the forms show them.
+  """
+  @spec description_fields() :: [atom()]
+  def description_fields, do: @description_fields
+
+  @doc """
+  Returns a species' source rows, each with its source preloaded, ordered by
+  the source's name.
+  """
+  @spec list_species_sources(integer()) :: [SpeciesSource.t()]
+  def list_species_sources(species_id) do
+    from(ss in SpeciesSource,
+      join: s in assoc(ss, :source),
+      where: ss.species_id == ^species_id,
+      order_by: [asc: s.name, asc: s.id],
+      preload: [source: s]
+    )
+    |> Repo.all()
+  end
+
+  @doc """
+  Returns how many source rows with any description text each species has,
+  as a map of species id to count. Blank fields don't count; species with
+  none are absent.
+  """
+  @spec count_descriptions_by_species() :: %{integer() => pos_integer()}
+  def count_descriptions_by_species do
+    from(ss in SpeciesSource,
+      where: ^any_description(),
+      group_by: ss.species_id,
+      select: {ss.species_id, count(ss.id)}
+    )
+    |> Repo.all()
+    |> Map.new()
+  end
+
+  @doc """
+  The ids of the species that a source of `kind` (`"oak_compendium"`, say)
+  describes: their row from it has any nonblank description field.
+  """
+  @spec species_ids_described_by(String.t()) :: MapSet.t(integer())
+  def species_ids_described_by(kind) do
+    from(ss in SpeciesSource,
+      join: s in assoc(ss, :source),
+      where: s.kind == ^kind,
+      where: ^any_description(),
+      distinct: true,
+      select: ss.species_id
+    )
+    |> Repo.all()
+    |> MapSet.new()
+  end
+
+  defp any_description do
+    Enum.reduce(@description_fields, dynamic(false), fn field, acc ->
+      dynamic([ss], ^acc or fragment("trim(coalesce(?, '')) != ''", field(ss, ^field)))
+    end)
+  end
+
+  @doc """
+  Finds the description fields that contain every one of `words`,
+  case-insensitively (LIKE with ESCAPE, so `%` and `_` match themselves),
+  among the rows of the species in `species_ids`, or of every species for
+  `:all`. Returns one map per matching field, `%{species_source: row,
+  field: field, text: text}`, the row's source preloaded, ordered by species
+  id, source name and field. No words find nothing.
+  """
+  @spec search_descriptions([String.t()], [integer()] | :all) :: [
+          %{species_source: SpeciesSource.t(), field: atom(), text: String.t()}
+        ]
+  def search_descriptions([], _species_ids), do: []
+  def search_descriptions(_words, []), do: []
+
+  def search_descriptions(words, species_ids) do
+    patterns = Enum.map(words, &Like.contains/1)
+
+    any_match =
+      Enum.reduce(@description_fields, dynamic(false), fn field, acc ->
+        dynamic([ss], ^acc or ^all_words(field, patterns))
+      end)
+
+    from(ss in SpeciesSource,
+      join: s in assoc(ss, :source),
+      where: ^any_match,
+      order_by: [asc: ss.species_id, asc: s.name, asc: s.id],
+      preload: [source: s]
+    )
+    |> in_species(species_ids)
+    |> Repo.all()
+    # The query finds the rows; the same test in memory picks the fields of
+    # each that matched.
+    |> Enum.flat_map(fn row ->
+      for field <- @description_fields,
+          text = Map.get(row, field),
+          is_binary(text),
+          Like.contains_all?(text, words),
+          do: %{species_source: row, field: field, text: text}
+    end)
+  end
+
+  defp all_words(field, patterns) do
+    Enum.reduce(patterns, dynamic(true), fn pattern, acc ->
+      dynamic([ss], ^acc and fragment("lower(?) LIKE ? ESCAPE '\\'", field(ss, ^field), ^pattern))
+    end)
+  end
+
+  defp in_species(query, :all), do: query
+  defp in_species(query, ids), do: where(query, [ss], ss.species_id in ^ids)
 
   @doc """
   Returns a species_source by ID, preloading source and species.

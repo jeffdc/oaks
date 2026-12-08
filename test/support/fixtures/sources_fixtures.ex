@@ -27,6 +27,16 @@ defmodule Oaks.SourcesFixtures do
   end
 
   @doc """
+  The Oak Compendium source: the one that exists, else a new one. There
+  can be only one, so tests share it and assert only on their own rows.
+  """
+  @spec oak_compendium_fixture() :: Source.t()
+  def oak_compendium_fixture do
+    Sources.get_source_by_kind("oak_compendium") ||
+      source_fixture(name: "Oak Compendium", kind: "oak_compendium")
+  end
+
+  @doc """
   Links `species` to `source` through `Sources.create_species_source/1`,
   with any per-source data in `attrs`. A list given for `local_names` is
   encoded as JSON.

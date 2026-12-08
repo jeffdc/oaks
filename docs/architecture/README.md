@@ -78,6 +78,7 @@ A Phoenix monolith: business logic in `lib/oaks/` as contexts, the web layer in 
 | `Oaks.Analytics` (+ `Rollup`) | Anonymized page views and their daily rollups | `page_views`, `daily_stats`, `daily_page_stats`, `daily_referrer_stats`, `daily_error_stats` |
 | `Oaks.Search` | Unified search across species, taxa and sources | none |
 | `Oaks.Stats` | Counts for the About page and API | none |
+| `Oaks.Workbench` (+ `Fields`) | The workbench's read models (the index, a species' and a taxon's workspace, the context panel, the palette's lookup), composed from the other contexts' public functions; `Fields` is the one map from the old site fields to the vocabulary and the navigator's entries | none |
 | `Oaks.Storage.Images` (+ the `Adapter` behaviour, `S3`, `Local`, `Variants`; there is no `Oaks.Storage` module) | Photo storage behind an adapter: S3 and CloudFront in prod, local disk in dev, a Mox mock in tests; libvips variants | none |
 | `Oaks.INaturalist` | iNat API client: observations, photos, licence mapping | none |
 | `Oaks.Release` | Migrations at boot, setup links for users | none |
@@ -107,11 +108,16 @@ flowchart LR
   Stats --> Species
   Stats --> Sources
   Stats --> Taxonomy
+  Workbench --> Species
+  Workbench --> Sources
+  Workbench --> Taxonomy
+  Workbench --> Vocabulary
+  Workbench --> Images
   Release --> Accounts
   Release --> OaksWeb
 ```
 
-Species and Sources depend on each other (associations both ways, and each queries the other's table); names add more crossings: `Name`'s changeset queries `species_sources`, Sources calls `Name` directly, and a common name's composite foreign key cascades with its source data (rules.md, S1). Search and the import runner query and write other contexts' schemas through the Repo. Vocabulary depends on no other context. Taxonomy reads species rows (species in a taxon, usage and subtree counts) but no longer writes them on a rename; Species asks Taxonomy for a taxon's ancestry and subtree, so the two contexts depend on each other's public functions. Stats uses only public functions. Nothing enforces the boundaries yet.
+Species and Sources depend on each other (associations both ways, and each queries the other's table); names add more crossings: `Name`'s changeset queries `species_sources`, Sources calls `Name` directly, and a common name's composite foreign key cascades with its source data (rules.md, S1). Search and the import runner query and write other contexts' schemas through the Repo. Vocabulary depends on no other context. Taxonomy reads species rows (species in a taxon, usage and subtree counts) but no longer writes them on a rename; Species asks Taxonomy for a taxon's ancestry and subtree, so the two contexts depend on each other's public functions. Stats and Workbench use only public functions. Nothing enforces the boundaries yet.
 
 ## Data
 
@@ -131,14 +137,14 @@ Species and Sources depend on each other (associations both ways, and each queri
 - **Pipelines**: `:browser` (session, CSRF, CSP and security headers, current scope), `:api` (the public API's on/off gate, JSON, open CORS, OpenAPI spec), `:private_api` (JSON, agent token). `/health` sits outside every pipeline.
 - **CSP**: `script-src 'self'` (no inline scripts or handlers), `style-src 'self' 'unsafe-inline'`, `img-src 'self' data: https:`. The API docs page has no CSP.
 - **Authentication**: `OaksWeb.UserAuth` sets `@current_scope` on every request and LiveView (nil when logged out), with a remember-me cookie and a 14-day session token renewed after 7 days. Login is password then TOTP or a recovery code, rate limited in memory per IP and per account.
-- **Authorization**: every LiveView, public and editor, is in one live session. Editor LiveViews check the scope in mount or handle_params and redirect when logged out, and every writing `handle_event` re-checks it. The `/settings` LiveView gates itself in mount; the `/users/settings/*` pages use plug-level `require_authenticated_user` and sudo mode. Agent tokens are checked by `OaksWeb.Plugs.ApiToken` (rate limited per token and per failing IP), and routes needing a scope use `require_api_scope/2`.
+- **Authorization**: every public and editor LiveView is in one live session. Editor LiveViews check the scope in mount or handle_params and redirect when logged out, and every writing `handle_event` re-checks it. The workbench (`/workbench`, Jeff's editor-only tool) is the exception: its own live session, with its own plain layout and no analytics hook, behind `require_authenticated_user` for the request and `UserAuth`'s `:require_authenticated` on_mount for the socket. The `/settings` LiveView gates itself in mount; the `/users/settings/*` pages use plug-level `require_authenticated_user` and sudo mode. Agent tokens are checked by `OaksWeb.Plugs.ApiToken` (rate limited per token and per failing IP), and routes needing a scope use `require_api_scope/2`.
 - **Pages**: public reading LiveViews (home, species list, species page, source comparison, taxonomy, articles, sources, search, about, privacy, Markdown help, analytics); editor LiveViews for species, species source data, taxa, articles and sources, plus the species page's photo dialogs (LiveComponents); controllers for login, setup and settings; dev-only `/dev/log-in` and `/dev/components`, compiled only with `dev_routes`.
 - **Public API** (`/api/v1`): off the air while the Facts expansion lands, answering 410. Its code stays: GET only, OpenAPI specs declared on the controllers (`OpenApiSpex`), JSON built by the contexts' `to_map` functions. A synonym's species URL answers 301 to the accepted name.
 - **Private API** (`/api/private/v1`): `GET /token` (who am I) and `POST /import` (needs `packages:submit`). An import is two calls: a dry run returns a report and a token bound to the body's hash, the agent token and the plan; the apply must send the same bytes with that token ([docs/import.md](../import.md)).
 
 ## Front end and design system
 
-- **Rendering**: server-rendered LiveView. One JS bundle (`assets/js/app.js`, esbuild): LiveView, the topbar, `flash.js` (an info toast's five-second timer, which closes it through `liveSocket.execJS`, never a synthetic click, so open dialogs and menus stay open), and hooks (heartwood_ui's photo viewer, `SortablePhotos`, `PinCurrentTaxon`, `Tablist`, `TagInput`, `SearchSync`). No npm, no external scripts or fonts: fonts are self-hosted.
+- **Rendering**: server-rendered LiveView. One JS bundle (`assets/js/app.js`, esbuild): LiveView, the topbar, `flash.js` (an info toast's five-second timer, which closes it through `liveSocket.execJS`, never a synthetic click, so open dialogs and menus stay open), and hooks (heartwood_ui's photo viewer, `SortablePhotos`, `PinCurrentTaxon`, `Tablist`, `TagInput`, `SearchSync`, and the workbench's `WorkbenchKeys`, whose key table comes from `OaksWeb.Workbench.Keys`). No npm, no external scripts or fonts: fonts are self-hosted.
 - **CSS**: Tailwind v4 (pinned binary). `assets/css/system/` holds the design system: `tokens.css` (the `@theme` tokens, kept by hand to match DESIGN.md's frontmatter), `fonts.css`, `base.css`, `components.css` (one `oc-` block per component, plus the photo viewer's `pv-` block) and `shell.css` (masthead and footer). `assets/css/app.css` holds the remaining page CSS, under a line budget that only shrinks.
 - **Component library**: `CoreComponents` (buttons, inputs, header, edit menu, modal, page widths, …), `DesignComponents` (taxonomy band, scientific names, marks and stamps, source tabs, title-page parts, photos, ruled rows, notices, …), `FormComponents`, `AuthComponents` and `Layouts`, and heartwood_ui's photo viewer (through `<.species_photos>`). Every page is built from them; a page never builds its own version of something the library covers, and a missing component is added to the library first ([COMPONENTS.md](../COMPONENTS.md)). `/dev/components` shows every component for review.
 - **Shared with gallformers**: the photo viewer, `Heartwood.UI.PhotoViewer` from heartwood_ui: a function component with its hook and CSS as colocated assets, themed by custom properties, with no app-specific dependencies. Oaks themes it with `.oc-photos`.

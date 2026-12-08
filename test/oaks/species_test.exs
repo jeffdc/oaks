@@ -10,6 +10,8 @@ defmodule Oaks.SpeciesTest do
 
   alias Oaks.Species
 
+  doctest Oaks.Species
+
   defp unique(prefix), do: "#{prefix}#{System.unique_integer([:positive])}"
 
   describe "list_all_species/1" do
