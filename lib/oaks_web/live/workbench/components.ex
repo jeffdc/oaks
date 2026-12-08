@@ -279,7 +279,7 @@ defmodule OaksWeb.Workbench.Components do
 
     {live, apart} =
       if assigns.filter.show == "all",
-        do: Enum.split_with(filtered, &(not &1.material.set_aside)),
+        do: Enum.split_with(filtered, &(not Workbench.set_aside?(&1))),
         else: {filtered, []}
 
     assigns = assign(assigns, live: live, apart: apart, shown: Enum.take(live, assigns.limit))
@@ -306,6 +306,14 @@ defmodule OaksWeb.Workbench.Components do
           home={@home}
           keys={@keys}
         />
+        <button
+          :if={length(@apart) > @limit}
+          type="button"
+          phx-click="wb:material_more"
+          class="text-pencil"
+        >
+          Show more ({length(@apart) - @limit} left)
+        </button>
       </details>
     </div>
     """

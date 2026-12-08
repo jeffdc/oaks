@@ -43,7 +43,8 @@ defmodule Oaks.Accounts.ApiToken do
   @doc """
   The scopes a token can grant:
 
-    * `"materials:read"` - read private material.
+    * `"materials:read"` - read private material, and import it (with
+      `"packages:submit"`).
     * `"packages:submit"` - submit import packages.
   """
   def scopes, do: @scopes

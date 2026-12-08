@@ -38,6 +38,21 @@ defmodule Oaks.ClaimsTest do
       assert {:ok, %Claim{kind: "range"}} = Claims.create_claim(Map.put(base, :kind, "range"))
     end
 
+    test "keep their character once stored" do
+      {:ok, claim} =
+        Claims.create_claim(%{
+          source_id: source_fixture().id,
+          species_id: species_fixture().id,
+          kind: "trait",
+          character_id: measure_character().id,
+          value_as_written: "3-4 cm"
+        })
+
+      changeset = Claim.changeset(claim, %{character_id: count_character().id})
+      assert %{character_id: ["can't be changed once stored"]} = errors_on(changeset)
+      assert Claim.changeset(claim, %{page: "12"}).valid?
+    end
+
     test "need their value as written, a source and a species" do
       assert {:error, changeset} = Claims.create_claim(%{kind: "trait"})
 

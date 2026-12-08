@@ -8,7 +8,7 @@ defmodule OaksWeb.UserSettingsHTML do
   embed_templates "user_settings_html/*"
 
   @scope_descriptions %{
-    "materials:read" => "read private material",
+    "materials:read" => "read and import private material",
     "packages:submit" => "submit import packages"
   }
 

@@ -72,7 +72,8 @@ defmodule Oaks.Workbench do
   A material as a workspace shows it: the material, its role on the
   workspace's species or taxon (about over compares over mentions), where
   its about links place it (parts and characters, by key), and the
-  duplicates folded under it.
+  duplicates folded under it. An original stands for its duplicates: its
+  role and places are the strongest and all of theirs.
   """
   @type material_item :: %{
           material: Material.t(),
@@ -603,8 +604,24 @@ defmodule Oaks.Workbench do
     {dups, originals} =
       Enum.split_with(items, &(&1.material.duplicate_of_id in here))
 
-    folded = Enum.group_by(dups, & &1.material.duplicate_of_id, & &1.material)
-    Enum.map(originals, &%{&1 | duplicates: Map.get(folded, &1.material.id, [])})
+    folded = Enum.group_by(dups, & &1.material.duplicate_of_id)
+    Enum.map(originals, &fold(&1, Map.get(folded, &1.material.id, [])))
+  end
+
+  # An original with its duplicates folded under it stands for them all: it
+  # shows wherever any of them is placed, with the strongest role among
+  # them.
+  defp fold(item, []), do: item
+
+  defp fold(item, dups) do
+    group = [item | dups]
+
+    %{
+      item
+      | role: group |> Enum.map(& &1.role) |> Enum.min_by(&role_rank/1),
+        places: group |> Enum.flat_map(& &1.places) |> Enum.uniq(),
+        duplicates: Enum.map(dups, & &1.material)
+    }
   end
 
   defp link_subject(%{species_id: id}) when not is_nil(id), do: {:species, id}
@@ -674,18 +691,29 @@ defmodule Oaks.Workbench do
   Filters material items: by role (`"about"` or `"mentions"`, compares
   counting as about), by what to show (`"unreviewed"`: never reviewed;
   `"set_aside"`: set aside only; `"all"`: everything, which the panels show
-  with the set-aside apart), and by keywords: an item matches when its text
-  or a duplicate's contains every word, case-insensitively, or when the
-  keyword is its key or a duplicate's.
+  with the set-aside apart, `set_aside?/1`), and by keywords: an item
+  matches when its text or a duplicate's contains every word,
+  case-insensitively, or when the keyword is its key or a duplicate's. An
+  item shows when it or any of its duplicates is never reviewed or set
+  aside.
   """
   @spec filter_material([material_item()], material_filter()) :: [material_item()]
   def filter_material(items, filter) do
     words = String.split(filter.keyword)
 
     Enum.filter(items, fn item ->
-      role?(item, filter.role) and show?(item.material, filter.show) and keyword?(item, words)
+      role?(item, filter.role) and
+        Enum.any?([item.material | item.duplicates], &show?(&1, filter.show)) and
+        keyword?(item, words)
     end)
   end
+
+  @doc """
+  Whether an item belongs with the set-aside material: it and every
+  duplicate folded under it are set aside.
+  """
+  @spec set_aside?(material_item()) :: boolean()
+  def set_aside?(item), do: Enum.all?([item.material | item.duplicates], & &1.set_aside)
 
   defp role?(_item, "all"), do: true
   defp role?(%{role: "mentions"}, role), do: role == "mentions"
@@ -739,11 +767,15 @@ defmodule Oaks.Workbench do
   @max_shown 8
 
   @doc """
-  The palette's query. A word that is a species' or a higher taxon's name
-  scopes the rest of the query to it; without one, the query is scoped to
-  `scope`: the current species (`{:species, species}`), the current taxon
-  (`{:taxon, taxon}`) or everything (`:all`). The genus' name is ignored.
-  The other words must all match, case-insensitively.
+  The palette's query. The first name in it scopes the rest of the query:
+  a species' epithet, alone or after the genus ("alba", "Quercus alba"), or
+  a higher taxon's name, after a rank to pick one of several with that
+  name ("sect. Quercus"; alone, the outermost). The genus' name alone is a
+  word like any other, so "Quercus" finds the taxa and text that say it.
+  Without a name, the query is scoped to `scope`: the current species
+  (`{:species, species}`), the current taxon (`{:taxon, taxon}`) or
+  everything (`:all`). The other words must all match,
+  case-insensitively.
 
   Returns the scope used, the other words, and each group's first
   #{@max_shown} items with its total:
@@ -770,19 +802,17 @@ defmodule Oaks.Workbench do
     species = Species.list_all_species()
     taxa = taxa_rows()
     genus = Taxonomy.get_genus()
+    names = %{species: species, taxa: taxa, genus: genus && String.downcase(genus.name)}
+    {scope, words} = scope_by_name(String.split(query), names, scope)
 
-    words =
-      query
-      |> String.split()
-      |> Enum.reject(&(genus && String.downcase(&1) == String.downcase(genus.name)))
-
-    {scope, words} = scope_by_name(words, species, taxa, scope)
+    # The traits outline, loaded once for the groups that read it.
+    outline = if words == [], do: [], else: outline(Vocabulary.tree())
 
     %{
       scope: scope,
       words: words,
-      go_to: group(go_to(scope, words, species, taxa)),
-      sources_say: group(sources_say(scope, words, species)),
+      go_to: group(go_to(scope, words, species, taxa, outline)),
+      sources_say: group(sources_say(scope, words, species, outline)),
       material: group(material_hits(scope, words, species, taxa))
     }
   end
@@ -793,29 +823,80 @@ defmodule Oaks.Workbench do
 
   defp group(items), do: %{items: Enum.take(items, @max_shown), total: length(items)}
 
-  # The first word naming a species (or else a non-genus taxon, the
-  # outermost of several with that name) becomes the scope.
-  defp scope_by_name(words, species, taxa, scope) do
-    Enum.find_value(words, {scope, words}, fn word ->
-      case named(word, species, taxa) do
+  @ranks %{
+    "subg." => "subgenus",
+    "subg" => "subgenus",
+    "subgenus" => "subgenus",
+    "sect." => "section",
+    "sect" => "section",
+    "section" => "section",
+    "subsect." => "subsection",
+    "subsect" => "subsection",
+    "subsection" => "subsection",
+    "cplx." => "complex",
+    "cplx" => "complex",
+    "complex" => "complex"
+  }
+
+  # The first name in the words (lookup/2) becomes the scope, and its words
+  # leave the query.
+  defp scope_by_name(words, names, scope) do
+    words
+    |> Enum.with_index()
+    |> Enum.find_value({scope, words}, fn {word, i} ->
+      case named(String.downcase(word), next_word(words, i), names) do
         nil -> nil
-        named -> {named, List.delete(words, word)}
+        {named, 1} -> {named, List.delete_at(words, i)}
+        {named, 2} -> {named, words |> List.delete_at(i + 1) |> List.delete_at(i)}
       end
     end)
   end
 
-  defp named(word, species, taxa) do
-    word = String.downcase(word)
+  defp next_word(words, i) do
+    case Enum.at(words, i + 1) do
+      nil -> nil
+      word -> String.downcase(word)
+    end
+  end
 
-    case Enum.find(species, &(bare(&1.scientific_name) == word)) do
-      nil -> named_taxon(word, taxa)
+  # What a word names, with how many words the name takes: a rank and a
+  # taxon of that rank, the genus and a species, a species, or a taxon
+  # whose name isn't the genus'.
+  defp named(word, next, names) do
+    ranked_taxon(Map.get(@ranks, word), next, names) ||
+      genus_species(word == names.genus, next, names) ||
+      one_word(species_named(word, names), 1) ||
+      one_word(word != names.genus && taxon_named(word, nil, names), 1)
+  end
+
+  defp ranked_taxon(level, next, names) when is_binary(level) and is_binary(next),
+    do: one_word(taxon_named(next, level, names), 2)
+
+  defp ranked_taxon(_level, _next, _names), do: nil
+
+  defp genus_species(true, next, names) when is_binary(next),
+    do: one_word(species_named(next, names), 2)
+
+  defp genus_species(_genus?, _next, _names), do: nil
+
+  defp one_word(nil, _n), do: nil
+  defp one_word(false, _n), do: nil
+  defp one_word(named, n), do: {named, n}
+
+  defp species_named(word, names) do
+    case Enum.find(names.species, &(bare(&1.scientific_name) == word)) do
+      nil -> nil
       sp -> {:species, sp}
     end
   end
 
-  defp named_taxon(word, taxa) do
-    taxa
-    |> Enum.filter(&(&1.path != [] and String.downcase(&1.taxon.name) == word))
+  # A higher taxon by name (and rank, when given), the outermost of several.
+  defp taxon_named(word, level, names) do
+    names.taxa
+    |> Enum.filter(
+      &(&1.path != [] and String.downcase(&1.taxon.name) == word and
+          (is_nil(level) or &1.taxon.level == level))
+    )
     |> Enum.min_by(& &1.depth, fn -> nil end)
     |> case do
       nil -> nil
@@ -825,7 +906,7 @@ defmodule Oaks.Workbench do
 
   defp bare(name), do: name |> Species.bare_name() |> String.downcase()
 
-  defp go_to(scope, [], _species, taxa) do
+  defp go_to(scope, [], _species, taxa, _outline) do
     case scope do
       {:species, sp} ->
         [species_item(sp)]
@@ -838,17 +919,17 @@ defmodule Oaks.Workbench do
     end
   end
 
-  defp go_to(scope, words, species, taxa) do
+  defp go_to(scope, words, species, taxa, outline) do
     Enum.map(Enum.filter(taxa, &Like.contains_all?(&1.taxon.name, words)), &taxon_item/1) ++
       Enum.map(
         Enum.filter(species, &Like.contains_all?(&1.scientific_name, words)),
         &species_item/1
       ) ++
-      trait_items(scope, words)
+      trait_items(scope, words, outline)
   end
 
-  defp trait_items({:species, sp}, words) do
-    for row <- outline(Vocabulary.tree()),
+  defp trait_items({:species, sp}, words, outline) do
+    for row <- outline,
         Like.contains_all?(
           Enum.map_join(row.chain, " ", & &1.name) <> " " <> row.label <> " " <> row.key,
           words
@@ -862,7 +943,7 @@ defmodule Oaks.Workbench do
     end
   end
 
-  defp trait_items(_scope, _words), do: []
+  defp trait_items(_scope, _words, _outline), do: []
 
   defp trait_label(%{type: :part, chain: chain}), do: Enum.map_join(chain, " › ", & &1.name)
 
@@ -872,16 +953,16 @@ defmodule Oaks.Workbench do
   defp taxon_item(row), do: %{type: :taxon, taxon: row.taxon, path: row.path}
   defp species_item(sp), do: %{type: :species, species: sp.scientific_name, hybrid: sp.is_hybrid}
 
-  defp sources_say(_scope, [], _species), do: []
+  defp sources_say(_scope, [], _species, _outline), do: []
 
-  defp sources_say(scope, words, species) do
+  defp sources_say(scope, words, species, outline) do
     names = Map.new(species, &{&1.id, &1.scientific_name})
     ids = scope_species_ids(scope, species)
 
-    claim_hits(words, ids, names) ++ description_hits(words, ids, names)
+    claim_hits(words, ids, names, outline) ++ description_hits(words, ids, names)
   end
 
-  defp claim_hits(words, ids, names) do
+  defp claim_hits(words, ids, names, outline) do
     case Claims.search(words, ids) do
       [] ->
         []
@@ -890,7 +971,7 @@ defmodule Oaks.Workbench do
         sources = Map.new(Sources.list_sources(), &{&1.id, &1})
 
         rows =
-          for row <- outline(Vocabulary.tree()),
+          for row <- outline,
               row.type == :character,
               into: %{},
               do: {row.item.id, row}

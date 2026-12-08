@@ -320,6 +320,29 @@ defmodule Oaks.WorkbenchTest do
       assert List.last(path) == tree.subsection.name
     end
 
+    test "the genus' name scopes only before an epithet; a rank picks a taxon", %{here: here} do
+      genus = Oaks.Taxonomy.get_genus()
+      subgenus = taxon_fixture(level: "subgenus", parent_id: genus.id)
+      section = taxon_fixture(level: "section", name: genus.name, parent_id: subgenus.id)
+      epithet = here.scientific_name
+
+      result = Workbench.lookup("#{genus.name} #{epithet} saucer", :all)
+      assert {:species, %{id: id}} = result.scope
+      assert id == here.id
+      assert result.words == ["saucer"]
+
+      result = Workbench.lookup("sect. #{String.downcase(genus.name)} saucer", :all)
+      assert {:taxon, %{id: id}} = result.scope
+      assert id == section.id
+      assert result.words == ["saucer"]
+
+      # Alone, the genus' name is a word: it finds the taxa that bear it.
+      result = Workbench.lookup(genus.name, :all)
+      assert result.scope == :all
+      assert result.words == [genus.name]
+      assert section.id in for(%{type: :taxon, taxon: t} <- result.go_to.items, do: t.id)
+    end
+
     test "each group shows at most 8, with its total" do
       for _ <- 1..10,
           do: species_source_fixture(species_fixture(), source_fixture(), bark: "zzplated")
@@ -467,6 +490,62 @@ defmodule Oaks.WorkbenchTest do
                [ctx.leaf_note.id]
 
       assert length(Workbench.filter_material(items, filter)) == 5
+    end
+
+    test "an original stands for its duplicates: their places, role and state", ctx do
+      # As coccinea's c8394522, linked to leaf and acorn, folded under an
+      # original linked to the species alone.
+      original =
+        material_fixture(%{
+          text: "The original #{ctx.n}.",
+          set_aside: true,
+          set_aside_by: "jeff"
+        })
+
+      material_link_fixture(
+        material_id: original.id,
+        species_id: ctx.species.id,
+        role: "mentions"
+      )
+
+      copy =
+        material_fixture(%{
+          text: "Its copy #{ctx.n}.",
+          duplicate_of_id: original.id,
+          triage_state: "unreviewed"
+        })
+
+      for part <- [ctx.leaf, ctx.acorn],
+          do:
+            material_link_fixture(
+              material_id: copy.id,
+              species_id: ctx.species.id,
+              part_id: part.id
+            )
+
+      ws = Workbench.species_workspace(ctx.species.scientific_name)
+      item = Enum.find(ws.material, &(&1.material.id == original.id))
+
+      assert item.role == "about"
+      assert Enum.sort(item.places) == [{:part, "acorn"}, {:part, "leaf"}]
+      assert original.id in ids(Workbench.context(ws, {:part, "leaf"}).material.here)
+      assert original.id in ids(Workbench.context(ws, {:part, "acorn"}).material.here)
+
+      filter = Workbench.material_filter()
+
+      assert original.id in ids(
+               Workbench.filter_material(ws.material, %{filter | show: "unreviewed"})
+             )
+
+      assert original.id in ids(
+               Workbench.filter_material(ws.material, %{filter | show: "set_aside"})
+             )
+
+      assert original.id in ids(Workbench.filter_material(ws.material, %{filter | role: "about"}))
+
+      # Its copy isn't set aside, so it stays with the live material.
+      refute Workbench.set_aside?(item)
+      assert Workbench.set_aside?(Enum.find(ws.material, &(&1.material.id == ctx.acorn_aside.id)))
     end
 
     test "a taxon's workspace lists only its own material", ctx do

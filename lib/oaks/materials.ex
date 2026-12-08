@@ -177,21 +177,37 @@ defmodule Oaks.Materials do
   end
 
   @doc """
-  Checks that a duplicate points at its group's original, not at another
-  duplicate: duplicates are one level. The table can't, since it reads the
-  other row. The import applies it as its prepare hook.
+  Checks that a duplicate points at its group's original: duplicates are
+  one level. A material can't be its own duplicate, can't point at another
+  duplicate, and can't become a duplicate while others point at it, so
+  there are no chains or cycles. The table can't check this, since it
+  reads other rows. The import applies it as its prepare hook.
   """
   @spec validate_duplicate_of(Ecto.Changeset.t()) :: Ecto.Changeset.t()
   def validate_duplicate_of(changeset) do
+    id = Ecto.Changeset.get_field(changeset, :id)
     original_id = Ecto.Changeset.get_field(changeset, :duplicate_of_id)
 
-    with true <- changeset.valid? and not is_nil(original_id),
-         %Material{duplicate_of_id: of} when not is_nil(of) <- Repo.get(Material, original_id) do
-      Ecto.Changeset.add_error(changeset, :duplicate_of_id, "is itself a duplicate")
-    else
-      _ -> changeset
+    cond do
+      not changeset.valid? or is_nil(original_id) ->
+        changeset
+
+      original_id == id ->
+        Ecto.Changeset.add_error(changeset, :duplicate_of_id, "can't be the material itself")
+
+      duplicate?(original_id) ->
+        Ecto.Changeset.add_error(changeset, :duplicate_of_id, "is itself a duplicate")
+
+      id && Repo.exists?(from(m in Material, where: m.duplicate_of_id == ^id)) ->
+        Ecto.Changeset.add_error(changeset, :duplicate_of_id, "has duplicates of its own")
+
+      true ->
+        changeset
     end
   end
+
+  defp duplicate?(id),
+    do: Repo.exists?(from(m in Material, where: m.id == ^id and not is_nil(m.duplicate_of_id)))
 
   @doc "Creates a material link."
   @spec create_link(map()) :: {:ok, Link.t()} | {:error, Ecto.Changeset.t()}

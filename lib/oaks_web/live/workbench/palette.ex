@@ -46,7 +46,10 @@ defmodule OaksWeb.Workbench.Palette do
   end
 
   def handle_event("pick", %{"index" => index}, socket) do
-    choose(socket, Enum.at(socket.assigns.items, String.to_integer(index)), false)
+    case Integer.parse(to_string(index)) do
+      {i, ""} when i >= 0 -> choose(socket, Enum.at(socket.assigns.items, i), false)
+      _ -> {:noreply, socket}
+    end
   end
 
   defp choose(socket, nil, _peek), do: {:noreply, socket}

@@ -13,7 +13,8 @@ defmodule Oaks.Claims.Claim do
 
   The source, species and character are other contexts' rows, held as
   plain ids (S1); the workbench composes them. They are RESTRICT, so a
-  species or source with claims can't be deleted.
+  species or source with claims can't be deleted. The character never
+  changes once stored, since the values were checked against it.
   """
   use Ecto.Schema
   import Ecto.Changeset
@@ -86,6 +87,7 @@ defmodule Oaks.Claims.Claim do
     |> validate_required([:source_id, :species_id, :kind, :value_as_written])
     |> validate_inclusion(:kind, @kinds)
     |> validate_character()
+    |> refuse_character_change()
     |> validate_number(:certainty, greater_than_or_equal_to: 1, less_than_or_equal_to: 4)
     |> PartialDate.validate(:stated_date, :stated_precision, "the stated date")
     |> validate_url(:url)
@@ -98,6 +100,19 @@ defmodule Oaks.Claims.Claim do
     |> foreign_key_constraint(:species_id)
     |> foreign_key_constraint(:character_id)
   end
+
+  # A stored claim keeps its character: its values were checked against
+  # that character's property (`Oaks.Claims.validate_value/1`), and moving
+  # them would skip the check. A claim on the wrong character is made again
+  # on the right one.
+  defp refuse_character_change(%Ecto.Changeset{data: %{id: id}} = changeset)
+       when not is_nil(id) do
+    if changed?(changeset, :character_id),
+      do: add_error(changeset, :character_id, "can't be changed once stored"),
+      else: changeset
+  end
+
+  defp refuse_character_change(changeset), do: changeset
 
   # A trait names its character, and only a trait does.
   defp validate_character(changeset) do

@@ -75,6 +75,43 @@ defmodule Oaks.MaterialsTest do
 
       assert %{duplicate_of_id: ["is itself a duplicate"]} = errors_on(changeset)
     end
+
+    test "an update can't chain duplicates, point a material at itself or make a cycle" do
+      original = material_fixture()
+      duplicate = material_fixture(duplicate_of_id: original.id)
+      other = material_fixture()
+
+      update = fn material, of ->
+        material
+        |> Material.changeset(%{duplicate_of_id: of})
+        |> Materials.validate_duplicate_of()
+      end
+
+      assert %{duplicate_of_id: ["has duplicates of its own"]} =
+               errors_on(update.(original, other.id))
+
+      assert %{duplicate_of_id: ["can't be the material itself"]} =
+               errors_on(update.(other, other.id))
+
+      assert %{duplicate_of_id: ["is itself a duplicate"]} =
+               errors_on(update.(original, duplicate.id))
+
+      assert update.(other, original.id).valid?
+    end
+
+    test "inspect never shows the private fields" do
+      material =
+        material_fixture(
+          text: "zqprivate text",
+          url: "https://example.org/zqprivate",
+          location: "zqprivate place",
+          jeff_id_as_written: "Quercus zqprivate",
+          community_id_as_written: "Quercus zqprivate"
+        )
+
+      refute inspect(material) =~ "zqprivate"
+      refute inspect(%{nested: [material]}) =~ "zqprivate"
+    end
   end
 
   describe "links" do

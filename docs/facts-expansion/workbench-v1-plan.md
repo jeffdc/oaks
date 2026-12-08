@@ -106,4 +106,4 @@ Approved with the plan (Jeff, 2026-12-02), and reflected in the [README](README.
 
 - The keyboard scheme in full (step 1).
 - Whether the daily sync also brings in Jeff's observations' photos as candidate exemplars (step 4).
-- A larger design pass on the workbench index page (Jeff, 2026-12-07); step 1 ships a stopgap: species with Oak Compendium text, a toggle for all, and recently opened.
+- A larger design pass on the workbench index page (Jeff, 2026-12-07); step 1 ships a stopgap: recently opened, then the species he has worked on (Oak Compendium text, claims of his own sources, or material about it), with a toggle for all.
