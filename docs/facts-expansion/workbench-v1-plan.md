@@ -53,13 +53,23 @@ The workspace, read-only, on real data: frames A (navigator, context panel) and 
 
 Frames A (the trait editor) and F (writing).
 
+Decided (Jeff, 2026-12-08):
+
+- **Save on edit:** every change is stored as it is made; there is no save button, change set or publish step.
+- **Prose is Markdown,** rendered with the site's existing sanitized Markdown.
+- **Citations belong to the section** (or the claim), not to a spot in a sentence: a field guide lists its references at the back rather than citing every statement as an academic book does.
+- **Vocabulary grows in the trait editor:** a value that isn't a term yet can be added there and then.
+- **Certainty** is sure, probable, tentative or unconfirmed.
+
 - Oak Compendium claims are created and edited in the trait editor: values, tags, note, how sure, citations. "Use" copies a source's value in; "cite" adds a citation.
 - `citations`: one table, each row citing from exactly one claim, distinction or section to exactly one claim, material passage (with its span) or observation, enforced by CHECKs.
-- `sections` (source, species or taxon, text, provenance) and `section_tags`; the writing view with the fact sheet, `@` to cite, and pinning.
+- `sections` (source, species or taxon, Markdown text, provenance) and `section_tags`; the writing view with the fact sheet, `@` to add a citation to the section, and pinning.
 - **Load:** today's Oak Compendium text (`species_sources`, source 3, and the 12 higher taxa's `content`) as Oak Compendium sections, one per field, tagged with the field's name, provenance "site text, 2026-11", shown as drafts. Jeff's × *fontana* edit (Laughlin's description) is marked as his, not agent text. The site keeps showing them as today.
 - Jeff's view over time: his research source's dated claims and material for the character, beside the conclusion.
 
 **Done when** Jeff has written *nigra*'s traits and a section with citations, and they survive a reload.
+
+**Then a usability round, before the deploy.** Step 1 is of little use to Jeff without editing, so step 2 is where he first works in the workbench, in the local preview on a fresh production copy. He expects changes once he does: a round of usability fixes on `workbench`, as many small PRs as it takes, until he is ready to work in it daily. Only then does `workbench` go to main as one PR. Anything entered in the preview during the round is practice, not real work. After the deploy the production loads run, each dry-run first for Jeff to read: material, the spreadsheet and the Oak Compendium drafts.
 
 ## Step 3: comparisons
 
