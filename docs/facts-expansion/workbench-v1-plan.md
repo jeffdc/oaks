@@ -67,6 +67,8 @@ Decided (Jeff, 2026-12-08):
 - **Load:** today's Oak Compendium text (`species_sources`, source 3, and the 12 higher taxa's `content`) as Oak Compendium sections, one per field, tagged with the field's name, provenance "site text, 2026-11", shown as drafts. Jeff's × *fontana* edit (Laughlin's description) is marked as his, not agent text. The site keeps showing them as today.
 - Jeff's view over time: his research source's dated claims and material for the character, beside the conclusion.
 
+Build spec: [workbench-v1-step2.md](workbench-v1-step2.md) (draft, 2026-12-08).
+
 **Done when** Jeff has written *nigra*'s traits and a section with citations, and they survive a reload.
 
 **Then a usability round, before the deploy.** Step 1 is of little use to Jeff without editing, so step 2 is where he first works in the workbench, in the local preview on a fresh production copy. He expects changes once he does: a round of usability fixes on `workbench`, as many small PRs as it takes, until he is ready to work in it daily. Only then does `workbench` go to main as one PR. Anything entered in the preview during the round is practice, not real work. After the deploy the production loads run, each dry-run first for Jeff to read: material, the spreadsheet and the Oak Compendium drafts.
