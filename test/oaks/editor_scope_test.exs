@@ -1,0 +1,109 @@
+defmodule Oaks.EditorScopeTest do
+  @moduledoc """
+  Every context write the workbench makes takes the scope first and
+  refuses without an editor's (`Oaks.Accounts.Scope.editor?/1`), changing
+  nothing: W1's context half (docs/facts-expansion/workbench-v1-step2.md,
+  section 7). The LiveView gate's half comes with it in PR 2.
+  """
+  use Oaks.DataCase
+
+  import Oaks.CitationsFixtures
+  import Oaks.ClaimsFixtures
+  import Oaks.MaterialsFixtures
+  import Oaks.SectionsFixtures
+  import Oaks.SourcesFixtures
+  import Oaks.SpeciesFixtures
+  import Oaks.VocabularyFixtures
+
+  alias Oaks.Accounts.Scope
+  alias Oaks.Citations
+  alias Oaks.Citations.Citation
+  alias Oaks.Claims
+  alias Oaks.Claims.{Claim, ClaimValue, ValueTag}
+  alias Oaks.Repo
+  alias Oaks.Sections
+  alias Oaks.Sections.{Section, SectionTag}
+  alias Oaks.Vocabulary
+  alias Oaks.Vocabulary.Term
+  alias Oaks.Workbench.Editing
+
+  setup do
+    oak_compendium_fixture()
+    species = species_fixture()
+    character = character_fixture()
+    term = term_fixture(property_id: character.property_id)
+    source_claim = claim_fixture(species_id: species.id, character_id: character.id)
+    value = claim_value_fixture(claim_id: source_claim.id, kind: "term", term_id: term.id)
+    {:ok, tag} = Claims.add_tag(Oaks.AccountsFixtures.editor_scope_fixture(), value.id, "shade")
+    conclusion = conclusion_fixture(species_id: species.id, character_id: character.id)
+    section = section_fixture(species_id: species.id)
+    section_tag = section_tag_fixture(section_id: section.id)
+    material = material_fixture()
+    citation = citation_fixture(claim_id: conclusion.id, material_id: material.id)
+
+    %{
+      species: species,
+      character: character,
+      term: term,
+      source_claim: source_claim,
+      value: value,
+      tag: tag,
+      conclusion: conclusion,
+      section: section,
+      section_tag: section_tag,
+      material: material,
+      citation: citation
+    }
+  end
+
+  test "every write refuses a nil scope, or one without a user, and changes nothing", ctx do
+    writes = [
+      &Claims.ensure_conclusion(&1, ctx.species.id, character_fixture().id),
+      &Claims.create_claim(&1, %{
+        source_id: source_fixture().id,
+        species_id: ctx.species.id,
+        kind: "trait",
+        character_id: ctx.character.id,
+        value_as_written: "x"
+      }),
+      &Claims.update_claim(&1, ctx.source_claim.id, %{page: "12"}),
+      &Claims.delete_claim(&1, ctx.source_claim.id),
+      &Claims.add_value(&1, ctx.source_claim.id, %{kind: "term", term_id: ctx.term.id}),
+      &Claims.update_value(&1, ctx.value.id, %{term_id: ctx.term.id}),
+      &Claims.remove_value(&1, ctx.value.id),
+      &Claims.replace_values(&1, ctx.source_claim.id, []),
+      &Claims.add_tag(&1, ctx.value.id, "sun"),
+      &Claims.remove_tag(&1, ctx.tag.id),
+      &Vocabulary.add_term(&1, ctx.character.property_id, "new term"),
+      &Sections.create_section(&1, {:species, ctx.species.id}),
+      &Sections.update_text(&1, ctx.section.id, "changed", 1),
+      &Sections.set_agent_text(&1, ctx.section.id, true),
+      &Sections.move(&1, ctx.section.id, :up),
+      &Sections.add_tag(&1, ctx.section.id, "new tag"),
+      &Sections.remove_tag(&1, ctx.section_tag.id),
+      &Sections.delete_section(&1, ctx.section.id),
+      &Citations.create_citation(&1, %{claim_id: ctx.conclusion.id, inat_observation_id: 9}),
+      &Citations.delete_citation(&1, ctx.citation.id),
+      &Citations.delete_citations_of(&1, {:claim, ctx.source_claim.id}),
+      &Editing.cite(&1, {:claim, ctx.conclusion.id}, {:observation, 9}),
+      &Editing.use_claim(&1, ctx.species.id, ctx.character.id, ctx.source_claim.id),
+      &Editing.delete_claim(&1, ctx.source_claim.id),
+      &Editing.section_from_material(&1, {:species, ctx.species.id}, ctx.material.id)
+    ]
+
+    before = counts()
+
+    for scope <- [nil, %Scope{user: nil}], write <- writes do
+      assert {:error, :unauthorized} = write.(scope), inspect(write)
+    end
+
+    assert counts() == before
+    assert Sections.get_section(ctx.section.id).text == ctx.section.text
+  end
+
+  defp counts do
+    for schema <- [Claim, ClaimValue, ValueTag, Term, Citation, Section, SectionTag],
+        into: %{},
+        do: {schema, Repo.aggregate(schema, :count)}
+  end
+end

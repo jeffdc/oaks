@@ -95,4 +95,25 @@ defmodule Oaks.ChangesetHelpers do
       end
     end)
   end
+
+  @tag_length 40
+
+  @doc """
+  Normalizes a tag field (a value's tag, a section's tag): trimmed, inner
+  whitespace collapsed to one space, lowercased, and at most
+  #{@tag_length} characters. An empty tag is left for `validate_required/2`
+  to refuse.
+  """
+  @spec normalize_tag(Ecto.Changeset.t(), atom()) :: Ecto.Changeset.t()
+  def normalize_tag(changeset, field) do
+    changeset
+    |> update_change(field, fn
+      tag when is_binary(tag) ->
+        tag |> String.split() |> Enum.join(" ") |> String.downcase()
+
+      other ->
+        other
+    end)
+    |> validate_length(field, max: @tag_length)
+  end
 end

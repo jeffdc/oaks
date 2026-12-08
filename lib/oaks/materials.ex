@@ -65,6 +65,11 @@ defmodule Oaks.Materials do
     |> Repo.all()
   end
 
+  @doc "The material with `id`, or nil."
+  @spec get_material(integer() | nil) :: Material.t() | nil
+  def get_material(nil), do: nil
+  def get_material(id), do: Repo.get(Material, id)
+
   @doc """
   The materials with these `external_key`s, keyed by it: how a review
   note's references are resolved.

@@ -11,6 +11,7 @@ defmodule Oaks.Taxonomy do
 
   alias Oaks.Materials
   alias Oaks.Repo
+  alias Oaks.Sections
   alias Oaks.Species.Species, as: SpeciesSchema
   alias Oaks.Taxonomy.Taxon
 
@@ -389,12 +390,14 @@ defmodule Oaks.Taxonomy do
 
   @doc """
   Returns how many species and direct child taxa are in the taxon's
-  subtree, and whether Jeff's material is linked to the taxon itself.
+  subtree, and whether Jeff's material is linked to, or Oak Compendium
+  sections are about, the taxon itself.
   """
   @spec taxon_usage(Taxon.t()) :: %{
           species: non_neg_integer(),
           children: non_neg_integer(),
-          material: boolean()
+          material: boolean(),
+          sections: boolean()
         }
   def taxon_usage(%Taxon{} = taxon) do
     ids = subtree_ids(taxon)
@@ -402,21 +405,26 @@ defmodule Oaks.Taxonomy do
     %{
       species: Repo.aggregate(from(s in SpeciesSchema, where: s.taxon_id in ^ids), :count),
       children: Repo.aggregate(from(t in Taxon, where: t.parent_id == ^taxon.id), :count),
-      material: Materials.linked?({:taxon, taxon.id})
+      material: Materials.linked?({:taxon, taxon.id}),
+      sections: Sections.about?({:taxon, taxon.id})
     }
   end
 
   @doc """
-  Deletes a taxon, refusing while species, child taxa or material still
-  refer to it. Deleting is for mistakes; material is never lost to it.
+  Deletes a taxon, refusing while species, child taxa, material or
+  sections still refer to it. Deleting is for mistakes; material and
+  sections are never lost to it.
   """
   @spec delete_taxon(Taxon.t()) ::
           {:ok, Taxon.t()} | {:error, {:in_use, map()}} | {:error, Ecto.Changeset.t()}
   def delete_taxon(%Taxon{} = taxon) do
     Repo.transaction(fn ->
       case taxon_usage(taxon) do
-        %{species: 0, children: 0, material: false} -> delete_or_rollback(taxon)
-        usage -> Repo.rollback({:in_use, usage})
+        %{species: 0, children: 0, material: false, sections: false} ->
+          delete_or_rollback(taxon)
+
+        usage ->
+          Repo.rollback({:in_use, usage})
       end
     end)
   end

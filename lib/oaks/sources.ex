@@ -12,6 +12,7 @@ defmodule Oaks.Sources do
   alias Oaks.Claims
   alias Oaks.Like
   alias Oaks.Repo
+  alias Oaks.Sections
   alias Oaks.Sources.{Source, SpeciesSource}
   alias Oaks.Species, as: SpeciesContext
   alias Oaks.Species.Name
@@ -299,7 +300,8 @@ defmodule Oaks.Sources do
 
   @doc """
   Deletes a source. Returns an error changeset while species have data from
-  it or it makes claims (`Oaks.Claims`).
+  it (and so names, which need it), or it makes claims (`Oaks.Claims`) or
+  has sections (`Oaks.Sections`).
   """
   @spec delete_source(Source.t()) :: {:ok, Source.t()} | {:error, Ecto.Changeset.t()}
   def delete_source(%Source{} = source) do
@@ -310,6 +312,9 @@ defmodule Oaks.Sources do
 
         Claims.from_source?(source.id) ->
           refuse_delete(source, "has claims")
+
+        Sections.from_source?(source.id) ->
+          refuse_delete(source, "has sections")
 
         true ->
           delete_or_rollback(source)

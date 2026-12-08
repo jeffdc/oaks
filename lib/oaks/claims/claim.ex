@@ -4,9 +4,14 @@ defmodule Oaks.Claims.Claim do
   a `range` or a `status` (step 1 loads only traits). A trait names its
   character, and only a trait does.
 
-  `value_as_written` is always the source's words, required in step 1; the
-  parsed values are `Oaks.Claims.ClaimValue` rows, only when the words
-  parse ("(2)3–4(5)" is a measure, "very short" has none). The stated date
+  A source's claim (`changeset/2`) carries the source's words,
+  `value_as_written`, required; its parsed values are
+  `Oaks.Claims.ClaimValue` rows, only when the words parse ("(2)3–4(5)" is
+  a measure, "very short" has none). Oak Compendium's claims are Jeff's
+  conclusions (`conclusion_changeset/2`): values and no wording. There is
+  one claim per source, species and character (a unique index), so a
+  source's several statements on a character are several values of one
+  claim. The stated date
   is a partial date (`Oaks.PartialDate`), its date and precision set
   together. A note and a certainty (1 to 4, `certainty_label/1`) are
   allowed on any claim; only Oak Compendium sets certainty.
@@ -25,7 +30,9 @@ defmodule Oaks.Claims.Claim do
 
   @kinds ~w(trait range status)
 
-  # The wording is still open (species-model.md, open question 2).
+  # How sure Jeff is, in his words (species-model.md, open question 2,
+  # settled 2026-12-08). An integer, so "tentative or unconfirmed" is
+  # `certainty <= 2`.
   @certainties %{4 => "sure", 3 => "probable", 2 => "tentative", 1 => "unconfirmed"}
 
   @type t :: %__MODULE__{
@@ -79,18 +86,44 @@ defmodule Oaks.Claims.Claim do
   @fields ~w(source_id species_id kind character_id value_as_written quote page url
              stated_date stated_precision note certainty)a
 
+  @doc "The changeset for a source's claim, its words required."
   @spec changeset(t(), map()) :: Ecto.Changeset.t()
   def changeset(claim, attrs) do
     claim
     |> cast(attrs, @fields)
     |> trim_strings()
     |> validate_required([:source_id, :species_id, :kind, :value_as_written])
+    |> validate_claim()
+    |> PartialDate.validate(:stated_date, :stated_precision, "the stated date")
+    |> validate_url(:url)
+  end
+
+  @doc """
+  The changeset for an Oak Compendium conclusion, which has values and no
+  wording: its source, species, kind and character when it is made, then
+  only its note and how sure Jeff is.
+  """
+  @spec conclusion_changeset(t(), map()) :: Ecto.Changeset.t()
+  def conclusion_changeset(%__MODULE__{id: nil} = claim, attrs) do
+    claim
+    |> cast(attrs, [:source_id, :species_id, :kind, :character_id])
+    |> validate_required([:source_id, :species_id, :kind])
+    |> validate_claim()
+  end
+
+  def conclusion_changeset(claim, attrs) do
+    claim
+    |> cast(attrs, [:note, :certainty])
+    |> trim_strings()
+    |> validate_claim()
+  end
+
+  defp validate_claim(changeset) do
+    changeset
     |> validate_inclusion(:kind, @kinds)
     |> validate_character()
     |> refuse_character_change()
     |> validate_number(:certainty, greater_than_or_equal_to: 1, less_than_or_equal_to: 4)
-    |> PartialDate.validate(:stated_date, :stated_precision, "the stated date")
-    |> validate_url(:url)
     |> check_constraint(:kind, name: :claims_kind)
     |> check_constraint(:character_id, name: :claims_trait_character)
     |> check_constraint(:stated_precision, name: :claims_stated_precision)
@@ -99,6 +132,10 @@ defmodule Oaks.Claims.Claim do
     |> foreign_key_constraint(:source_id)
     |> foreign_key_constraint(:species_id)
     |> foreign_key_constraint(:character_id)
+    |> unique_constraint([:source_id, :species_id, :character_id],
+      error_key: :character_id,
+      message: "already has a claim of this source for this species"
+    )
   end
 
   # A stored claim keeps its character: its values were checked against

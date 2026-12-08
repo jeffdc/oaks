@@ -348,7 +348,8 @@ defmodule Oaks.Workbench do
       own: own_source?(source),
       place: claim.character_id && {:character, keys.characters[claim.character_id]},
       shown: shown,
-      as_written: if(says_more?(written, shown), do: written)
+      # A conclusion has values and no wording: nothing as written.
+      as_written: if(written != "" and says_more?(written, shown), do: written)
     }
   end
 
