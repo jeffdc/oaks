@@ -188,6 +188,22 @@ defmodule OaksWeb.WorkbenchLiveTest do
       assert_redirect(view, Workbench.species_path(species.scientific_name, {:part, "leaf"}))
     end
 
+    test "finds a taxon by name and Enter goes to its page", %{conn: conn, tree: tree} do
+      {:ok, view, _html} = live(conn, ~p"/workbench")
+      render_hook(view, "wb:palette", %{})
+
+      html = view |> element("#palette form") |> render_change(%{q: tree.subsection.name})
+      assert html =~ "Go to"
+      assert html =~ tree.section.name
+
+      view |> with_target("#palette") |> render_hook("choose", %{"peek" => false})
+
+      assert_redirect(
+        view,
+        Workbench.taxon_path([tree.subgenus.name, tree.section.name, tree.subsection.name])
+      )
+    end
+
     test "Shift+Enter shows a description in the panel, staying put", %{
       conn: conn,
       species: species

@@ -80,7 +80,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
         {:noreply, assign(socket, :peek, %{kind: :context, context: context})}
 
       {_action, %{species: ^name}} ->
-        {:noreply, push_patch(socket, to: item.path)}
+        {:noreply, push_patch(socket, to: item.to)}
 
       _ ->
         :default
@@ -270,7 +270,6 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       <.link
         href={~p"/species/#{@name}"}
         target="_blank"
-        data-nav-row
         class="flex justify-between gap-2 px-3 py-px text-ink no-underline hover:bg-paper-2 focus:bg-pencil/15 focus:outline-none"
       >
         <span>Photos ↗</span><span class="text-ink-3">{@workspace.photo_count}</span>

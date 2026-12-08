@@ -8,7 +8,7 @@ defmodule OaksWeb.Workbench.Shell do
       order; with none open, it goes to the page's `:escape_path` (a species
       page's path without its selection), if it has one.
     * The palette's choice arrives as `{OaksWeb.Workbench.Palette, action,
-      item}`: `:go` navigates to the item's path; `:peek` shows it in the
+      item}`: `:go` navigates to the item's address (`to`); `:peek` shows it in the
       page's context panel. A page that handles either itself defines
       `handle_palette/3` (`{:noreply, socket}` or `:default`).
 
@@ -61,7 +61,7 @@ defmodule OaksWeb.Workbench.Shell do
          {:noreply, socket} <- socket.view.handle_palette(action, item, socket) do
       {:halt, socket}
     else
-      _ -> {:halt, push_navigate(socket, to: item.path)}
+      _ -> {:halt, push_navigate(socket, to: item.to)}
     end
   end
 

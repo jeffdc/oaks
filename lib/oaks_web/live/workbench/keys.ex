@@ -24,21 +24,21 @@ defmodule OaksWeb.Workbench.Keys do
       keys: ["↓", "j"],
       match: ["ArrowDown", "j"],
       action: "next",
-      does: "Next row in the navigator"
+      does: "Select the next row in the navigator"
     },
     %{
       in: :page,
       keys: ["↑", "k"],
       match: ["ArrowUp", "k"],
       action: "prev",
-      does: "Previous row in the navigator"
+      does: "Select the previous row in the navigator"
     },
     %{
       in: :page,
       keys: ["Enter"],
       match: ["Enter"],
       action: "select",
-      does: "Select the navigator row"
+      does: "Select the focused navigator row"
     },
     %{
       in: :page,

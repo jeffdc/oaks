@@ -148,8 +148,9 @@ const Hooks = {
   // The workbench's keys (OaksWeb.Workbench.Keys, whose table arrives in
   // data-keys and is the same one the ? list shows). On the page, outside a
   // text field and with no Cmd, Ctrl or Alt: S opens the palette, ? the key
-  // list, Down/Up and j/k move through the navigator's rows, Enter selects,
-  // Esc closes what is open or clears the selection (the server decides).
+  // list, Down/Up and j/k select the navigator's next or previous row,
+  // Enter selects the focused row, Esc closes what is open or clears the
+  // selection (the server decides).
   // In the palette's field: Down/Up move, Enter goes (a command is a link,
   // clicked here so its tab opens from the key press), Shift+Enter shows
   // the item in the context panel, Esc closes. In any other field, Esc
@@ -180,8 +181,8 @@ const Hooks = {
         if (row) { e.preventDefault(); row.click() }
       }
     },
-    // Focus the next or previous navigator row, starting from the focused
-    // row, else the selected one.
+    // Select the next or previous navigator row, starting from the focused
+    // row, else the selected one: focus it and follow its patch link.
     move(e, by) {
       const rows = [...document.querySelectorAll("[data-nav-row]")]
       if (!rows.length) return
@@ -191,6 +192,7 @@ const Hooks = {
       const next = rows[i < 0 ? (by > 0 ? 0 : rows.length - 1) : Math.min(Math.max(i + by, 0), rows.length - 1)]
       next.focus()
       next.scrollIntoView({block: "nearest"})
+      if (next !== rows[i]) next.click()
     },
     palette(e) {
       const name = e.shiftKey && e.key === "Enter" ? "Shift+Enter" : e.key

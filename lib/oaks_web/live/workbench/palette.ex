@@ -4,7 +4,7 @@ defmodule OaksWeb.Workbench.Palette do
   and the scoped species' parts and characters), sources say (description
   fields) and commands (the scoped species' external references), each
   group showing its first 8 and its total. `Oaks.Workbench.lookup/2`
-  does the query; this adds each item's path and the commands.
+  does the query; this adds each item's address (`to`) and the commands.
 
   The `WorkbenchKeys` hook drives it from its field: ↓ and ↑ move
   (`"down"`, `"up"`), Enter goes (`"choose"`), Shift+Enter peeks
@@ -68,9 +68,8 @@ defmodule OaksWeb.Workbench.Palette do
 
     groups =
       [
-        {"Go to", Enum.map(result.go_to.items, &with_path/1), result.go_to.total},
-        {"Sources say", Enum.map(result.sources_say.items, &with_path/1),
-         result.sources_say.total},
+        {"Go to", Enum.map(result.go_to.items, &with_to/1), result.go_to.total},
+        {"Sources say", Enum.map(result.sources_say.items, &with_to/1), result.sources_say.total},
         {"Commands", Enum.take(commands, Workbench.max_shown()), length(commands)}
       ]
       |> Enum.reject(fn {_name, items, _total} -> items == [] end)
@@ -100,16 +99,16 @@ defmodule OaksWeb.Workbench.Palette do
     {groups, items}
   end
 
-  defp with_path(%{type: :taxon} = item), do: Map.put(item, :path, Paths.taxon_path(item.path))
+  defp with_to(%{type: :taxon} = item), do: Map.put(item, :to, Paths.taxon_path(item.path))
 
-  defp with_path(%{type: :species} = item),
-    do: Map.put(item, :path, Paths.species_path(item.species, nil))
+  defp with_to(%{type: :species} = item),
+    do: Map.put(item, :to, Paths.species_path(item.species, nil))
 
-  defp with_path(%{type: type} = item) when type in [:part, :character],
-    do: Map.put(item, :path, Paths.species_path(item.species, {type, item.key}))
+  defp with_to(%{type: type} = item) when type in [:part, :character],
+    do: Map.put(item, :to, Paths.species_path(item.species, {type, item.key}))
 
-  defp with_path(%{type: :description} = item),
-    do: Map.put(item, :path, Paths.species_path(item.species, item.place))
+  defp with_to(%{type: :description} = item),
+    do: Map.put(item, :to, Paths.species_path(item.species, item.place))
 
   defp commands({:species, species}, words) do
     for reference <- Paths.references(species, Sources.list_species_sources(species.id)),
