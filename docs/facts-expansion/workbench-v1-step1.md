@@ -67,7 +67,7 @@ Choices the plan left open:
 - **`text` is stored exactly as sent:** no `trim_strings` on it, and it is immutable on update, since step 2's citations quote spans of it by offset.
 - **A link may name a part instead of a character.** The model's link has an optional character; Jeff's 2026-11 sorting put texts under the old site fields, which mostly name a part ("leaves"), not a character. A `part_id` keeps that sorting as data without inventing "general" characters (the seed forbids them). Material shown for a character is what is linked to it, then what is linked to its part.
 - **Three triage states:** `new` is what the inbox shows (step 4: material that arrives after the load); `unreviewed` is material Jeff has never looked at, shown in the species' material panel with a "never reviewed" filter and never in the inbox (Jeff, 2026-12-02); `triaged` is the rest.
-- **Duplicates are one level:** `duplicate_of_id` points at the group's original, never at another duplicate.
+- **Duplicates are one level:** `duplicate_of_id` points at the group's original, never at another duplicate or the material itself, and a material with duplicates can't become one (`Materials.validate_duplicate_of/1`), so there are no chains or cycles. The workbench folds duplicates under their original, which then shows wherever any of them is placed.
 - **Material is kept when a species or taxon is deleted:** links RESTRICT, so `Species.delete_changeset/1` and `Taxonomy.taxon_usage/1` call `Materials.linked?/1` and refuse with a message, as they do for hybrids' parents and child taxa (open point 7).
 
 ### PR 4: claims
@@ -81,7 +81,7 @@ Choices the plan left open:
 Choices the plan left open:
 
 - **Claims point at species only,** as the plan says; `kind` admits trait, range and status (step 1 loads only traits). Descriptions are not claim rows in v1 (section 4) and comparisons get their own tables in step 3. Widening the CHECK later means rebuilding `claims`, so the kinds the model names are in from the start.
-- **A claim holds any number of values,** ordered by `position`: several terms ("glabrous or puberulent"), or one measure, or one relative value. Which kinds a claim may hold follows its character's property (terms of that property for categorical and presence, a measure for measure and count, integers for count, a unit from `mm cm m in ft fraction` for a measure whose property has one). The table can't check that across rows; `Claims.validate_value/1` does, in the context and as the import's prepare hook.
+- **A claim holds any number of values,** ordered by `position`: several terms ("glabrous or puberulent"), or one measure, or one relative value. Which kinds a claim may hold follows its character's property (terms of that property for categorical and presence, a measure for measure and count, integers for count, a unit from `mm cm m in ft fraction` for a measure, which may differ from the character's own, since a cell's unit overrides its column's). The table can't check that across rows; `Claims.validate_value/1` does, in the context and as the import's prepare hook. A stored claim's character never changes (the claim's changeset), since its values were checked against it.
 - **`value_as_written` is always the source's words; values only when parseable.** "(2)3–4(5)" gives abs min 2, min 3, max 4, abs max 5; "9" gives min = max = 9; "to 5" gives max 5 alone; "very short" gives no value row at all. The column is nullable in the table (Jeff's own claims in step 2 may have values and no wording) and required by the changeset in step 1.
 - **Certainty is an integer 1–4** with its labels in code, since the wording is still open (model, open question 2). Note and certainty are allowed on any claim; only Oak Compendium sets certainty.
 - **Value tags are text rows,** as `article_tags` are. No `tags` table until tags are promoted into the vocabulary.
@@ -185,24 +185,27 @@ A destination maps to a key: `species:<name>` → species by `scientific_name`; 
 
 **Triage state:** `unreviewed` for snippets Jeff never sorted (no card and no rescue: 2,047) and for those whose only live cards are maybe or unset (10), so they show in each species' material with a "never reviewed" filter and never in the inbox (Jeff, 2026-12-02); `triaged` for the rest. Set-aside material from his sorting has `set_aside_by` `jeff`. The load creates no `new` material.
 
-**Duplicates:** each id in a card's `dups` gets `duplicate_of_id` = the card's snippet; the first card wins, and a chain is followed to its root (4 chains). 327 duplicates of 73 originals. Originals come first in the body, since refs never point forward. (Merging the dups transitively would join unrelated stock texts into one group of 160.)
+**Duplicates:** each id in a card's `dups` gets `duplicate_of_id` = the card's snippet; the first card wins, and a chain is followed to its root (4 chains). 327 duplicates of 72 originals (`i202322000`, first counted as an original, is itself a duplicate). Originals come first in the body, since refs never point forward. (Merging the dups transitively would join unrelated stock texts into one group of 160.)
 
 **Review notes:** each non-empty `note` in `feedback_v2/feedback/<dest>.json` (18) and `feedback_v3/pass3/<dest>.json` (1) is a `review_note`, authorship `jeff`, `written_on` the file's `updated` date, `external_key` `review:<dest>` or `review:<dest>:pass3`, about its destination. `decisions_v1` notes are all empty.
 
 **Contradiction calls:** each call is a `review_note` about its destination: 123 from `feedback_v2` (`contra` keyed by the index into `data/summaries/<dest>.json`'s `contradictions`), the muehlenbergii #2 call (`a`) that Jeff gave in chat and that exists only in `data/prep_pass3.py`, and 4 from `feedback_v3/pass3` (keyed by `cid`; the contradictions are in `data/tree.html`'s embedded data under `nodes/<dest>/contradictions`). The contradictions' a/b statements and topic labels are agent-written and are never loaded, so the text is a record, not prose: the call (A is right, B is right, both true, neither) and each side's snippet ids, where `note` means that destination's review note. The workbench renders the ids as links to those materials. `external_key` `call:<dest>:<index or cid>`. The 14 calls on articles have no link.
 
-**Expected counts** for the dry run:
+**Counts as applied** (`workbench-material-1`, rehearsed 2026-12-08; `compendium-notes/workbench-session/loads/material.summary.md`):
 
 | | Count |
 |---|---|
-| materials | 5,371: 4,258 as before (2,063 iNat comments, 1,916 ID remarks, 132 manuscript paragraphs, 147 review notes of 19 notes and 128 calls) plus the 1,113 noise rows; the script prints the exact split by kind |
-| authorship | 4,239 jeff, 11 cited, 8 not_jeff |
-| set aside by Jeff / by rule / unreviewed / with a duplicate_of | 253 / 1,108 / 2,057 / 332 |
-| about links from snippets | 5,575: 4,481 to species, 1,021 to sections and subsections, 73 to the genus; 1,768 with a part (leaf 1,070, bud 262, acorn 178, twig 130, bark 122, flower 6), 212 with a character (habitat 157, growth form 55), 3,595 plain; 370 of them on set-aside material |
-| mentions links | 1,819 |
+| materials | 5,371: 2,599 iNat comments, 2,488 ID remarks, 137 manuscript paragraphs, 147 review notes (19 notes and 128 calls); 4,258 signal rows and notes, plus 1,113 noise rows (the 1,108 the keyword filter dropped and the 5 `duplicate_of` paragraphs) |
+| authorship | 5,352 jeff, 11 cited, 8 not_jeff |
+| set aside by Jeff / by rule / unreviewed / with a duplicate_of | 253 / 1,108 / 2,062 / 332 |
+| about links from snippets | 6,655: 5,240 to species, 1,285 to sections and subsections, 130 to the genus; 1,768 with a part (leaf 1,070, bud 262, acorn 178, twig 130, bark 122, flower 6), 212 with a character (habitat 157, growth form 55), 4,675 plain; 1,443 of them on set-aside material |
+| mentions links | 2,045 |
 | review note and call links | 19 and 114 |
-| links in all | 7,527 |
-| snippets with no about link | 132 (100 unresolved, 30 articles, 2 whose live cards are all for articles) |
+| links in all | 8,833 |
+| duplicates | 327 card duplicates of 72 originals (4 chains followed), and the 5 `duplicate_of` paragraphs |
+| snippets with no about link | 167 (135 unresolved, 30 articles, 2 whose live cards are all for articles) |
+
+This spec first gave the counts of the signal rows and notes alone (5,575 about links, 1,819 mentions, 7,527 links, 4,239 jeff, 132 with no about link), which the load matches exactly; the noise rows add 1,080 about links, 226 mentions and 1,113 jeff authorships. The 5 `duplicate_of` paragraphs, which Jeff never sorted, load unreviewed, so unreviewed is 2,062, not 2,057. One of the 73 originals first counted (`i202322000`) is itself a duplicate, so there are 72.
 
 The body is about 3.6 MB, under the 8 MB limit, as one body so materials and links apply together.
 
@@ -245,7 +248,7 @@ end
 - Selection lives in the URL (`?c=<character key>`, `?p=<part key>`, `?e=names|range|notes|material|hybrids`), set by `push_patch`, so reload and back work and the palette can link anywhere.
 - The species page loads its workspace once on mount (vocabulary tree, the species' claims, descriptions and material) and filters in memory on each selection. Long lists (a section's material runs to hundreds) render 100 at a time.
 
-**`/workbench`**: every species with what it has (description sources, claims, material about it, new, set aside), filterable by name and sortable by each count; below, the higher taxa with their material counts. Each row opens its workspace.
+**`/workbench`**: the species Jeff has opened lately (kept per browser), then the species he has worked on, by default: Oak Compendium describes it, his own sources (Oak Compendium, his research) make claims about it, or his material is about it. A toggle shows every species. Each row has what it has (description sources, claims, material about it, new, set aside), and the list is filterable by name and sortable by each count; below, the higher taxa with their material counts. Each row opens its workspace.
 
 **`/workbench/:species`** (frame A, read-only, and the context panel):
 
@@ -284,7 +287,7 @@ Dropped by Jeff: IUCN Red List and NatureServe. Parked: OakNames. Hybrids use th
 
 ## 6. Privacy
 
-Material never reaches a public route, the public API or the private API in step 1. Only `OaksWeb.Workbench.*` calls `Oaks.Materials`; `Search`, `Stats`, the API serializers and every public LiveView don't. No route serves material through the private API; the `materials:read` scope stays unused.
+Material never reaches a public route, the public API or the private API in step 1. Only the workbench (`Oaks.Workbench` and `OaksWeb.Workbench.*`) reads material; `Species.delete_changeset/1` and `Taxonomy.taxon_usage/1` ask `Materials.linked?/1` whether anything points at a species or taxon, and the import writes material through its tables and `Materials.validate_duplicate_of/1`. `Search`, `Stats`, the API serializers and every public LiveView don't call `Oaks.Materials`. No route serves material through the private API. The import is the one private-API route that takes it: a body that names `materials` or `material_links` needs the `materials:read` scope as well as `packages:submit`, and its report shows those tables' new values only, never their stored ones (`from`), so a dry run can't read material back. A material's private fields are redacted from `inspect`, so a crash report or log line never shows them.
 
 **The router walk** (`test/oaks_web/material_privacy_test.exs`) proves it. It builds a world from fixtures: a species, a taxon, a source, an article, and a material whose text, location and Jeff's ID carry a unique marker, linked about the species, the taxon and a character. It then takes every GET route from `Phoenix.Router.routes(OaksWeb.Router)`, fills its parameters from that world (`:name`, `*path`, `:id`, `:slug`, `:level`, …) and requests it, logged out and logged in, with the marker also as `q` on the search routes and with the public API flag on. Live routes are rendered connected (`live/2`), not only statically. No response outside `/workbench` may contain the marker; every `/workbench` route redirects to the login page when logged out, and contains the marker when logged in (proof the marker would be seen). A route with a parameter the walk can't fill fails the test, so a new route is never skipped silently. Dev-only routes are walked too.
 

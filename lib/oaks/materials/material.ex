@@ -52,13 +52,15 @@ defmodule Oaks.Materials.Material do
 
   schema "materials" do
     field :kind, :string
-    field :text, :string
+    # Private, so `inspect` never shows them: a crash report or log line
+    # that holds a material shows `**redacted**` instead.
+    field :text, :string, redact: true
     field :written_on, :date
-    field :url, :string
+    field :url, :string, redact: true
     field :inat_observation_id, :integer
-    field :location, :string
-    field :jeff_id_as_written, :string
-    field :community_id_as_written, :string
+    field :location, :string, redact: true
+    field :jeff_id_as_written, :string, redact: true
+    field :community_id_as_written, :string, redact: true
     field :authorship, :string
     field :set_aside, :boolean, default: false
     field :set_aside_by, :string

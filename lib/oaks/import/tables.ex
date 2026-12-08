@@ -181,6 +181,23 @@ defmodule Oaks.Import.Tables do
   @spec names() :: [String.t()]
   def names, do: Enum.map(all(), & &1.name)
 
+  # Jeff's material is private (docs/facts-expansion/workbench-v1-step1.md,
+  # section 6).
+  @private ~w(materials material_links)
+
+  @doc """
+  The tables whose rows are private: a body that names one needs the
+  `materials:read` scope as well as `packages:submit`
+  (`OaksWeb.PrivateAPI.ImportController`), and the report never shows
+  their stored values (`Oaks.Import`).
+  """
+  @spec private() :: [String.t()]
+  def private, do: @private
+
+  @doc "Whether the table named `name` is private (`private/0`)."
+  @spec private?(String.t()) :: boolean()
+  def private?(name), do: name in @private
+
   @doc """
   The fields a record of `table` may set: the schema's fields except `id`
   and the timestamps, which the database's writes set.

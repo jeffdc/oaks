@@ -3,8 +3,9 @@ defmodule OaksWeb.MaterialPrivacyTest do
   Jeff's material never reaches a public route, the public API or the
   private API (docs/facts-expansion/workbench-v1-step1.md, section 6).
 
-  The walk builds a world from fixtures with one material whose text,
-  location and Jeff's ID carry a unique marker, linked about a species, a
+  The walk builds a world from fixtures with one material whose every
+  text column (text, URL, location, Jeff's and the community's IDs, key)
+  carries a unique marker, linked about a species, a
   taxon and a character, then requests every GET route in the router,
   logged out and logged in (and with an agent token on the private API),
   its parameters filled from that world, with a word of the text as `q` on
@@ -16,6 +17,10 @@ defmodule OaksWeb.MaterialPrivacyTest do
   the marker would be seen. A route
   with a parameter the walk can't fill fails, so a new route is never
   skipped silently.
+
+  The import endpoint is a POST, so the walk doesn't reach it: a test of
+  its own dry-runs an update to the material, which only a token with
+  `materials:read` may send, and whose report never shows stored values.
   """
   use OaksWeb.ConnCase
 
@@ -40,11 +45,15 @@ defmodule OaksWeb.MaterialPrivacyTest do
     leaf = part_fixture(key: "leaf", name: "leaf", position: 0)
     character = character_fixture(key: "leaf.shape", label: "shape", part_id: leaf.id)
 
+    # The marker is in every text column a material has.
     material =
       material_fixture(
         text: "Jeff's private note #{word} #{marker}.",
+        url: "https://example.org/#{marker}",
         location: "Place #{marker}",
-        jeff_id_as_written: "Quercus #{marker}"
+        jeff_id_as_written: "Quercus #{marker}",
+        community_id_as_written: "Quercus #{marker}x",
+        external_key: "c#{marker}"
       )
 
     material_link_fixture(material_id: material.id, species_id: species.id)
@@ -67,7 +76,46 @@ defmodule OaksWeb.MaterialPrivacyTest do
       article: article
     }
 
-    %{word: word, marker: marker, world: world, user: user, api_token: token}
+    %{
+      word: word,
+      marker: marker,
+      world: world,
+      user: user,
+      api_token: token,
+      material: material
+    }
+  end
+
+  test "an import can't read material back", %{conn: conn, user: user, marker: marker} = ctx do
+    # A dry run that changes every field the marker is in, by id, so the
+    # marker is never in the request.
+    body =
+      Jason.encode!(%{
+        "materials" => [
+          %{
+            "id" => ctx.material.id,
+            "url" => "https://example.org/new",
+            "location" => "New place",
+            "jeff_id_as_written" => "Quercus new",
+            "community_id_as_written" => "Quercus newer"
+          }
+        ]
+      })
+
+    {submit_only, _} = api_token_fixture(user, %{"scopes" => ["packages:submit"]})
+    {trusted, _} = api_token_fixture(user, %{"scopes" => ["packages:submit", "materials:read"]})
+
+    for {raw, status} <- [{submit_only, 403}, {trusted, 200}] do
+      response =
+        conn
+        |> put_req_header("fly-client-ip", "198.51.100.#{System.unique_integer([:positive])}")
+        |> put_req_header("content-type", "application/json")
+        |> put_req_header("authorization", "Bearer " <> raw)
+        |> post(~p"/api/private/v1/import?dry_run=true", body)
+
+      assert response.status == status
+      refute response.resp_body =~ marker
+    end
   end
 
   test "no route outside /workbench shows material; every /workbench route does, logged in",

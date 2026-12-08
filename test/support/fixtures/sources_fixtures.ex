@@ -27,8 +27,10 @@ defmodule Oaks.SourcesFixtures do
   end
 
   @doc """
-  The Oak Compendium source: the one that exists, else a new one. There
-  can be only one, so tests share it and assert only on their own rows.
+  The Oak Compendium source: the one this test made already, else a new
+  one. There can be only one of its kind, so a test that asks twice gets
+  the same source. The seeds' Oak Compendium has no kind, so this never
+  reads it.
   """
   @spec oak_compendium_fixture() :: Source.t()
   def oak_compendium_fixture do

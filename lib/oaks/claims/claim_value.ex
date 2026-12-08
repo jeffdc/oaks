@@ -13,10 +13,12 @@ defmodule Oaks.Claims.ClaimValue do
 
   A claim holds several terms ("glabrous or puberulent"), or one measure,
   or one relative value. Which kind a claim may hold follows its
-  character's property, and a measure's unit the character's: the table
-  can't check either, since they are on other rows, so
-  `Oaks.Claims.validate_value/1` does. The term and the parent species are
-  other contexts' rows, held as plain ids (S1).
+  character's property: the table can't check that, since it is on other
+  rows, so `Oaks.Claims.validate_value/1` does. A measure on a measure
+  character needs a unit, one of mm, cm, m, in, ft and fraction; it may
+  differ from the character's own unit (a source that gives a leaf in mm
+  where the character is in cm keeps its unit). The term and the parent
+  species are other contexts' rows, held as plain ids (S1).
   """
   use Ecto.Schema
   import Ecto.Changeset

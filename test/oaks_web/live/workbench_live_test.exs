@@ -1,6 +1,7 @@
 defmodule OaksWeb.WorkbenchLiveTest do
   use OaksWeb.ConnCase
 
+  import ExUnit.CaptureLog
   import Phoenix.LiveViewTest
   import Oaks.ClaimsFixtures
   import Oaks.MaterialsFixtures
@@ -277,6 +278,16 @@ defmodule OaksWeb.WorkbenchLiveTest do
       assert_redirect(view, Workbench.species_path(species.scientific_name, {:part, "leaf"}))
     end
 
+    test "a forged pick is ignored", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/workbench")
+      render_hook(view, "wb:palette", %{})
+
+      for index <- ["x", "-1", "99"],
+          do: view |> with_target("#palette") |> render_hook("pick", %{"index" => index})
+
+      assert has_element?(view, "#palette")
+    end
+
     test "finds a taxon by name and Enter goes to its page", %{conn: conn, tree: tree} do
       {:ok, view, _html} = live(conn, ~p"/workbench")
       render_hook(view, "wb:palette", %{})
@@ -402,6 +413,28 @@ defmodule OaksWeb.WorkbenchLiveTest do
     end
 
     defp item(m), do: ~s|[data-material="#{m.external_key}"]|
+
+    test "a crash's log shows no material", ctx do
+      path = Workbench.species_path(ctx.species.scientific_name, {:entry, "material"})
+      {:ok, view, html} = live(ctx.conn, path)
+      assert html =~ "Monroe Lake, IN"
+
+      Process.flag(:trap_exit, true)
+      ref = Process.monitor(view.pid)
+
+      log =
+        capture_log([level: :error], fn ->
+          # A forged event no handler takes: the LiveView crashes, and its
+          # crash report holds the socket, material and all.
+          catch_exit(render_click(view, "nav_filter", %{"show" => "forged"}))
+          assert_receive {:DOWN, ^ref, :process, _pid, _reason}
+        end)
+
+      assert log =~ "FunctionClauseError"
+      refute log =~ "Monroe Lake"
+      refute log =~ "Leaves glossy above #{ctx.n}"
+      refute log =~ "Tufts of hair"
+    end
 
     test "a character shows its material, then its part's, after the descriptions", ctx do
       path =

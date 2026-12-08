@@ -1113,8 +1113,31 @@ defmodule Oaks.ImportTest do
 
       {report, _} = dry_run!(%{"material_links" => [%{"$find" => find, "role" => "about"}]})
 
-      assert [%{action: "update", changes: %{"role" => %{"from" => "mentions", "to" => "about"}}}] =
+      assert [%{action: "update", changes: %{"role" => %{"to" => "about"} = change}}] =
                report.records
+
+      refute Map.has_key?(change, "from")
+    end
+
+    test "an update reports material's new values only, never its stored ones" do
+      m = material_fixture(location: "Stored place", jeff_id_as_written: "Quercus stored")
+
+      body = %{
+        "materials" => [
+          %{"id" => m.id, "location" => "New place", "jeff_id_as_written" => "Q. new"}
+        ]
+      }
+
+      {report, _} = dry_run!(body)
+
+      assert [%{action: "update", changes: changes}] = report.records
+
+      assert changes == %{
+               "location" => %{"to" => "New place"},
+               "jeff_id_as_written" => %{"to" => "Q. new"}
+             }
+
+      refute inspect(report) =~ "Stored place"
     end
 
     test "a duplicate of a duplicate is refused (the prepare hook)" do
@@ -1134,6 +1157,18 @@ defmodule Oaks.ImportTest do
 
       assert [%{table: "materials", field: "duplicate_of_id", message: "is itself a duplicate"}] =
                errors(body)
+    end
+
+    test "a material that has duplicates, or itself, can't become a duplicate" do
+      original = material_fixture()
+      material_fixture(duplicate_of_id: original.id)
+      other = material_fixture()
+
+      assert [%{field: "duplicate_of_id", message: "has duplicates of its own"}] =
+               errors(%{"materials" => [%{"id" => original.id, "duplicate_of_id" => other.id}]})
+
+      assert [%{field: "duplicate_of_id", message: "can't be the material itself"}] =
+               errors(%{"materials" => [%{"id" => other.id, "duplicate_of_id" => other.id}]})
     end
 
     test "a link's rules and the table's unique key are record errors", ctx do
@@ -1291,6 +1326,20 @@ defmodule Oaks.ImportTest do
                    }
                  ]
                })
+    end
+
+    test "a claim's character can't change once stored", ctx do
+      n = System.unique_integer([:positive])
+      apply!(claims_body(n, ctx))
+
+      find = %{
+        "source_id" => %{"$find" => %{"name" => "Flora #{n}"}},
+        "species_id" => ctx.species.id,
+        "character_id" => %{"$find" => %{"key" => ctx.bud_length.key}}
+      }
+
+      assert [%{table: "claims", field: "character_id", message: "can't be changed once stored"}] =
+               errors(%{"claims" => [%{"$find" => find, "character_id" => ctx.domatia.id}]})
     end
 
     test "a value must fit its claim's character (the prepare hook)", ctx do

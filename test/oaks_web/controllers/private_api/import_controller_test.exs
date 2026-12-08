@@ -53,6 +53,24 @@ defmodule OaksWeb.PrivateAPI.ImportControllerTest do
              }
     end
 
+    test "a body naming material needs materials:read too", %{conn: conn, user: user, raw: raw} do
+      body =
+        Jason.encode!(%{
+          "import_id" => "web-material-#{System.unique_integer([:positive])}",
+          "materials" => [
+            %{"kind" => "inat_comment", "text" => "A text.", "authorship" => "jeff"}
+          ]
+        })
+
+      assert conn |> post_import(raw, body, dry_run: true) |> json_response(403) == %{
+               "error" =>
+                 "This token doesn't grant materials:read, which a body naming materials needs."
+             }
+
+      {both, _} = api_token_fixture(user, %{"scopes" => ["packages:submit", "materials:read"]})
+      assert %{"status" => "dry_run"} = dry_run!(conn, both, body)
+    end
+
     test "needs a JSON body", %{conn: conn, raw: raw} do
       conn = post_import(conn, raw, @body, dry_run: true, content_type: "text/plain")
       assert json_response(conn, 415)["error"] =~ "application/json"

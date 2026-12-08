@@ -109,7 +109,14 @@ defmodule Oaks.Repo.Migrations.CreateMaterials do
     check_foreign_keys!()
   end
 
+  # Jeff's material exists nowhere else in the app, so a rollback refuses
+  # to drop it: empty the tables first, on purpose, if that is the intent.
   def down do
+    for table <- @tables do
+      %{rows: [[count]]} = repo().query!("SELECT COUNT(*) FROM #{table}")
+      if count != 0, do: raise("#{table} has #{count} rows; refusing to drop Jeff's material")
+    end
+
     for table <- @tables, do: execute("DROP TABLE #{table}")
   end
 

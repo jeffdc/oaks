@@ -2,7 +2,10 @@ defmodule OaksWeb.PrivateAPI.ImportController do
   @moduledoc """
   `POST /api/private/v1/import`: bulk changes for agents with a
   `packages:submit` token (item f8f5). `Oaks.Import` does the work;
-  `docs/import.md` is the producer's guide.
+  `docs/import.md` is the producer's guide. A body that names a private
+  table (Jeff's material, `Oaks.Import.Tables.private/0`) also needs
+  `materials:read`: a token that may load material is one trusted to see
+  it.
 
   Every import is two requests with the same body bytes:
 
@@ -27,6 +30,7 @@ defmodule OaksWeb.PrivateAPI.ImportController do
 
   import OaksWeb.Plugs.ApiToken, only: [require_api_scope: 2]
 
+  alias Oaks.Accounts.ApiToken
   alias Oaks.Import
   alias OaksWeb.ImportDryRunToken
   alias OaksWeb.PrivateAPI.ImportJSON
@@ -49,6 +53,7 @@ defmodule OaksWeb.PrivateAPI.ImportController do
 
   def create(conn, _params) do
     with :ok <- check_content_type(conn),
+         :ok <- check_private_tables(conn),
          {:ok, mode} <- mode(conn) do
       body = conn.body_params
       body_sha256 = Map.fetch!(conn.private, :body_sha256)
@@ -69,6 +74,23 @@ defmodule OaksWeb.PrivateAPI.ImportController do
       _ ->
         {:error, :unsupported_media_type,
          "The body must be JSON (content-type: application/json)."}
+    end
+  end
+
+  # Material is private: only a token with materials:read may send it, dry
+  # run or apply, since a run reports ids and $find matches.
+  defp check_private_tables(conn) do
+    case Import.private_tables(conn.body_params) do
+      [] ->
+        :ok
+
+      tables ->
+        if ApiToken.grants?(conn.assigns.current_api_token, "materials:read"),
+          do: :ok,
+          else:
+            {:error, :forbidden,
+             "This token doesn't grant materials:read, which a body naming " <>
+               Enum.join(tables, " or ") <> " needs."}
     end
   end
 
