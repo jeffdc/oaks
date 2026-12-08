@@ -109,8 +109,8 @@ defmodule OaksWeb.Workbench.Components do
 
   @doc """
   Claims grouped by value (`Oaks.Workbench.group_claims/1`): one row per
-  distinct value as written, with its parsed values and the first source,
-  and how many more say the same, folded; each claim in full on expand.
+  distinct value shown, with the first source and how many more say the
+  same, folded; each claim in full on expand.
   """
   attr :groups, :list, required: true
   attr :empty, :string, default: nil
@@ -125,9 +125,6 @@ defmodule OaksWeb.Workbench.Components do
     >
       <summary class="cursor-pointer">
         <span class="whitespace-pre-line">{group.value}</span>
-        <span :if={hd(group.claims).values != []} class="text-ink-3">
-          = {Enum.join(hd(group.claims).values, "; ")}
-        </span>
         <span class="text-ink-2">· {source_label(hd(group.claims).source)}</span>
         <span :if={length(group.claims) > 1} class="text-ink-3">
           and {length(group.claims) - 1} more say the same
@@ -140,7 +137,8 @@ defmodule OaksWeb.Workbench.Components do
 
   @doc """
   One claim in full: its source (linked to its URL when it has one), its
-  value as written and parsed, page, quote, stated date, note and how sure.
+  value, the source's words when they say more than the value, page,
+  quote, stated date, note and how sure.
   """
   attr :item, :map, required: true
   attr :label, :string, default: nil, doc: "the character, for a claim shown on its own"
@@ -168,8 +166,10 @@ defmodule OaksWeb.Workbench.Components do
           · {Oaks.Claims.Claim.certainty_label(@item.claim.certainty)}
         </span>
       </p>
-      <p class="whitespace-pre-line">{@item.claim.value_as_written}</p>
-      <p :if={@item.values != []} class="text-ink-2">= {Enum.join(@item.values, "; ")}</p>
+      <p class="whitespace-pre-line">{@item.shown}</p>
+      <p :if={@item.as_written} class="whitespace-pre-line text-ink-2">
+        as written: {@item.as_written}
+      </p>
       <blockquote :if={@item.claim.quote} class="whitespace-pre-line text-ink-2">
         “{@item.claim.quote}”
       </blockquote>

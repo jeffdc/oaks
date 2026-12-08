@@ -550,17 +550,20 @@ defmodule Oaks.WorkbenchTest do
         )
       end
 
-      # Three say yes (one in other words' case and spacing), one says no.
-      yes = claim.(fna, ctx.domatia, "yes")
-      claim.(sibley, ctx.domatia, " YES ")
-      claim.(flora, ctx.domatia, "no")
+      # Two say yes, parsed as present (one in other words), one says no,
+      # unparsed; Jeff's own says something else.
+      for {source, written} <- [{fna, "yes"}, {sibley, "in mature leaves"}] do
+        claim = claim.(source, ctx.domatia, written)
+        claim_value_fixture(claim_id: claim.id, kind: "term", term_id: present.id)
+      end
+
+      claim.(flora, ctx.domatia, " NO ")
       mine = claim.(jeff, ctx.domatia, "in some axils")
-      claim_value_fixture(claim_id: yes.id, kind: "term", term_id: present.id)
 
       %{species: species, jeff: jeff, fna: fna, sibley: sibley, flora: flora, mine: mine}
     end
 
-    test "a character's claims are grouped by value, Jeff's own first", ctx do
+    test "a character's claims are grouped by the value they show, Jeff's own first", ctx do
       ws = Workbench.species_workspace(ctx.species.scientific_name)
       context = Workbench.context(ws, {:character, "leaf.lower-surface.domatia"})
 
@@ -569,13 +572,14 @@ defmodule Oaks.WorkbenchTest do
 
       assert [
                %{value: "in some axils", claims: [%{own: true}]},
-               %{value: "yes", claims: [first, second]},
-               %{value: "no", claims: [_]}
+               %{value: "present", claims: [first, second]},
+               %{value: "NO", claims: [no]}
              ] = groups
 
-      assert first.source.id == ctx.fna.id
-      assert first.values == ["present"]
-      assert second.source.id == ctx.sibley.id
+      # The source's words show only when they say more than the value.
+      assert {first.source.id, first.as_written} == {ctx.fna.id, "yes"}
+      assert {second.source.id, second.as_written} == {ctx.sibley.id, "in mature leaves"}
+      assert no.as_written == nil
       assert context.claims.others == []
     end
 
@@ -648,6 +652,34 @@ defmodule Oaks.WorkbenchTest do
       assert hit.source.id == ctx.jeff.id
       assert hit.label == "leaf › lower surface › lower surface: domatia"
       assert Workbench.lookup("axils", {:species, species_fixture()}).sources_say.total == 0
+    end
+
+    test "a measure shows its final value; the words only when they say more", ctx do
+      count = property_fixture(kind: "count")
+      length = property_fixture(kind: "measure", unit: "mm")
+      lobes = character_fixture(part_id: ctx.leaf.id, property_id: count.id, label: "lobes")
+      petiole = character_fixture(part_id: ctx.leaf.id, property_id: length.id, label: "petiole")
+
+      for {character, written, value} <- [
+            {lobes, "10-14(16)", %{abs_min: 10, min: 10, max: 14, abs_max: 16}},
+            {petiole, "1-5(-6)", %{min: 1, max: 5, abs_max: 6, unit: "mm"}}
+          ] do
+        claim =
+          claim_fixture(
+            source_id: ctx.jeff.id,
+            species_id: ctx.species.id,
+            character_id: character.id,
+            value_as_written: written
+          )
+
+        claim_value_fixture(Map.merge(value, %{claim_id: claim.id, kind: "measure"}))
+      end
+
+      ws = Workbench.species_workspace(ctx.species.scientific_name)
+      shown = for item <- ws.claims, into: %{}, do: {item.claim.value_as_written, item}
+
+      assert %{shown: "10–14 (16)", as_written: nil} = shown["10-14(16)"]
+      assert %{shown: "1–5 (6) mm", as_written: "1-5(-6)"} = shown["1-5(-6)"]
     end
 
     test "value_text/3 writes terms, measures and relative values" do

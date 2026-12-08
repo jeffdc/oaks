@@ -84,20 +84,23 @@ defmodule Oaks.Workbench do
   @typedoc """
   A claim as a workspace shows it: the claim, its source, whether the
   source is Jeff's own (Oak Compendium or his research), where it is
-  placed (its character's outline row, by key) and its parsed values as
-  text.
+  placed (its character's outline row, by key), and what it says: `shown`,
+  the final value (its parsed values as text, or the source's words when
+  nothing parsed), and `as_written`, the source's words when they say more
+  than `shown` (nil when they only differ in formatting).
   """
   @type claim_item :: %{
           claim: Claim.t(),
           source: Oaks.Sources.Source.t(),
           own: boolean(),
           place: Fields.place(),
-          values: [String.t()]
+          shown: String.t(),
+          as_written: String.t() | nil
         }
 
   @typedoc """
-  Claims that give the same value as written (ignoring case and spacing):
-  the value as the first of them wrote it, and the claims, Jeff's own
+  Claims that show the same value (ignoring case, spacing and dash style):
+  the value as the first of them shows it, and the claims, Jeff's own
   sources first.
   """
   @type claim_group :: %{value: String.t(), claims: [claim_item()]}
@@ -330,15 +333,34 @@ defmodule Oaks.Workbench do
 
   defp claim_item(claim, sources, keys, terms, parents) do
     source = Map.fetch!(sources, claim.source_id)
+    written = claim.value_as_written || ""
+
+    shown =
+      case Enum.map(claim.values, &value_text(&1, terms, parents)) do
+        [] -> written
+        values -> Enum.join(values, "; ")
+      end
 
     %{
       claim: claim,
       source: source,
       own: own_source?(source),
       place: claim.character_id && {:character, keys.characters[claim.character_id]},
-      values: Enum.map(claim.values, &value_text(&1, terms, parents))
+      shown: shown,
+      as_written: if(says_more?(written, shown), do: written)
     }
   end
+
+  # Whether a source's words say more than the value shown for them: not
+  # when they differ only in case, spacing, dash style or the unit the
+  # value adds ("10-14(16)" is "10–14 (16)", "3-6" is "3–6 mm").
+  defp says_more?(written, shown) do
+    unitless = String.replace(shown, ~r/\s(mm|cm|m|in|ft|fraction)$/u, "")
+    formatting(written) not in [formatting(shown), formatting(unitless)]
+  end
+
+  defp formatting(text),
+    do: text |> String.downcase() |> String.replace("–", "-") |> String.replace(~r/\s+/u, "")
 
   defp own_source?(source), do: source.kind in ~w(oak_compendium jeff_research)
 
@@ -396,8 +418,8 @@ defmodule Oaks.Workbench do
   defp number(n), do: Float.to_string(n)
 
   @doc """
-  Groups claims by their value as written, ignoring case and spacing: one
-  group per distinct value, those with Jeff's own sources first, then the
+  Groups claims by the value they show (`claim_item/0`'s `shown`),
+  ignoring case, spacing and dash style: one group per distinct value, those with Jeff's own sources first, then the
   most claimed, then in the order the claims were made. In a group, Jeff's
   own sources' claims come first, then by source name.
   """
@@ -405,7 +427,7 @@ defmodule Oaks.Workbench do
   def group_claims(items) do
     items
     |> Enum.with_index()
-    |> Enum.group_by(fn {item, _i} -> value_key(item.claim.value_as_written) end)
+    |> Enum.group_by(fn {item, _i} -> formatting(item.shown) end)
     |> Map.values()
     |> Enum.sort_by(fn [{_item, first} | _] = group ->
       {not Enum.any?(group, fn {item, _} -> item.own end), -length(group), first}
@@ -416,12 +438,9 @@ defmodule Oaks.Workbench do
         |> Enum.map(&elem(&1, 0))
         |> Enum.sort_by(&{not &1.own, String.downcase(&1.source.name)})
 
-      %{value: first.claim.value_as_written, claims: claims}
+      %{value: first.shown, claims: claims}
     end)
   end
-
-  defp value_key(nil), do: ""
-  defp value_key(text), do: text |> String.downcase() |> String.split() |> Enum.join(" ")
 
   # A character's claims, Oak Compendium's apart from the other sources'.
   defp character_claims(workspace, row) do

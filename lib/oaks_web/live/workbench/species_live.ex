@@ -666,7 +666,14 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     <article :if={@peek.kind == :claim} class="mb-1.5 border border-rule bg-white px-2 py-1.5">
       <p class="text-xs text-ink-3"><Components.sci name={@peek.item.species} /></p>
       <Components.claim
-        item={%{claim: @peek.item.claim, source: @peek.item.source, values: []}}
+        item={
+          %{
+            claim: @peek.item.claim,
+            source: @peek.item.source,
+            shown: @peek.item.text,
+            as_written: nil
+          }
+        }
         label={@peek.item.label}
       />
     </article>
