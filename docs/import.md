@@ -55,7 +55,7 @@ A JSON object with one key per table, each a list of records, and an optional `i
 }
 ```
 
-Tables are processed in this order, whatever order the keys are in, and the records of each table in array order: `sources`, `taxa`, `species`, `species_sources`, `names`, `parts`, `properties`, `characters`, `terms`, `term_mappings`. A taxon's parent, a species' taxon, parents and names, a part's parent and a term's broader term must therefore appear before the record that points at them, in the same table or an earlier one. Field names and types are exactly those of the Ecto schemas named below; unknown tables, unknown fields and unknown `$` keys are errors.
+Tables are processed in this order, whatever order the keys are in, and the records of each table in array order: `sources`, `taxa`, `species`, `species_sources`, `names`, `parts`, `properties`, `characters`, `terms`, `term_mappings`, `materials`, `material_links`. A taxon's parent, a species' taxon, parents and names, a part's parent, a term's broader term and a duplicate material's original must therefore appear before the record that points at them, in the same table or an earlier one. Field names and types are exactly those of the Ecto schemas named below; unknown tables, unknown fields and unknown `$` keys are errors.
 
 ### Tables and fields
 
@@ -69,6 +69,8 @@ Tables are processed in this order, whatever order the keys are in, and the reco
 - `characters` (`Oaks.Vocabulary.Character`): `key` (required, unique, a slug as for parts: `leaf.lower-surface.domatia`), `part_id` and `property_id` (required), `label` (required; unique on its part), `position` (required; its place among its part's characters, from 0), `unit` (overrides the property's; only when the property is a measure).
 - `terms` (`Oaks.Vocabulary.Term`): `property_id` (required), `name` (required; unique within its property), `definition`, `broader_id` (a broader term), `position` (required; its place in the property's list, from 0).
 - `term_mappings` (`Oaks.Vocabulary.TermMapping`): `property_id`, `wording` and `term_id` (required). A wording maps once per property, whatever its case, and the term must belong to the property, or it is a record error.
+- `materials` (`Oaks.Materials.Material`; Jeff's material, private to the workbench): `kind` (required: inat_comment, id_remark, manuscript, review_note or workbench_note), `text` (required; stored exactly as sent, untrimmed, and never changed), `written_on` (a date), `url`, `inat_observation_id` (integer), `location` (an iNat place or a manuscript's binder path), `jeff_id_as_written`, `community_id_as_written`, `authorship` (required: jeff, cited or not_jeff), `set_aside` (boolean, default false) and `set_aside_by` (jeff or rule, given exactly when set aside), `duplicate_of_id` (the group's original, which must not itself be a duplicate), `triage_state` (new, unreviewed or triaged; default new, which is what the inbox shows), `external_key` (its id where it came from; unique).
+- `material_links` (`Oaks.Materials.Link`): `material_id` and `role` (required; role is about, mentions or compares), exactly one of `species_id` and `taxon_id`, and at most one of `character_id` and `part_id`. A link is unique over all six columns, empty ones included.
 
 Names are rows, not list fields: send one record per synonym or common name, in the order they should show (`position`).
 
@@ -80,14 +82,14 @@ Names are rows, not list fields: send one record per synonym or common name, in 
 
 An update changes only the fields you give. If they already have those values, the record is reported as `unchanged` and nothing is written. There is no upsert and no delete.
 
-Renames are refused: an update can't change a species' `scientific_name`, a taxon's `name` or `level`, a part's or character's `key`, a property's `kind`, or a character's or term's `property_id`. Rename species and taxa in the app; a part's or character's key never changes once set.
+Renames are refused: an update can't change a species' `scientific_name`, a taxon's `name` or `level`, a part's or character's `key`, a property's `kind`, a character's or term's `property_id`, a material's `text` or `external_key`, or a link's `material_id`. Rename species and taxa in the app; a part's or character's key never changes once set, and nor does a material's text.
 
-Each table's natural key for `$find`: sources by `name`, taxa by `level` and `name`, species by `scientific_name`, parts and characters by `key`, properties by `name`, terms by `property_id` and `name`, term mappings by `property_id` and `wording`.
+Each table's natural key for `$find`: sources by `name`, taxa by `level` and `name`, species by `scientific_name`, parts and characters by `key`, properties by `name`, terms by `property_id` and `name`, term mappings by `property_id` and `wording`, materials by `external_key`, material links by all six of their columns (`null` for the empty ones).
 
 ### Refs between records
 
 - `"$ref": "name"` names a record so later records can point at it. Names are unique across the body. Updates (`id` or `$find`) can have a `$ref` too.
-- A foreign key (`taxa.parent_id`, `species.taxon_id`, `species.parent1_id`, `species.parent2_id`, `species_sources.species_id`, `species_sources.source_id`, `names.species_id`, `names.source_id`, `parts.parent_id`, `characters.part_id`, `characters.property_id`, `terms.property_id`, `terms.broader_id`, `term_mappings.property_id`, `term_mappings.term_id`) takes an integer id, `{"$ref": "name"}` or `{"$find": {...}}` on the key's table. A `$find` can itself use refs or `$find`s for its own foreign keys, as in the example.
+- A foreign key (`taxa.parent_id`, `species.taxon_id`, `species.parent1_id`, `species.parent2_id`, `species_sources.species_id`, `species_sources.source_id`, `names.species_id`, `names.source_id`, `parts.parent_id`, `characters.part_id`, `characters.property_id`, `terms.property_id`, `terms.broader_id`, `term_mappings.property_id`, `term_mappings.term_id`, `materials.duplicate_of_id`, and `material_links`' `material_id`, `species_id`, `taxon_id`, `character_id` and `part_id`) takes an integer id, `{"$ref": "name"}` or `{"$find": {...}}` on the key's table. A `$find` can itself use refs or `$find`s for its own foreign keys, as in the example.
 - A `$ref` must name a record of the key's table that comes earlier in processing order. Refs never point forward.
 - If a record has errors, records that refer to it get the error "refers to <name>, which has errors".
 
@@ -116,7 +118,7 @@ Errors (422) list every problem found, one entry per message, and nothing is wri
 ```json
 {"errors": [
   {"table": "species", "index": 1, "ref": null, "field": "conservation_status", "message": "is invalid"},
-  {"table": null, "index": null, "ref": null, "field": null, "message": "\"articles\" is not a table the import accepts (sources, taxa, species, species_sources, names, parts, properties, characters, terms, term_mappings)"}
+  {"table": null, "index": null, "ref": null, "field": null, "message": "\"articles\" is not a table the import accepts (sources, taxa, species, species_sources, names, parts, properties, characters, terms, term_mappings, materials, material_links)"}
 ]}
 ```
 

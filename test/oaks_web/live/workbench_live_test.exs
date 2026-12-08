@@ -2,6 +2,7 @@ defmodule OaksWeb.WorkbenchLiveTest do
   use OaksWeb.ConnCase
 
   import Phoenix.LiveViewTest
+  import Oaks.MaterialsFixtures
   import Oaks.SourcesFixtures
   import Oaks.SpeciesFixtures
   import Oaks.TaxonomyFixtures
@@ -325,6 +326,228 @@ defmodule OaksWeb.WorkbenchLiveTest do
           {:character, "leaf.lower-surface.domatia"}
         )
       )
+    end
+  end
+
+  describe "material" do
+    setup :register_and_log_in_user
+
+    setup %{species: species, tree: tree} do
+      n = System.unique_integer([:positive])
+      domatia = Oaks.Vocabulary.get_character_by_key("leaf.lower-surface.domatia")
+      leaf = Oaks.Vocabulary.get_character_by_key("leaf.lower-surface.domatia").part.parent_id
+
+      on = fn attrs, links ->
+        m = material_fixture(attrs)
+        for link <- links, do: material_link_fixture(Map.put(link, :material_id, m.id))
+        m
+      end
+
+      tufts =
+        on.(%{text: "Tufts of hair in the axils #{n}.", written_on: ~D[2026-02-01]}, [
+          %{species_id: species.id, character_id: domatia.id}
+        ])
+
+      glossy =
+        on.(
+          %{
+            text: "Leaves glossy above #{n}.",
+            location: "Monroe Lake, IN",
+            jeff_id_as_written: "Quercus nigra",
+            url: "https://www.inaturalist.org/observations/1",
+            inat_observation_id: 1
+          },
+          [%{species_id: species.id, part_id: leaf}]
+        )
+
+      copy = on.(%{text: "Copied #{n}.", duplicate_of_id: glossy.id}, [%{species_id: species.id}])
+
+      aside =
+        on.(%{text: "Set aside by Jeff #{n}.", set_aside: true, set_aside_by: "jeff"}, [
+          %{species_id: species.id, part_id: leaf}
+        ])
+
+      never =
+        on.(%{text: "Never reviewed #{n}.", triage_state: "unreviewed"}, [
+          %{species_id: species.id, role: "mentions"}
+        ])
+
+      call =
+        on.(
+          %{
+            kind: "review_note",
+            text: "Contradiction call: A is right\nA: #{tufts.external_key}\nB: i999999#{n}",
+            external_key: "call:species:x:#{n}"
+          },
+          [%{species_id: species.id}]
+        )
+
+      on_section =
+        on.(%{text: "Red oaks have bristles #{n}."}, [%{taxon_id: tree.section.id}])
+
+      nowhere = material_fixture(text: "For an article only #{n}.")
+
+      %{
+        n: n,
+        tufts: tufts,
+        glossy: glossy,
+        copy: copy,
+        aside: aside,
+        never: never,
+        call: call,
+        on_section: on_section,
+        nowhere: nowhere
+      }
+    end
+
+    defp item(m), do: ~s|[data-material="#{m.external_key}"]|
+
+    test "a character shows its material, then its part's, after the descriptions", ctx do
+      path =
+        Workbench.species_path(
+          ctx.species.scientific_name,
+          {:character, "leaf.lower-surface.domatia"}
+        )
+
+      {:ok, view, html} = live(ctx.conn, path)
+
+      assert has_element?(view, "#material-here " <> item(ctx.tufts))
+      assert has_element?(view, "#material-above " <> item(ctx.glossy), "Monroe Lake, IN")
+      assert has_element?(view, "#material-above " <> item(ctx.glossy), "Quercus nigra")
+      # The duplicate is folded under its original, and the set-aside apart.
+      assert has_element?(view, item(ctx.glossy) <> " details", "1 duplicate")
+      refute has_element?(view, "#material-above > " <> item(ctx.copy))
+      assert has_element?(view, "#material-above details", "Set aside (1)")
+      assert has_element?(view, "#context-panel a", "2 more on")
+
+      {descriptions, _} = :binary.match(html, "Leaves with tufts in the vein axils.")
+      {material, _} = :binary.match(html, "Tufts of hair in the axils")
+      assert descriptions < material
+
+      assert has_element?(view, ~s|#navigator a[href$="e=material"]|, "5")
+    end
+
+    test "the filters: never reviewed, set aside, role and keywords", ctx do
+      {:ok, view, _html} =
+        live(ctx.conn, Workbench.species_path(ctx.species.scientific_name, {:entry, "material"}))
+
+      assert has_element?(view, "#material-all " <> item(ctx.never), "never reviewed")
+
+      view |> element("#material-filters") |> render_change(%{show: "unreviewed"})
+      assert has_element?(view, "#material-all " <> item(ctx.never))
+      refute has_element?(view, "#material-all " <> item(ctx.tufts))
+
+      view |> element("#material-filters") |> render_change(%{show: "set_aside"})
+      assert has_element?(view, "#material-all " <> item(ctx.aside), "set aside")
+      refute has_element?(view, "#material-all " <> item(ctx.never))
+
+      view |> element("#material-filters") |> render_change(%{role: "mentions", show: "all"})
+      assert has_element?(view, "#material-all " <> item(ctx.never))
+      refute has_element?(view, "#material-all " <> item(ctx.glossy))
+
+      view
+      |> element("#material-filters")
+      |> render_change(%{role: "all", keyword: "GLOSSY above"})
+
+      assert has_element?(view, "#material-all " <> item(ctx.glossy))
+      refute has_element?(view, "#material-all " <> item(ctx.tufts))
+    end
+
+    test "?m= finds one material, and a call's references link to material here", ctx do
+      path =
+        Workbench.material_path({:species, ctx.species.scientific_name}, ctx.call.external_key)
+
+      {:ok, view, _html} = live(ctx.conn, path)
+
+      assert has_element?(view, "#material-all " <> item(ctx.call))
+      refute has_element?(view, "#material-all " <> item(ctx.tufts))
+
+      # The id of material on this page is a link; one that isn't here is text.
+      view |> element(item(ctx.call) <> " a", ctx.tufts.external_key) |> render_click()
+
+      assert_patch(
+        view,
+        Workbench.material_path({:species, ctx.species.scientific_name}, ctx.tufts.external_key)
+      )
+
+      assert has_element?(view, "#material-all " <> item(ctx.tufts))
+      refute has_element?(view, item(ctx.call) <> " a", "i999999")
+    end
+
+    test "long lists show 100 at a time", ctx do
+      for i <- 1..101 do
+        material_link_fixture(
+          material_id: material_fixture(text: "Bulk #{ctx.n} #{i}").id,
+          species_id: ctx.species.id
+        )
+      end
+
+      {:ok, view, _html} =
+        live(ctx.conn, Workbench.species_path(ctx.species.scientific_name, {:entry, "material"}))
+
+      view |> element("#material-filters") |> render_change(%{keyword: "Bulk #{ctx.n}"})
+      assert view |> render() |> String.split("data-material=") |> length() == 101
+      assert has_element?(view, "#material-all button", "Show more (1 left)")
+
+      view |> element("#material-all button", "Show more") |> render_click()
+      assert view |> render() |> String.split("data-material=") |> length() == 102
+    end
+
+    test "a taxon page shows its material", ctx do
+      {:ok, view, _html} =
+        live(ctx.conn, Workbench.taxon_path([ctx.tree.subgenus.name, ctx.tree.section.name]))
+
+      assert has_element?(view, "#material-all " <> item(ctx.on_section))
+      refute has_element?(view, item(ctx.tufts))
+    end
+
+    test "the index counts each species' and taxon's material", ctx do
+      {:ok, view, _html} = live(ctx.conn, ~p"/workbench")
+
+      row = view |> element("tr", ctx.species.scientific_name) |> render()
+      # 5 about it (the mention isn't), 1 set aside.
+      assert row =~ ~r/>\s*5\s*</
+      assert has_element?(view, "li", "1 material")
+    end
+
+    test "the palette finds material; Enter goes where it lives", ctx do
+      {:ok, view, _html} = live(ctx.conn, ~p"/workbench")
+      render_hook(view, "wb:palette", %{})
+
+      html = view |> element("#palette form") |> render_change(%{q: "glossy #{ctx.n}"})
+      assert html =~ "Jeff&#39;s material"
+
+      view |> with_target("#palette") |> render_hook("choose", %{"peek" => false})
+
+      assert_redirect(
+        view,
+        Workbench.material_path({:species, ctx.species.scientific_name}, ctx.glossy.external_key)
+      )
+    end
+
+    test "material linked to nothing shows in a dialog", ctx do
+      {:ok, view, _html} = live(ctx.conn, ~p"/workbench")
+      render_hook(view, "wb:palette", %{})
+      view |> element("#palette form") |> render_change(%{q: "article only #{ctx.n}"})
+
+      view |> with_target("#palette") |> render_hook("choose", %{"peek" => false})
+
+      assert has_element?(view, "#material-dialog", "For an article only")
+      render_hook(view, "wb:escape", %{})
+      refute has_element?(view, "#material-dialog")
+    end
+
+    test "Shift+Enter shows material in a species' panel", ctx do
+      {:ok, view, _html} =
+        live(ctx.conn, Workbench.species_path(ctx.species.scientific_name, nil))
+
+      render_hook(view, "wb:palette", %{})
+      view |> element("#palette form") |> render_change(%{q: "tufts of hair #{ctx.n}"})
+
+      view |> with_target("#palette") |> render_hook("choose", %{"peek" => true})
+
+      assert has_element?(view, "#context-panel", "Shown from the palette")
+      assert has_element?(view, "#context-panel " <> item(ctx.tufts))
     end
   end
 

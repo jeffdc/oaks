@@ -1,0 +1,187 @@
+defmodule OaksWeb.MaterialPrivacyTest do
+  @moduledoc """
+  Jeff's material never reaches a public route, the public API or the
+  private API (docs/facts-expansion/workbench-v1-step1.md, section 6).
+
+  The walk builds a world from fixtures with one material whose text,
+  location and Jeff's ID carry a unique marker, linked about a species, a
+  taxon and a character, then requests every GET route in the router,
+  logged out and logged in (and with an agent token on the private API),
+  its parameters filled from that world, with a word of the text as `q` on
+  search routes. The marker is never in a request, so a page that echoes
+  its query can't trip it. Live routes are rendered connected. No response
+  outside `/workbench` may contain the marker; every `/workbench` route
+  goes to the login page when logged out, and shows the marker when logged
+  in (on the page, or in its palette, searching for the word), proof that
+  the marker would be seen. A route
+  with a parameter the walk can't fill fails, so a new route is never
+  skipped silently.
+  """
+  use OaksWeb.ConnCase
+
+  import Phoenix.LiveViewTest
+  import Oaks.AccountsFixtures
+  import Oaks.ArticlesFixtures
+  import Oaks.MaterialsFixtures
+  import Oaks.SourcesFixtures
+  import Oaks.SpeciesFixtures
+  import Oaks.TaxonomyFixtures
+  import Oaks.VocabularyFixtures
+
+  setup do
+    n = System.unique_integer([:positive])
+    word = "zqword#{n}"
+    marker = "zqleak#{n}"
+    tree = taxon_tree_fixture()
+    species = species_fixture(taxon_id: tree.section.id)
+    source = source_fixture()
+    species_source_fixture(species, source, leaves: "Leaves.")
+    article = article_fixture()
+    leaf = part_fixture(key: "leaf", name: "leaf", position: 0)
+    character = character_fixture(key: "leaf.shape", label: "shape", part_id: leaf.id)
+
+    material =
+      material_fixture(
+        text: "Jeff's private note #{word} #{marker}.",
+        location: "Place #{marker}",
+        jeff_id_as_written: "Quercus #{marker}"
+      )
+
+    material_link_fixture(material_id: material.id, species_id: species.id)
+    material_link_fixture(material_id: material.id, taxon_id: tree.section.id)
+
+    material_link_fixture(
+      material_id: material.id,
+      species_id: species.id,
+      character_id: character.id
+    )
+
+    user = user_fixture()
+    {token, _} = api_token_fixture(user)
+
+    world = %{
+      species: species,
+      taxon: tree.section,
+      taxon_path: [tree.subgenus.name, tree.section.name],
+      source: source,
+      article: article
+    }
+
+    %{word: word, marker: marker, world: world, user: user, api_token: token}
+  end
+
+  test "no route outside /workbench shows material; every /workbench route does, logged in",
+       %{conn: conn, word: word, marker: marker, world: world, user: user, api_token: token} do
+    routes =
+      for route <- Phoenix.Router.routes(OaksWeb.Router), route.verb == :get, do: route
+
+    assert Enum.any?(routes, &String.starts_with?(&1.path, "/workbench"))
+    logged_in = log_in_user(conn, user)
+
+    for route <- routes do
+      path = fill(route.path, world) <> query(route.path, word)
+
+      if workbench?(route.path) do
+        assert_workbench(route, path, conn, logged_in, word, marker)
+      else
+        for {who, conn} <- [logged_out: conn, logged_in: logged_in] do
+          conn = if private_api?(route.path), do: bearer(conn, token), else: conn
+          refute_marker(route, path, conn, marker, who)
+        end
+      end
+    end
+
+    # The walk reached the world: the pages and API reads about it answered.
+    for path <- [
+          "/species/:name",
+          "/taxonomy/*path",
+          "/search",
+          "/api/v1/species/:name/full",
+          "/api/v1/taxa/:level/:name",
+          "/api/v1/search",
+          "/api/private/v1/token"
+        ] do
+      assert_received {:walked, ^path, :logged_out, 200}
+    end
+  end
+
+  # -- Requests --
+
+  defp refute_marker(route, path, conn, marker, who) do
+    response = get(conn, path)
+    refute response_body(response) =~ marker, "#{path} (#{who}) shows material"
+    send(self(), {:walked, route.path, who, response.status})
+
+    if live?(route) do
+      case live(conn, path) do
+        {:ok, view, html} ->
+          refute html =~ marker, "#{path} (#{who}, connected) shows material"
+          refute render(view) =~ marker, "#{path} (#{who}, connected) shows material"
+
+        {:error, {kind, _}} when kind in [:redirect, :live_redirect] ->
+          :ok
+      end
+    end
+  end
+
+  defp assert_workbench(route, path, conn, logged_in, word, marker) do
+    assert redirected_to(get(conn, path)) == ~p"/users/log-in",
+           "#{path} doesn't send a logged-out visitor to the login page"
+
+    assert {:error, {:redirect, %{to: "/users/log-in"}}} = live(conn, path)
+
+    assert live?(route)
+    {:ok, view, html} = live(logged_in, path)
+
+    unless html =~ marker do
+      # A page that doesn't list material shows it through its palette.
+      render_hook(view, "wb:palette", %{})
+      found = view |> element("#palette form") |> render_change(%{q: word})
+      assert found =~ marker, "#{path} can't show material when logged in"
+    end
+  end
+
+  defp response_body(%Plug.Conn{state: state} = conn) when state in [:sent, :chunked],
+    do: conn.resp_body || ""
+
+  defp response_body(_conn), do: ""
+
+  defp bearer(conn, token), do: put_req_header(conn, "authorization", "Bearer " <> token)
+
+  defp live?(route), do: route.plug == Phoenix.LiveView.Plug
+  defp workbench?(path), do: path == "/workbench" or String.starts_with?(path, "/workbench/")
+  defp private_api?(path), do: String.starts_with?(path, "/api/private/")
+
+  defp query(path, word) do
+    if String.contains?(path, "search"), do: "?" <> URI.encode_query(q: word), else: ""
+  end
+
+  # -- Filling a route's parameters from the world --
+
+  defp fill(path, world) do
+    path
+    |> String.split("/")
+    |> Enum.map_join("/", &fill_segment(&1, path, world))
+  end
+
+  defp fill_segment(":" <> param, path, world), do: param_value(param, path, world)
+
+  defp fill_segment("*" <> _glob, _path, world),
+    do: Enum.map_join(world.taxon_path, "/", &URI.encode/1)
+
+  defp fill_segment(segment, _path, _world), do: segment
+
+  defp param_value("name", "/api/v1/taxa/" <> _, world), do: URI.encode(world.taxon.name)
+  defp param_value("name", _path, world), do: URI.encode(world.species.scientific_name)
+  defp param_value("species", _path, world), do: URI.encode(world.species.scientific_name)
+  defp param_value("level", _path, world), do: world.taxon.level
+  defp param_value("slug", _path, world), do: world.article.slug
+  defp param_value("source_id", _path, world), do: to_string(world.source.id)
+  defp param_value("id", "/taxonomy/" <> _, world), do: to_string(world.taxon.id)
+  defp param_value("id", "/sources/" <> _, world), do: to_string(world.source.id)
+  defp param_value("id", "/api/v1/sources/" <> _, world), do: to_string(world.source.id)
+  defp param_value("token", "/users/setup/" <> _, _world), do: "not-a-setup-token"
+
+  defp param_value(param, path, _world),
+    do: flunk("the walk can't fill :#{param} in #{path}; teach it, so no route is skipped")
+end

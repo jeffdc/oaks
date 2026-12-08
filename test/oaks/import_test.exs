@@ -1,11 +1,15 @@
 defmodule Oaks.ImportTest do
   use Oaks.DataCase
 
+  import Oaks.MaterialsFixtures
+  import Oaks.SpeciesFixtures
   import Oaks.TaxonomyFixtures
   import Oaks.VocabularyFixtures
 
   alias Oaks.Import
   alias Oaks.Import.AppliedImport
+  alias Oaks.Materials
+  alias Oaks.Materials.{Link, Material}
   alias Oaks.Repo
   alias Oaks.Sources
   alias Oaks.Sources.Source
@@ -966,6 +970,192 @@ defmodule Oaks.ImportTest do
                }
              ] =
                errors(body)
+    end
+  end
+
+  describe "material" do
+    setup do
+      %{
+        species: species_fixture(),
+        section: taxon_fixture(level: "section"),
+        character: character_fixture(),
+        part: part_fixture()
+      }
+    end
+
+    defp material_body(n, ctx) do
+      %{
+        "import_id" => "material-#{n}",
+        "materials" => [
+          %{
+            "$ref" => "m:c#{n}",
+            "kind" => "inat_comment",
+            "text" => "  Bristle tips make this a red oak.\n",
+            "written_on" => "2026-02-07",
+            "url" => "https://www.inaturalist.org/observations/#{n}",
+            "inat_observation_id" => n,
+            "location" => "Monroe Lake, Bloomington, IN, US",
+            "jeff_id_as_written" => "Quercus",
+            "community_id_as_written" => "Quercus prinoides",
+            "authorship" => "jeff",
+            "triage_state" => "unreviewed",
+            "external_key" => "c#{n}"
+          },
+          %{
+            "$ref" => "m:s#{n}",
+            "kind" => "manuscript",
+            "text" => "A copy of the comment.",
+            "location" => "Manuscript / Learning The Oaks",
+            "authorship" => "cited",
+            "set_aside" => true,
+            "set_aside_by" => "rule",
+            "duplicate_of_id" => %{"$ref" => "m:c#{n}"},
+            "triage_state" => "triaged",
+            "external_key" => "s#{n}"
+          }
+        ],
+        "material_links" => [
+          %{
+            "material_id" => %{"$ref" => "m:c#{n}"},
+            "species_id" => %{"$find" => %{"scientific_name" => ctx.species.scientific_name}},
+            "role" => "about",
+            "part_id" => %{"$find" => %{"key" => ctx.part.key}}
+          },
+          %{
+            "material_id" => %{"$ref" => "m:c#{n}"},
+            "species_id" => %{"$find" => %{"scientific_name" => ctx.species.scientific_name}},
+            "role" => "about",
+            "character_id" => %{"$find" => %{"key" => ctx.character.key}}
+          },
+          %{
+            "material_id" => %{"$ref" => "m:s#{n}"},
+            "taxon_id" => %{"$find" => %{"level" => "section", "name" => ctx.section.name}},
+            "role" => "about"
+          },
+          %{
+            "material_id" => %{"$ref" => "m:s#{n}"},
+            "species_id" => ctx.species.id,
+            "role" => "mentions"
+          }
+        ]
+      }
+    end
+
+    test "materials and their links create together, refs across them, text as sent", ctx do
+      n = System.unique_integer([:positive])
+      body = material_body(n, ctx)
+
+      {report, _digest} = dry_run!(body)
+
+      assert report.summary == %{
+               "materials" => %{create: 2, update: 0, unchanged: 0},
+               "material_links" => %{create: 4, update: 0, unchanged: 0}
+             }
+
+      refute Materials.linked?({:species, ctx.species.id})
+
+      apply!(body)
+
+      comment = Repo.get_by!(Material, external_key: "c#{n}")
+      assert comment.text == "  Bristle tips make this a red oak.\n"
+      assert comment.written_on == ~D[2026-02-07]
+      assert comment.triage_state == "unreviewed"
+
+      copy = Repo.get_by!(Material, external_key: "s#{n}")
+      assert copy.duplicate_of_id == comment.id
+      assert copy.set_aside_by == "rule"
+
+      assert [_, _] = Repo.all(from(l in Link, where: l.material_id == ^comment.id))
+      assert Materials.linked?({:taxon, ctx.section.id})
+
+      assert {:already_applied, _} = Import.dry_run(body, hash(body))
+    end
+
+    test "a material's text and key can't change; other fields update by $find", ctx do
+      n = System.unique_integer([:positive])
+      apply!(material_body(n, ctx))
+
+      assert [%{table: "materials", field: "text"}] =
+               errors(%{
+                 "materials" => [%{"$find" => %{"external_key" => "c#{n}"}, "text" => "Fixed."}]
+               })
+               |> Enum.uniq_by(&{&1.table, &1.field})
+
+      assert [%{table: "materials", field: "external_key"}] =
+               errors(%{
+                 "materials" => [
+                   %{"$find" => %{"external_key" => "c#{n}"}, "external_key" => "x"}
+                 ]
+               })
+
+      apply!(%{
+        "materials" => [%{"$find" => %{"external_key" => "c#{n}"}, "triage_state" => "triaged"}]
+      })
+
+      assert Repo.get_by!(Material, external_key: "c#{n}").triage_state == "triaged"
+    end
+
+    test "a link is found by all its key columns", ctx do
+      n = System.unique_integer([:positive])
+      apply!(material_body(n, ctx))
+
+      find = %{
+        "material_id" => %{"$find" => %{"external_key" => "s#{n}"}},
+        "species_id" => ctx.species.id,
+        "taxon_id" => nil,
+        "role" => "mentions",
+        "character_id" => nil,
+        "part_id" => nil
+      }
+
+      {report, _} = dry_run!(%{"material_links" => [%{"$find" => find, "role" => "about"}]})
+
+      assert [%{action: "update", changes: %{"role" => %{"from" => "mentions", "to" => "about"}}}] =
+               report.records
+    end
+
+    test "a duplicate of a duplicate is refused (the prepare hook)" do
+      original = material_fixture()
+      duplicate = material_fixture(duplicate_of_id: original.id)
+
+      body = %{
+        "materials" => [
+          %{
+            "kind" => "id_remark",
+            "text" => "A third copy.",
+            "authorship" => "jeff",
+            "duplicate_of_id" => duplicate.id
+          }
+        ]
+      }
+
+      assert [%{table: "materials", field: "duplicate_of_id", message: "is itself a duplicate"}] =
+               errors(body)
+    end
+
+    test "a link's rules and the table's unique key are record errors", ctx do
+      m = material_fixture()
+
+      body = %{
+        "material_links" => [
+          %{"material_id" => m.id, "role" => "about"},
+          %{
+            "material_id" => m.id,
+            "role" => "about",
+            "species_id" => ctx.species.id,
+            "character_id" => ctx.character.id,
+            "part_id" => ctx.part.id
+          },
+          %{"material_id" => m.id, "role" => "about", "species_id" => ctx.species.id},
+          %{"material_id" => m.id, "role" => "about", "species_id" => ctx.species.id}
+        ]
+      }
+
+      assert [
+               %{index: 0, field: "species_id", message: "needs a species or a taxon"},
+               %{index: 1, field: "part_id", message: "can't be set with a character"},
+               %{index: 3, field: "material_id", message: "already has this link"}
+             ] = errors(body)
     end
   end
 end

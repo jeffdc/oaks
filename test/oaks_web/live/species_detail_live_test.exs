@@ -8,6 +8,7 @@ defmodule OaksWeb.SpeciesDetailLiveTest do
 
   import Phoenix.LiveViewTest
   import Oaks.AccountsFixtures
+  import Oaks.MaterialsFixtures
   import Oaks.SourcesFixtures
   import Oaks.SpeciesFixtures
   import Oaks.TaxonomyFixtures
@@ -662,6 +663,20 @@ defmodule OaksWeb.SpeciesDetailLiveTest do
       assert has_element?(view, "#delete-confirm-modal", bebbiana_epithet)
       assert has_element?(view, "#delete-references", "1 hybrid names it as a parent")
       refute has_element?(view, "#confirm-delete-btn")
+    end
+
+    test "a species with material isn't deleted, and the flash says why", %{conn: conn} do
+      species = species_fixture()
+      material_link_fixture(species_id: species.id)
+
+      {:ok, view, _html} =
+        conn |> log_in_user(user_fixture()) |> live(~p"/species/#{species.scientific_name}")
+
+      render_click(view, "request_delete")
+      html = render_click(view, "confirm_delete")
+
+      assert html =~ "has material linked to it in the workbench"
+      assert Oaks.Species.get_species_by_name(species.scientific_name)
     end
 
     test "says the species' photos go with it", %{conn: conn, velutina: velutina} do

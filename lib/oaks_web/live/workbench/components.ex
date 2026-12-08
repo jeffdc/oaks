@@ -7,7 +7,9 @@ defmodule OaksWeb.Workbench.Components do
 
   use OaksWeb, :html
 
+  alias Oaks.Workbench
   alias Oaks.Workbench.Fields
+  alias OaksWeb.Workbench, as: Paths
 
   @doc "A species name, italic, with the genus abbreviated (`Q. nigra`)."
   attr :name, :string, required: true
@@ -101,6 +103,221 @@ defmodule OaksWeb.Workbench.Components do
       <p class="mt-0.5 whitespace-pre-line">{d.text}</p>
     </article>
     """
+  end
+
+  # -- Material --
+
+  @doc """
+  The material panels' filters (`Oaks.Workbench.filter_material/2`): role,
+  what to show and keywords. Their state is the Shell's
+  (`"wb:material_filter"`), so it holds across selections.
+  """
+  attr :filter, :map, required: true
+
+  def material_filters(assigns) do
+    ~H"""
+    <form
+      id="material-filters"
+      phx-change="wb:material_filter"
+      phx-submit="wb:material_filter"
+      class="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-2"
+    >
+      <label>
+        Role
+        <select name="role" class="border border-ink-3/50 bg-white">
+          {Phoenix.HTML.Form.options_for_select(
+            [{"any", "all"}, {"about", "about"}, {"mentions", "mentions"}],
+            @filter.role
+          )}
+        </select>
+      </label>
+      <label>
+        Show
+        <select name="show" class="border border-ink-3/50 bg-white">
+          {Phoenix.HTML.Form.options_for_select(
+            [{"all", "all"}, {"never reviewed", "unreviewed"}, {"set aside", "set_aside"}],
+            @filter.show
+          )}
+        </select>
+      </label>
+      <input
+        name="keyword"
+        value={@filter.keyword}
+        type="search"
+        autocomplete="off"
+        placeholder="Keywords or a key"
+        phx-debounce="150"
+        class="w-48 border border-ink-3/50 bg-white px-1.5"
+      />
+    </form>
+    """
+  end
+
+  @doc """
+  A list of material items, filtered (`Oaks.Workbench.filter_material/2`):
+  the first `limit` shown, with a button for more, and, when showing all,
+  the set-aside items apart below, folded. `home` is where the list is (a
+  species or taxon, as `OaksWeb.Workbench.material_path/2` takes it), so a
+  review note's references to items here link to them.
+  """
+  attr :id, :string, required: true
+  attr :items, :list, required: true
+  attr :filter, :map, required: true
+  attr :limit, :integer, required: true
+  attr :home, :any, required: true
+  attr :keys, :any, required: true, doc: "the keys of every material on this page"
+  attr :empty, :string, default: "None."
+
+  def material_list(assigns) do
+    filtered = Workbench.filter_material(assigns.items, assigns.filter)
+
+    {live, apart} =
+      if assigns.filter.show == "all",
+        do: Enum.split_with(filtered, &(not &1.material.set_aside)),
+        else: {filtered, []}
+
+    assigns = assign(assigns, live: live, apart: apart, shown: Enum.take(live, assigns.limit))
+
+    ~H"""
+    <div id={@id}>
+      <p :if={@live == [] and @apart == []} class="text-ink-3">
+        {if @items == [], do: @empty, else: "None match the filters."}
+      </p>
+      <.material_item :for={item <- @shown} item={item} home={@home} keys={@keys} />
+      <button
+        :if={length(@live) > @limit}
+        type="button"
+        phx-click="wb:material_more"
+        class="text-pencil"
+      >
+        Show more ({length(@live) - @limit} left)
+      </button>
+      <details :if={@apart != []} class="mt-2">
+        <summary class="cursor-pointer text-ink-3">Set aside ({length(@apart)})</summary>
+        <.material_item
+          :for={item <- Enum.take(@apart, @limit)}
+          item={item}
+          home={@home}
+          keys={@keys}
+        />
+      </details>
+    </div>
+    """
+  end
+
+  @doc """
+  One material item: its key, kind, date, observation link, location and
+  Jeff's ID, then its text as written, then its duplicates, folded. A
+  review note's references to material on this page link to it.
+  """
+  attr :item, :map, required: true
+  attr :home, :any, default: nil
+  attr :keys, :any, default: nil
+
+  def material_item(assigns) do
+    ~H"""
+    <article
+      class={[
+        "mb-1.5 border border-rule px-2 py-1.5",
+        if(@item.material.set_aside, do: "bg-paper-2", else: "bg-white")
+      ]}
+      data-material={@item.material.external_key || @item.material.id}
+    >
+      <.material_head material={@item.material} role={@item.role} places={@item.places} />
+      <.material_text material={@item.material} home={@home} keys={@keys} />
+      <details :if={@item.duplicates != []} class="mt-1">
+        <summary class="cursor-pointer text-xs text-ink-3">
+          {length(@item.duplicates)} {if length(@item.duplicates) == 1,
+            do: "duplicate",
+            else: "duplicates"}
+        </summary>
+        <div :for={dup <- @item.duplicates} class="mt-1 border-l border-rule pl-2">
+          <.material_head material={dup} />
+          <.material_text material={dup} home={nil} keys={nil} />
+        </div>
+      </details>
+    </article>
+    """
+  end
+
+  attr :material, :map, required: true
+  attr :role, :string, default: nil
+  attr :places, :list, default: []
+
+  defp material_head(assigns) do
+    ~H"""
+    <p class="text-xs text-ink-3">
+      <span class="font-mono">{@material.external_key || "##{@material.id}"}</span>
+      · {kind_label(@material.kind)}
+      <span :if={@material.written_on}>· {@material.written_on}</span>
+      <span :if={@material.url}>
+        ·
+        <a href={@material.url} target="_blank" rel="noopener noreferrer" class="text-pencil">
+          {if @material.inat_observation_id, do: "observation", else: "link"}
+        </a>
+      </span>
+      <span :if={@material.location}>· {@material.location}</span>
+      <span :if={@material.jeff_id_as_written}>· Jeff's ID <i>{@material.jeff_id_as_written}</i></span>
+      <span :if={@material.community_id_as_written}>
+        · community <i>{@material.community_id_as_written}</i>
+      </span>
+      <span :if={@material.authorship != "jeff"}>· {authorship_label(@material.authorship)}</span>
+      <span :if={@role && @role != "about"} class="text-ink-2">· {@role}</span>
+      <span :if={@places != []} class="text-ink-2">
+        · {Enum.map_join(@places, ", ", fn {_type, key} -> key end)}
+      </span>
+      <span :if={@material.set_aside} class="text-ink-2">
+        · set aside{if @material.set_aside_by == "rule", do: " by the keyword filter"}
+      </span>
+      <span :if={@material.triage_state == "unreviewed"} class="text-ink-2">· never reviewed</span>
+      <span :if={@material.triage_state == "new"} class="font-semibold text-ink-2">· new</span>
+    </p>
+    """
+  end
+
+  attr :material, :map, required: true
+  attr :home, :any, required: true
+  attr :keys, :any, required: true
+
+  # The text as written, its whitespace kept (so nothing between the tags
+  # but the text). A review note's references to material on this page are
+  # links.
+  defp material_text(%{material: %{kind: "review_note"}, home: home, keys: %MapSet{}} = assigns)
+       when not is_nil(home) do
+    parts = Regex.split(~r/[\w:.-]+/u, assigns.material.text, include_captures: true, trim: true)
+    assigns = assign(assigns, :parts, Enum.map(parts, &{&1, MapSet.member?(assigns.keys, &1)}))
+
+    ~H"""
+    <p phx-no-format class="mt-0.5 whitespace-pre-wrap"><%= for {part, linked} <- @parts do %><.link :if={linked} patch={Paths.material_path(@home, part)} class="text-pencil">{part}</.link><%= if !linked, do: part %><% end %></p>
+    """
+  end
+
+  defp material_text(assigns) do
+    ~H"""
+    <p phx-no-format class="mt-0.5 whitespace-pre-wrap">{@material.text}</p>
+    """
+  end
+
+  defp kind_label("inat_comment"), do: "iNat comment"
+  defp kind_label("id_remark"), do: "ID remark"
+  defp kind_label("manuscript"), do: "manuscript"
+  defp kind_label("review_note"), do: "review note"
+  defp kind_label("workbench_note"), do: "note"
+  defp kind_label(kind), do: kind
+
+  defp authorship_label("cited"), do: "cited"
+  defp authorship_label("not_jeff"), do: "not Jeff's"
+  defp authorship_label(other), do: other
+
+  @doc "The keys of every material in `items` and their duplicates: what a review note can link to."
+  @spec material_keys([Workbench.material_item()]) :: MapSet.t()
+  def material_keys(items) do
+    for item <- items,
+        m <- [item.material | item.duplicates],
+        m.external_key,
+        into: MapSet.new() do
+      m.external_key
+    end
   end
 
   @doc """

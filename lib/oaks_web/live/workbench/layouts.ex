@@ -19,6 +19,7 @@ defmodule OaksWeb.Workbench.Layouts do
   attr :palette_scope, :any, default: :all
   attr :opened, :string, default: nil, doc: "the species a page has open, for the recent list"
   attr :wants_recent, :boolean, default: false, doc: "the page shows the recent list"
+  attr :material_dialog, :any, default: nil, doc: "a material the palette shows in a dialog"
 
   def app(assigns) do
     ~H"""
@@ -57,6 +58,7 @@ defmodule OaksWeb.Workbench.Layouts do
 
       <.live_component :if={@palette_open} module={Palette} id="palette" scope={@palette_scope} />
       <.key_list :if={@keys_open} />
+      <.material_dialog :if={@material_dialog} material={@material_dialog} />
     </div>
     """
   end
@@ -88,6 +90,29 @@ defmodule OaksWeb.Workbench.Layouts do
         <.key_rows rows={@page} />
         <h3 class="mt-3 mb-1 font-semibold">In the palette</h3>
         <.key_rows rows={@palette} />
+      </div>
+    </div>
+    """
+  end
+
+  attr :material, :map, required: true
+
+  defp material_dialog(assigns) do
+    ~H"""
+    <div
+      id="material-dialog"
+      class="fixed inset-0 z-40 flex items-start justify-center bg-black/20 px-4 pt-[8vh]"
+      phx-click-away={JS.push("wb:escape")}
+    >
+      <div
+        class="w-full max-w-2xl border border-ink-3 bg-white p-3"
+        role="dialog"
+        aria-label="Material"
+      >
+        <p class="mb-1 text-ink-3">From the palette · Esc closes</p>
+        <OaksWeb.Workbench.Components.material_item item={
+          %{material: @material, role: nil, places: [], duplicates: []}
+        } />
       </div>
     </div>
     """

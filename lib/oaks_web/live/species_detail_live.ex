@@ -132,11 +132,11 @@ defmodule OaksWeb.SpeciesDetailLive do
            |> put_flash(:info, "Species deleted.")
            |> push_navigate(to: ~p"/species")}
 
-        {:error, _changeset} ->
+        {:error, changeset} ->
           {:noreply,
            socket
            |> assign(show_delete_confirm: false)
-           |> put_flash(:error, "Failed to delete species.")}
+           |> put_flash(:error, delete_error(changeset))}
       end
     else
       {:noreply, socket}
@@ -565,6 +565,15 @@ defmodule OaksWeb.SpeciesDetailLive do
 
   defp photos_note(n),
     do: "Its #{n} photos go with it, and their files are removed from storage."
+
+  # Why a delete was refused, from the changeset's base errors
+  # (`Species.delete_changeset/1`).
+  defp delete_error(changeset) do
+    case for {:base, {message, _opts}} <- changeset.errors, do: message do
+      [] -> "Failed to delete species."
+      reasons -> "Can't delete this species: it " <> Enum.join(reasons, ", and it ") <> "."
+    end
+  end
 
   defp references_lead(1), do: "1 hybrid names it as a parent:"
   defp references_lead(n), do: "#{n} hybrids name it as a parent:"

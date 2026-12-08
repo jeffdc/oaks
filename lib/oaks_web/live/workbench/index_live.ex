@@ -1,10 +1,10 @@
 defmodule OaksWeb.Workbench.IndexLive do
   @moduledoc """
   `/workbench`, the landing page: the species Jeff has opened lately, then
-  the species he has worked on (Oak Compendium has text for them; his
-  material and claims join with step 1's later PRs), sorted by what each
-  has, with a toggle for all of them and a filter by name; below, the
-  higher taxa. Each row opens its workspace; the palette (`S`) is the main
+  the species he has worked on (Oak Compendium has text for them, or his
+  material is about them; claims join with step 1's fourth PR), sorted by
+  what each has or by each count, with a toggle for all of them and a
+  filter by name; below, the higher taxa with their material counts. Each row opens its workspace; the palette (`S`) is the main
   way to jump. A fuller design for this page is still to come (Jeff,
   2026-12-08).
 
@@ -44,7 +44,7 @@ defmodule OaksWeb.Workbench.IndexLive do
   def handle_event("filter", %{"filter" => filter}, socket),
     do: {:noreply, assign(socket, :filter, filter)}
 
-  def handle_event("sort", %{"by" => by}, socket) when by in ~w(name has),
+  def handle_event("sort", %{"by" => by}, socket) when by in ~w(name has material new set_aside),
     do: {:noreply, assign(socket, :sort, String.to_existing_atom(by))}
 
   def handle_event("show", %{"which" => which}, socket) when which in ~w(mine all),
@@ -139,6 +139,19 @@ defmodule OaksWeb.Workbench.IndexLive do
                 Oak Compendium · sources{if @sort == :has, do: " ↓"}
               </button>
             </th>
+            <th
+              :for={{by, label} <- [material: "material", new: "new", set_aside: "set aside"]}
+              class="py-1 pl-3 text-right font-semibold"
+            >
+              <button
+                type="button"
+                phx-click="sort"
+                phx-value-by={by}
+                aria-pressed={to_string(@sort == by)}
+              >
+                {label}{if @sort == by, do: " ↓"}
+              </button>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -151,6 +164,9 @@ defmodule OaksWeb.Workbench.IndexLive do
             <td class="py-0.5 text-right tabular-nums text-ink-2">
               {if row.mine, do: "✓", else: "–"} · {row.descriptions}
             </td>
+            <td class="py-0.5 pl-3 text-right tabular-nums text-ink-2">{row.material.about}</td>
+            <td class="py-0.5 pl-3 text-right tabular-nums text-ink-2">{row.material.new}</td>
+            <td class="py-0.5 pl-3 text-right tabular-nums text-ink-2">{row.material.set_aside}</td>
           </tr>
         </tbody>
       </table>
@@ -165,7 +181,14 @@ defmodule OaksWeb.Workbench.IndexLive do
           class={["flex justify-between py-0.5 pr-3", Components.indent(row.depth)]}
         >
           <.link navigate={Paths.taxon_path(row.path)}><Components.taxon_name taxon={row.taxon} /></.link>
-          <span class="tabular-nums text-ink-3">{row.species_count} species</span>
+          <span class="tabular-nums text-ink-3">
+            {row.species_count} species
+            <span :if={row.material.about > 0}>
+              · {row.material.about} material{if row.material.new > 0,
+                do: " · #{row.material.new} new"}{if row.material.set_aside > 0,
+                do: " · #{row.material.set_aside} set aside"}
+            </span>
+          </span>
         </li>
       </ul>
     </div>
@@ -181,7 +204,15 @@ defmodule OaksWeb.Workbench.IndexLive do
   end
 
   # By what each has: Oak Compendium's first, then by how many sources
-  # describe it.
+  # describe it, then by how much material is about it; or by one count.
   defp sort(rows, :name), do: rows
-  defp sort(rows, :has), do: Enum.sort_by(rows, &{not &1.mine, -&1.descriptions, &1.name})
+
+  defp sort(rows, :has),
+    do: Enum.sort_by(rows, &{not &1.mine, -&1.descriptions, -&1.material.about, &1.name})
+
+  defp sort(rows, count),
+    do: Enum.sort_by(rows, &{-Map.fetch!(&1.material, count(count)), &1.name})
+
+  defp count(:material), do: :about
+  defp count(count), do: count
 end

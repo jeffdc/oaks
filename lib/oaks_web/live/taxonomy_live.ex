@@ -322,23 +322,36 @@ defmodule OaksWeb.TaxonomyLive do
 
   # -- Helpers --
 
-  defp in_use?(%{species: species, children: children}), do: species + children > 0
+  defp in_use?(%{species: species, children: children, material: material}),
+    do: species + children > 0 or material
+
   defp in_use?(_usage), do: false
 
-  defp usage_text(%{species: species, children: children}) do
-    [
-      species > 0 && "#{species} species",
-      children > 0 && "#{children} child #{if children == 1, do: "taxon", else: "taxa"}"
-    ]
-    |> Enum.filter(& &1)
+  defp usage_text(usage) do
+    usage
+    |> usage_items()
     |> Enum.join(" and ")
+    |> then(fn text -> String.upcase(String.first(text)) <> String.slice(text, 1..-1//1) end)
+  end
+
+  defp usage_items(%{species: species, children: children, material: material}) do
+    Enum.filter(
+      [
+        species > 0 && "#{species} species",
+        children > 0 && "#{children} child #{if children == 1, do: "taxon", else: "taxa"}",
+        material && "material in the workbench"
+      ],
+      & &1
+    )
   end
 
   # "1 species still uses", "2 species still use", "1 species and 1 child taxon still use"
-  defp still_use(%{species: species, children: children}) when species + children == 1,
-    do: "still uses"
-
-  defp still_use(_usage), do: "still use"
+  defp still_use(%{species: species, children: children} = usage) do
+    case usage_items(usage) do
+      [_one] when species + children <= 1 -> "still uses"
+      _items -> "still use"
+    end
+  end
 
   defp level_label(nil), do: nil
   defp level_label(level), do: String.capitalize(level)

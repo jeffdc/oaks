@@ -13,12 +13,23 @@ defmodule OaksWeb.Workbench.Shell do
       `handle_palette/3` (`{:noreply, socket}` or `:default`).
 
   Pages set `:palette_scope` (`Oaks.Workbench.lookup/2`'s scope).
+
+  The material panels' state is here too, since species and taxon pages
+  share it: `:material_filter` (`Oaks.Workbench.material_filter/0`, set by
+  `"wb:material_filter"`, and by a page's `?m=` through `find_material/2`)
+  and `:material_limit`, how many items a list shows (100 at a time, more
+  with `"wb:material_more"`). A material the palette chooses that has no
+  page to open (aimed only at an article), or that a page without a
+  context panel peeks at, shows in `:material_dialog`.
   """
 
-  import Phoenix.Component, only: [assign: 2, assign: 3]
+  import Phoenix.Component, only: [assign: 2, assign: 3, update: 3]
   import Phoenix.LiveView
 
+  alias Oaks.Workbench
   alias OaksWeb.Workbench.Palette
+
+  @material_page 100
 
   def on_mount(:default, _params, _session, socket) do
     {:cont,
@@ -28,7 +39,10 @@ defmodule OaksWeb.Workbench.Shell do
        keys_open: false,
        peek: nil,
        palette_scope: :all,
-       escape_path: nil
+       escape_path: nil,
+       material_filter: Workbench.material_filter(),
+       material_limit: @material_page,
+       material_dialog: nil
      )
      |> attach_hook(:workbench_keys, :handle_event, &handle_event/3)
      |> attach_hook(:workbench_palette, :handle_info, &handle_info/2)}
@@ -46,11 +60,25 @@ defmodule OaksWeb.Workbench.Shell do
     cond do
       palette -> {:halt, assign(socket, :palette_open, false)}
       keys -> {:halt, assign(socket, :keys_open, false)}
+      socket.assigns.material_dialog -> {:halt, assign(socket, :material_dialog, nil)}
       peek -> {:halt, assign(socket, :peek, nil)}
       path -> {:halt, push_patch(socket, to: path)}
       true -> {:halt, socket}
     end
   end
+
+  defp handle_event("wb:material_filter", params, socket) do
+    filter = %{
+      role: pick(params["role"], ~w(all about mentions)),
+      show: pick(params["show"], ~w(all unreviewed set_aside)),
+      keyword: params["keyword"] || ""
+    }
+
+    {:halt, assign(socket, material_filter: filter, material_limit: @material_page)}
+  end
+
+  defp handle_event("wb:material_more", _params, socket),
+    do: {:halt, update(socket, :material_limit, &(&1 + @material_page))}
 
   defp handle_event(_event, _params, socket), do: {:cont, socket}
 
@@ -61,9 +89,32 @@ defmodule OaksWeb.Workbench.Shell do
          {:noreply, socket} <- socket.view.handle_palette(action, item, socket) do
       {:halt, socket}
     else
-      _ -> {:halt, push_navigate(socket, to: item.to)}
+      _ -> {:halt, palette_default(action, item, socket)}
     end
   end
 
   defp handle_info(_message, socket), do: {:cont, socket}
+
+  defp palette_default(action, %{type: :material} = item, socket)
+       when action == :peek or is_nil(item.to),
+       do: assign(socket, :material_dialog, item.material)
+
+  defp palette_default(_action, item, socket), do: push_navigate(socket, to: item.to)
+
+  defp pick(value, allowed), do: if(value in allowed, do: value, else: hd(allowed))
+
+  @doc """
+  Sets the material filter to find one material by its key (a page's
+  `?m=`), or leaves it as it is when there is none.
+  """
+  @spec find_material(Phoenix.LiveView.Socket.t(), String.t() | nil) ::
+          Phoenix.LiveView.Socket.t()
+  def find_material(socket, key) when is_binary(key) and key != "" do
+    assign(socket,
+      material_filter: %{Workbench.material_filter() | keyword: key},
+      material_limit: @material_page
+    )
+  end
+
+  def find_material(socket, _key), do: socket
 end

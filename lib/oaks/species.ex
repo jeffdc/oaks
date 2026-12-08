@@ -15,6 +15,7 @@ defmodule Oaks.Species do
   alias Oaks.Images
   alias Oaks.Like
   alias Oaks.Links
+  alias Oaks.Materials
   alias Oaks.Repo
   alias Oaks.Sources
   alias Oaks.Sources.{Source, SpeciesSource}
@@ -747,23 +748,29 @@ defmodule Oaks.Species do
 
   @doc """
   Returns the changeset for deleting a species: a species a hybrid names as
-  a parent can't be deleted, and the changeset says so instead of the
-  database raising.
+  a parent, or that Jeff's material is linked to, can't be deleted, and the
+  changeset says so instead of the database raising. Deleting is for
+  mistakes; material is never lost to it.
   """
   @spec delete_changeset(Species.t()) :: Ecto.Changeset.t()
   def delete_changeset(%Species{} = species) do
-    case references_to(species) do
-      [] ->
-        Ecto.Changeset.change(species)
-
-      hybrids ->
-        initials = Enum.map_join(hybrids, ", ", & &1.scientific_name)
-
-        species
-        |> Ecto.Changeset.change()
-        |> Ecto.Changeset.add_error(:base, "is a parent of #{initials}")
-    end
+    species
+    |> Ecto.Changeset.change()
+    |> refuse_parent(references_to(species))
+    |> refuse_material(Materials.linked?({:species, species.id}))
   end
+
+  defp refuse_parent(changeset, []), do: changeset
+
+  defp refuse_parent(changeset, hybrids) do
+    names = Enum.map_join(hybrids, ", ", & &1.scientific_name)
+    Ecto.Changeset.add_error(changeset, :base, "is a parent of #{names}")
+  end
+
+  defp refuse_material(changeset, false), do: changeset
+
+  defp refuse_material(changeset, true),
+    do: Ecto.Changeset.add_error(changeset, :base, "has material linked to it in the workbench")
 
   @doc """
   Deletes a species.
@@ -771,7 +778,8 @@ defmodule Oaks.Species do
   Species_sources records are deleted via ON DELETE CASCADE in the database.
   Its photos are removed by `Oaks.Images.delete_species_images/2` in the same
   transaction, which records their files for cleanup after it commits.
-  A species a hybrid names as a parent is refused (see `delete_changeset/1`).
+  A species a hybrid names as a parent, or with material linked to it, is
+  refused (see `delete_changeset/1`).
 
   Returns `{:ok, species}` on success, `{:error, changeset}` on failure.
   """
