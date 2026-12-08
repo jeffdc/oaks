@@ -6,7 +6,8 @@ defmodule OaksWeb.Workbench do
   A species page's selection lives in its URL (`?c=<character key>`,
   `?p=<part key>`, `?e=<entry>`), so reload and back work and the palette
   can link anywhere (docs/facts-expansion/workbench-v1-step1.md, section
-  5).
+  5). `?m=<key>` on a species' material entry or a taxon's page finds one
+  material by its key.
   """
 
   use OaksWeb, :verified_routes
@@ -30,6 +31,16 @@ defmodule OaksWeb.Workbench do
   @spec taxon_path([String.t()]) :: String.t()
   def taxon_path([]), do: ~p"/workbench/taxa"
   def taxon_path(path), do: ~p"/workbench/taxa/#{path}"
+
+  @doc """
+  The path that finds one material where it lives (`home`, as
+  `Oaks.Workbench.lookup/2` gives it): a species' material entry or a
+  taxon's page, with the material's key as the keyword (`?m=`).
+  """
+  @spec material_path({:species, String.t()} | {:taxon, [String.t()]}, String.t()) :: String.t()
+  def material_path({:species, name}, key), do: ~p"/workbench/#{name}?#{[e: "material", m: key]}"
+  def material_path({:taxon, []}, key), do: ~p"/workbench/taxa?#{[m: key]}"
+  def material_path({:taxon, path}, key), do: ~p"/workbench/taxa/#{path}?#{[m: key]}"
 
   @doc """
   Reads the selection from a species page's params: a character (`c`), a

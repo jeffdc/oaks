@@ -3,8 +3,8 @@ defmodule OaksWeb.Workbench.TaxonLive do
   `/workbench/taxa` (the genus) and `/workbench/taxa/*path`: a higher
   taxon's workspace (wireframe frame D, read-only): its path, its prose
   (`content`, the site's text), its member taxa and the species placed in
-  it, each opening its workspace. Its material, the material aimed at the
-  taxon, comes with step 1's third PR.
+  it, each opening its workspace; and Jeff's material linked to the taxon
+  itself, with the Shell's filters (`?m=<key>` finds one item).
   """
 
   use OaksWeb, :live_view
@@ -12,7 +12,7 @@ defmodule OaksWeb.Workbench.TaxonLive do
   alias Oaks.Markdown
   alias Oaks.Workbench
   alias OaksWeb.Workbench, as: Paths
-  alias OaksWeb.Workbench.Components
+  alias OaksWeb.Workbench.{Components, Shell}
 
   on_mount OaksWeb.Workbench.Shell
 
@@ -26,11 +26,14 @@ defmodule OaksWeb.Workbench.TaxonLive do
 
       workspace ->
         {:noreply,
-         assign(socket,
+         socket
+         |> assign(
            workspace: workspace,
            page_title: "#{workspace.taxon.name} · Workbench",
-           palette_scope: if(path == [], do: :all, else: {:taxon, workspace.taxon})
-         )}
+           palette_scope: if(path == [], do: :all, else: {:taxon, workspace.taxon}),
+           material_keys: Components.material_keys(workspace.material)
+         )
+         |> Shell.find_material(params["m"])}
     end
   end
 
@@ -87,8 +90,19 @@ defmodule OaksWeb.Workbench.TaxonLive do
           </div>
           <p :if={!@workspace.taxon.content} class="text-ink-3">None.</p>
 
-          <Components.heading title="Material" />
-          <Components.none_yet>None yet.</Components.none_yet>
+          <Components.heading title="Material">
+            <:note>{length(@workspace.material)}</:note>
+          </Components.heading>
+          <Components.material_filters filter={@material_filter} />
+          <Components.material_list
+            id="material-all"
+            items={@workspace.material}
+            filter={@material_filter}
+            limit={@material_limit}
+            home={{:taxon, @workspace.path}}
+            keys={@material_keys}
+            empty="No material is linked to this taxon."
+          />
         </div>
       </div>
     </div>

@@ -7,16 +7,19 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   which follows the selection in the URL (`?c=`, `?p=`, `?e=`).
 
   The workspace loads once on mount; a selection is filtered from it in
-  memory. Nothing here writes. Oak Compendium's trait editor (step 2),
-  claims and material (this step's later PRs) and the problems list (step
-  5) say "none yet" where they will be.
+  memory. Jeff's material shows in the context panel: a character's, then
+  its parts', then the rest one click away (the material entry), with the
+  Shell's filters; `?m=<key>` on the material entry finds one item. Nothing
+  here writes. Oak Compendium's trait editor (step 2), claims (this step's
+  fourth PR) and the problems list (step 5) say "none yet" where they will
+  be.
   """
 
   use OaksWeb, :live_view
 
   alias Oaks.Workbench
   alias OaksWeb.Workbench, as: Paths
-  alias OaksWeb.Workbench.Components
+  alias OaksWeb.Workbench.{Components, Shell}
 
   on_mount OaksWeb.Workbench.Shell
 
@@ -35,12 +38,15 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     selection = Paths.selection(params)
 
     {:noreply,
-     assign(socket,
+     socket
+     |> assign(
        selection: selection,
        context: Workbench.context(socket.assigns.workspace, selection),
        escape_path: selection && Paths.species_path(name, nil),
-       peek: nil
-     )}
+       peek: nil,
+       material_limit: 100
+     )
+     |> Shell.find_material(params["m"])}
   end
 
   defp load(socket, name) do
@@ -54,7 +60,8 @@ defmodule OaksWeb.Workbench.SpeciesLive do
           page_title: "#{name} · Workbench",
           opened: name,
           palette_scope: {:species, workspace.species},
-          references: Paths.references(workspace.species, workspace.sources)
+          references: Paths.references(workspace.species, workspace.sources),
+          material_keys: Components.material_keys(workspace.material)
         )
     end
   end
@@ -72,8 +79,8 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   @doc """
   The palette's choice (`OaksWeb.Workbench.Shell`): an item on this
   species is patched in rather than remounted; a peek shows a description,
-  or one of this species' parts or characters, in the context panel
-  without changing the selection. Anything else is the default (go).
+  a material, or one of this species' parts or characters, in the context
+  panel without changing the selection. Anything else is the default (go).
   """
   def handle_palette(action, item, socket) do
     name = socket.assigns.workspace.species.scientific_name
@@ -81,6 +88,12 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     case {action, item} do
       {:peek, %{type: :description}} ->
         {:noreply, assign(socket, :peek, %{kind: :description, item: item})}
+
+      {:peek, %{type: :material}} ->
+        {:noreply, assign(socket, :peek, %{kind: :material, item: item})}
+
+      {:go, %{type: :material, home: {:species, ^name}}} ->
+        {:noreply, push_patch(socket, to: item.to)}
 
       {:peek, %{type: type, species: ^name, key: key}} when type in [:part, :character] ->
         context = Workbench.context(socket.assigns.workspace, {type, key})
@@ -109,7 +122,14 @@ defmodule OaksWeb.Workbench.SpeciesLive do
           aria-live="polite"
         >
           <.peek :if={@peek} peek={@peek} />
-          <.panel :if={!@peek} context={@context} workspace={@workspace} />
+          <.panel
+            :if={!@peek}
+            context={@context}
+            workspace={@workspace}
+            material_filter={@material_filter}
+            material_limit={@material_limit}
+            material_keys={@material_keys}
+          />
         </section>
       </div>
       <footer class="border-t border-rule bg-paper-2 px-3 py-1.5">
@@ -273,7 +293,12 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       >
         Hybrids
       </.nav_row>
-      <.nav_row name={@name} selection={@selection} to={{:entry, "material"}} count="none yet">
+      <.nav_row
+        name={@name}
+        selection={@selection}
+        to={{:entry, "material"}}
+        count={material_count(@workspace.material)}
+      >
         Material
       </.nav_row>
       <.link
@@ -287,21 +312,21 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     """
   end
 
-  # The traits outline: what has data (a description, later a claim or
-  # material), all of it, or what has nothing. Has data keeps the parts
-  # above what it shows, as headings, the selected row, and every row in
-  # the parts the selection is in; empty keeps every part.
+  # The traits outline: what has data (a description or material, later a
+  # claim), all of it, or what has nothing. Has data keeps the parts above
+  # what it shows, as headings, the selected row, and every row in the
+  # parts the selection is in; empty keeps every part.
   defp visible_rows(workspace, :all, _selection), do: workspace.outline
 
   defp visible_rows(workspace, :empty, _selection),
-    do: Enum.filter(workspace.outline, &(&1.type == :part or workspace.markers[&1.key] == :none))
+    do: Enum.filter(workspace.outline, &(&1.type == :part or not has_data?(workspace, &1)))
 
   defp visible_rows(workspace, :data, selection) do
     open = open_parts(workspace.outline, selection)
 
     shown =
       for row <- workspace.outline,
-          workspace.markers[row.key] != :none or {row.type, row.key} == selection or
+          has_data?(workspace, row) or {row.type, row.key} == selection or
             Enum.any?(row.chain, &(&1.key in open)),
           into: MapSet.new(),
           do: row
@@ -324,6 +349,19 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   end
 
   defp open_parts(_outline, _selection), do: []
+
+  defp has_data?(workspace, row) do
+    workspace.markers[row.key] != :none or
+      MapSet.member?(workspace.material_places, {row.type, row.key})
+  end
+
+  # The navigator's material count: how many, and how many are new.
+  defp material_count([]), do: "0"
+
+  defp material_count(items) do
+    new = Enum.count(items, &(&1.material.triage_state == "new"))
+    if new > 0, do: "#{length(items)} · #{new} new", else: "#{length(items)}"
+  end
 
   defp advanced?(%{type: :character, item: %{property: %{advanced: true}}}), do: true
   defp advanced?(_row), do: false
@@ -365,6 +403,9 @@ defmodule OaksWeb.Workbench.SpeciesLive do
 
   attr :context, :map, required: true
   attr :workspace, :map, required: true
+  attr :material_filter, :map, required: true
+  attr :material_limit, :integer, required: true
+  attr :material_keys, :any, required: true
 
   defp panel(%{context: %{selection: {type, _key}, row: row}} = assigns)
        when type in [:part, :character] do
@@ -386,8 +427,33 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       <:note>{length(@context.descriptions)}</:note>
     </Components.heading>
     <Components.descriptions descriptions={@context.descriptions} />
-    <Components.heading title="Material" />
-    <Components.none_yet>None yet.</Components.none_yet>
+    <Components.heading title="Material">
+      <:note>{length(@context.material.here)}</:note>
+    </Components.heading>
+    <Components.material_filters filter={@material_filter} />
+    <Components.material_list
+      id="material-here"
+      items={@context.material.here}
+      filter={@material_filter}
+      limit={@material_limit}
+      home={{:species, @workspace.species.scientific_name}}
+      keys={@material_keys}
+      empty={"None linked to this #{@row.type}."}
+    />
+    <%= if @context.material.above != [] do %>
+      <Components.heading title={"On #{parts_above(@row)}"}>
+        <:note>{length(@context.material.above)}</:note>
+      </Components.heading>
+      <Components.material_list
+        id="material-above"
+        items={@context.material.above}
+        filter={@material_filter}
+        limit={@material_limit}
+        home={{:species, @workspace.species.scientific_name}}
+        keys={@material_keys}
+      />
+    <% end %>
+    <.more_material workspace={@workspace} rest={@context.material.rest} />
     """
   end
 
@@ -421,7 +487,8 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     <h2 class="mb-2 text-base font-semibold">{@title}</h2>
     <Components.descriptions descriptions={@context.descriptions} />
     <Components.heading title="Material" />
-    <Components.none_yet>None yet.</Components.none_yet>
+    <p class="text-ink-3">Jeff's material isn't sorted by range or notes.</p>
+    <.more_material workspace={@workspace} rest={@context.material.rest} />
     """
   end
 
@@ -440,8 +507,19 @@ defmodule OaksWeb.Workbench.SpeciesLive do
 
   defp panel(%{context: %{selection: {:entry, "material"}}} = assigns) do
     ~H"""
-    <h2 class="mb-2 text-base font-semibold">Material</h2>
-    <Components.none_yet>None yet: Jeff's material loads with step 1's third PR.</Components.none_yet>
+    <h2 class="mb-2 text-base font-semibold">
+      Material <span class="font-normal text-ink-3">{length(@context.material.here)}</span>
+    </h2>
+    <Components.material_filters filter={@material_filter} />
+    <Components.material_list
+      id="material-all"
+      items={@context.material.here}
+      filter={@material_filter}
+      limit={@material_limit}
+      home={{:species, @workspace.species.scientific_name}}
+      keys={@material_keys}
+      empty="No material is linked to this species."
+    />
     """
   end
 
@@ -469,6 +547,28 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     """
   end
 
+  attr :workspace, :map, required: true
+  attr :rest, :integer, required: true
+
+  defp more_material(assigns) do
+    ~H"""
+    <p :if={@rest > 0} class="mt-1">
+      <.link
+        patch={Paths.species_path(@workspace.species.scientific_name, {:entry, "material"})}
+        class="text-pencil"
+      >
+        {@rest} more on <Components.sci name={@workspace.species.scientific_name} />
+      </.link>
+    </p>
+    """
+  end
+
+  # The parts above a row, as the heading of the material linked to them.
+  defp parts_above(%{type: :part, chain: chain}),
+    do: chain |> Enum.drop(-1) |> Enum.map_join(", ", & &1.name)
+
+  defp parts_above(%{chain: chain}), do: Enum.map_join(chain, ", ", & &1.name)
+
   attr :species, :any, required: true
 
   defp parent(%{species: nil} = assigns) do
@@ -494,6 +594,10 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       :if={@peek.kind == :description}
       descriptions={[peek_description(@peek.item)]}
       species={@peek.item.species}
+    />
+    <Components.material_item
+      :if={@peek.kind == :material}
+      item={%{material: @peek.item.material, role: nil, places: [], duplicates: []}}
     />
     <div :if={@peek.kind == :context}>
       <h2 class="text-base font-semibold">{trait_title(@peek.context.row)}</h2>

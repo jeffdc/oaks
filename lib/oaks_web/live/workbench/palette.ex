@@ -2,8 +2,10 @@ defmodule OaksWeb.Workbench.Palette do
   @moduledoc """
   The palette (wireframe frame E): one query across go to (taxa, species,
   and the scoped species' parts and characters), sources say (description
-  fields) and commands (the scoped species' external references), each
-  group showing its first 8 and its total. `Oaks.Workbench.lookup/2`
+  fields), Jeff's material and commands (the scoped species' external
+  references), each group showing its first 8 and its total. A material
+  goes to where it lives, found by its key; one linked to nothing shows in
+  a dialog. `Oaks.Workbench.lookup/2`
   does the query; this adds each item's address (`to`) and the commands.
 
   The `WorkbenchKeys` hook drives it from its field: ↓ and ↑ move
@@ -70,6 +72,7 @@ defmodule OaksWeb.Workbench.Palette do
       [
         {"Go to", Enum.map(result.go_to.items, &with_to/1), result.go_to.total},
         {"Sources say", Enum.map(result.sources_say.items, &with_to/1), result.sources_say.total},
+        {"Jeff's material", Enum.map(result.material.items, &with_to/1), result.material.total},
         {"Commands", Enum.take(commands, Workbench.max_shown()), length(commands)}
       ]
       |> Enum.reject(fn {_name, items, _total} -> items == [] end)
@@ -109,6 +112,11 @@ defmodule OaksWeb.Workbench.Palette do
 
   defp with_to(%{type: :description} = item),
     do: Map.put(item, :to, Paths.species_path(item.species, item.place))
+
+  defp with_to(%{type: :material, home: nil} = item), do: Map.put(item, :to, nil)
+
+  defp with_to(%{type: :material} = item),
+    do: Map.put(item, :to, Paths.material_path(item.home, item.material.external_key || ""))
 
   defp commands({:species, species}, words) do
     for reference <- Paths.references(species, Sources.list_species_sources(species.id)),
@@ -251,6 +259,20 @@ defmodule OaksWeb.Workbench.Palette do
     <span class="block truncate text-ink-3">{snippet(@item.text, @words)}</span>
     """
   end
+
+  defp label(%{item: %{type: :material}} = assigns) do
+    ~H"""
+    <span class="font-mono text-ink-2">{@item.material.external_key}</span>
+    <span :if={@item.material.written_on} class="text-ink-3">· {@item.material.written_on}</span>
+    <span class="text-ink-3">· {home_label(@item.home)}</span>
+    <span class="block truncate text-ink-3">{snippet(@item.material.text, @words)}</span>
+    """
+  end
+
+  defp home_label({:species, name}), do: "Q. " <> name
+  defp home_label({:taxon, []}), do: "Quercus"
+  defp home_label({:taxon, path}), do: List.last(path)
+  defp home_label(nil), do: "linked to nothing yet"
 
   defp scope_note({:species, species}), do: "In #{species.scientific_name}"
   defp scope_note({:taxon, taxon}), do: "In #{taxon.level} #{taxon.name}"

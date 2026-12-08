@@ -1,6 +1,7 @@
 defmodule Oaks.WorkbenchTest do
   use Oaks.DataCase
 
+  import Oaks.MaterialsFixtures
   import Oaks.SourcesFixtures
   import Oaks.SpeciesFixtures
   import Oaks.TaxonomyFixtures
@@ -326,5 +327,201 @@ defmodule Oaks.WorkbenchTest do
       assert length(result.sources_say.items) == 8
       assert result.sources_say.total == 10
     end
+  end
+
+  describe "material" do
+    setup :vocabulary
+
+    setup %{leaf: leaf, lower: lower, domatia: domatia, acorn: acorn} do
+      n = System.unique_integer([:positive])
+      tree = taxon_tree_fixture()
+      species = species_fixture(scientific_name: "matsp#{n}", taxon_id: tree.subsection.id)
+      other = species_fixture(scientific_name: "matother#{n}")
+
+      on = fn attrs, links ->
+        m = material_fixture(attrs)
+        for link <- links, do: material_link_fixture(Map.put(link, :material_id, m.id))
+        m
+      end
+
+      domatia_note =
+        on.(%{text: "Tufts in the vein axils #{n}.", written_on: ~D[2026-01-03]}, [
+          %{species_id: species.id, character_id: domatia.id}
+        ])
+
+      leaf_note =
+        on.(%{text: "Leaves glossy above #{n}.", written_on: ~D[2026-01-02]}, [
+          %{species_id: species.id, part_id: leaf.id}
+        ])
+
+      lower_note =
+        on.(%{text: "Lower surface pale #{n}.", written_on: ~D[2026-01-01]}, [
+          %{species_id: species.id, part_id: lower.id}
+        ])
+
+      acorn_aside =
+        on.(%{text: "Acorn set aside #{n}.", set_aside: true, set_aside_by: "jeff"}, [
+          %{species_id: species.id, part_id: acorn.id}
+        ])
+
+      mention =
+        on.(%{text: "Compare with matsp #{n}.", triage_state: "unreviewed"}, [
+          %{species_id: other.id},
+          %{species_id: species.id, role: "mentions"}
+        ])
+
+      copy =
+        on.(%{text: "The same, copied #{n}.", duplicate_of_id: leaf_note.id}, [
+          %{species_id: species.id}
+        ])
+
+      on_section = on.(%{text: "Red oaks bristle #{n}."}, [%{taxon_id: tree.section.id}])
+      nowhere = material_fixture(text: "An article's paragraph #{n}.")
+
+      %{
+        n: n,
+        tree: tree,
+        species: species,
+        other: other,
+        domatia_note: domatia_note,
+        leaf_note: leaf_note,
+        lower_note: lower_note,
+        acorn_aside: acorn_aside,
+        mention: mention,
+        copy: copy,
+        on_section: on_section,
+        nowhere: nowhere
+      }
+    end
+
+    defp ids(items), do: Enum.map(items, & &1.material.id)
+
+    test "a species' material: roles, places, duplicates folded under their original", ctx do
+      ws = Workbench.species_workspace(ctx.species.scientific_name)
+      items = Map.new(ws.material, &{&1.material.id, &1})
+
+      refute Map.has_key?(items, ctx.copy.id)
+      assert [%{id: copy_id}] = items[ctx.leaf_note.id].duplicates
+      assert copy_id == ctx.copy.id
+      assert items[ctx.leaf_note.id].places == [{:part, "leaf"}]
+      assert items[ctx.domatia_note.id].places == [{:character, "leaf.lower-surface.domatia"}]
+      assert items[ctx.mention.id].role == "mentions"
+      refute Map.has_key?(items, ctx.on_section.id)
+    end
+
+    test "a character's context: its material, then its parts', then the rest's count", ctx do
+      ws = Workbench.species_workspace(ctx.species.scientific_name)
+      context = Workbench.context(ws, {:character, "leaf.lower-surface.domatia"})
+
+      assert ids(context.material.here) == [ctx.domatia_note.id]
+      assert ids(context.material.above) == [ctx.leaf_note.id, ctx.lower_note.id]
+      # The acorn's and the mention: the rest of the species' material.
+      assert context.material.rest == 2
+    end
+
+    test "a part shows what is linked to it or under it, then above it", ctx do
+      ws = Workbench.species_workspace(ctx.species.scientific_name)
+
+      leaf = Workbench.context(ws, {:part, "leaf"})
+      assert ids(leaf.material.here) == [ctx.domatia_note.id, ctx.leaf_note.id, ctx.lower_note.id]
+      assert leaf.material.above == []
+
+      lower = Workbench.context(ws, {:part, "leaf.lower-surface"})
+      assert ids(lower.material.here) == [ctx.domatia_note.id, ctx.lower_note.id]
+      assert ids(lower.material.above) == [ctx.leaf_note.id]
+
+      assert MapSet.member?(ws.material_places, {:part, "leaf"})
+      assert MapSet.member?(ws.material_places, {:part, "acorn"})
+      refute MapSet.member?(ws.material_places, {:character, "plant.growth-form"})
+    end
+
+    test "the material entry has it all; other entries count it as the rest", ctx do
+      ws = Workbench.species_workspace(ctx.species.scientific_name)
+
+      assert length(Workbench.context(ws, {:entry, "material"}).material.here) == 5
+      assert Workbench.context(ws, {:entry, "range"}).material.rest == 5
+      assert Workbench.context(ws, nil).material.rest == 5
+    end
+
+    test "filters: role, never reviewed, set aside and keywords or a key", ctx do
+      items = Workbench.species_workspace(ctx.species.scientific_name).material
+      filter = Workbench.material_filter()
+
+      assert ids(Workbench.filter_material(items, %{filter | role: "mentions"})) ==
+               [ctx.mention.id]
+
+      refute ctx.mention.id in ids(Workbench.filter_material(items, %{filter | role: "about"}))
+
+      assert ids(Workbench.filter_material(items, %{filter | show: "unreviewed"})) ==
+               [ctx.mention.id]
+
+      assert ids(Workbench.filter_material(items, %{filter | show: "set_aside"})) ==
+               [ctx.acorn_aside.id]
+
+      assert ids(Workbench.filter_material(items, %{filter | keyword: "GLOSSY above"})) ==
+               [ctx.leaf_note.id]
+
+      # A duplicate's key finds the original it is folded under.
+      assert ids(Workbench.filter_material(items, %{filter | keyword: ctx.copy.external_key})) ==
+               [ctx.leaf_note.id]
+
+      assert length(Workbench.filter_material(items, filter)) == 5
+    end
+
+    test "a taxon's workspace lists only its own material", ctx do
+      section = Workbench.taxon_workspace([ctx.tree.subgenus.name, ctx.tree.section.name])
+      assert ids(section.material) == [ctx.on_section.id]
+
+      subsection =
+        Workbench.taxon_workspace([
+          ctx.tree.subgenus.name,
+          ctx.tree.section.name,
+          ctx.tree.subsection.name
+        ])
+
+      assert subsection.material == []
+    end
+
+    test "the index counts material about each species and taxon", ctx do
+      index = Workbench.index()
+      rows = Map.new(index.species, &{&1.name, &1})
+
+      assert rows[ctx.species.scientific_name].material ==
+               %{about: 5, new: 0, set_aside: 1, unreviewed: 0}
+
+      assert rows[ctx.species.scientific_name].mine
+      assert rows[ctx.other.scientific_name].material.unreviewed == 1
+
+      section = Enum.find(index.taxa, &(&1.taxon.id == ctx.tree.section.id))
+      assert section.material.about == 1
+    end
+
+    test "the palette finds material in its scope, and only there", ctx do
+      n = ctx.n
+
+      result = Workbench.lookup("glossy #{n}", {:species, ctx.species})
+      assert [%{type: :material, home: home} = hit] = result.material.items
+      assert hit.material.id == ctx.leaf_note.id
+      assert home == {:species, ctx.species.scientific_name}
+
+      # The other species' name scopes to it: its material only.
+      result = Workbench.lookup("#{ctx.other.scientific_name} #{n}", {:species, ctx.species})
+      assert ids_of(result.material.items) == [ctx.mention.id]
+
+      # A taxon scopes to its own material and its species'.
+      result = Workbench.lookup("#{ctx.tree.section.name} #{n}", :all)
+      found = ids_of(result.material.items)
+      assert ctx.on_section.id in found and ctx.leaf_note.id in found
+      refute ctx.nowhere.id in found
+
+      # Everything: material linked to nothing too, with no home.
+      assert [%{home: nil}] = Workbench.lookup("article's paragraph #{n}", :all).material.items
+
+      # Escaped, and every word must match.
+      assert Workbench.lookup("glossy% #{n}", :all).material.items == []
+      assert Workbench.lookup("glossy pale #{n}", :all).material.items == []
+    end
+
+    defp ids_of(items), do: Enum.map(items, & &1.material.id)
   end
 end

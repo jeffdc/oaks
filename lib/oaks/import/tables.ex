@@ -20,6 +20,8 @@ defmodule Oaks.Import.Tables do
   tables here.
   """
 
+  alias Oaks.Materials
+  alias Oaks.Materials.{Link, Material}
   alias Oaks.Sources.Source
   alias Oaks.Sources.SpeciesSource
   alias Oaks.Species.Name
@@ -123,6 +125,28 @@ defmodule Oaks.Import.Tables do
         refs: %{property_id: "properties", term_id: "terms"},
         immutable_on_update: [],
         prepare: fn changeset, _action -> Vocabulary.validate_term_mapping(changeset) end
+      },
+      %{
+        name: "materials",
+        schema: Material,
+        changeset: &Material.changeset/2,
+        refs: %{duplicate_of_id: "materials"},
+        immutable_on_update: [:external_key, :text],
+        prepare: fn changeset, _action -> Materials.validate_duplicate_of(changeset) end
+      },
+      %{
+        name: "material_links",
+        schema: Link,
+        changeset: &Link.changeset/2,
+        refs: %{
+          material_id: "materials",
+          species_id: "species",
+          taxon_id: "taxa",
+          character_id: "characters",
+          part_id: "parts"
+        },
+        immutable_on_update: [:material_id],
+        prepare: nil
       }
     ]
   end
@@ -132,10 +156,12 @@ defmodule Oaks.Import.Tables do
   def names, do: Enum.map(all(), & &1.name)
 
   @doc """
-  The fields a record of `table` may set: the schema's fields except `id`.
+  The fields a record of `table` may set: the schema's fields except `id`
+  and the timestamps, which the database's writes set.
   """
   @spec fields(t()) :: [atom()]
-  def fields(table), do: table.schema.__schema__(:query_fields) -- [:id]
+  def fields(table),
+    do: table.schema.__schema__(:query_fields) -- [:id, :inserted_at, :updated_at]
 
   # What Oaks.Taxonomy adds on top of the changeset: the rank rule on create
   # and update, and an update that changes the content stamps
