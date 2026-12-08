@@ -7,6 +7,7 @@ The plan for the first version of Jeff's [species workbench](workbench.md), on t
 - **In the app, editor-only,** under its own routes (`/workbench/…`), behind the login like every editing page. Its UI is simple and plain, as in the wireframes (`compendium-notes/workbench-session/wireframes.html`, local); it does not follow the public site's design system or component library (Jeff, 2026-12-02: function over form). Its own few components live with it.
 - **Built against today's tables** (Claude's call, delegated by Jeff 2026-12-02; reasoning below).
 - **Architecture groundwork's PR 6** (dropping the old columns) goes first (done: #60, 2026-12-02); the rule triage can run beside v1.
+- **Built on an integration branch, deployed at the end of step 2** (Jeff, 2026-12-07): every piece is built on its own branch from `workbench` and merged back after its reuse review and `make done-checks`; `workbench` takes main in by merge, never rebase, and Jeff previews it locally (`make dev BRANCH=workbench PORT=4460` on a fresh production copy). One PR to main once Jeff can read and write, at the end of step 2: until then anything entered in the local preview is not real work. Each load is rehearsed locally as its piece lands and runs against production after the deploy, dry-run first as always.
 - **Keyboard first:** outside a text field single keys are commands (S searches, as in gallformers), `Esc` leaves a field, `?` lists the keys. The full scheme is worked out in step 1 and grows with each step.
 - **Every load is an import,** dry run first, and Jeff reads the report before it applies. Schema changes are migrations.
 - **Material is private:** no public route or API returns it, and a test walks the router to prove it.
@@ -92,3 +93,4 @@ Approved with the plan (Jeff, 2026-12-02), and reflected in the [README](README.
 
 - The keyboard scheme in full (step 1).
 - Whether the daily sync also brings in Jeff's observations' photos as candidate exemplars (step 4).
+- A larger design pass on the workbench index page (Jeff, 2026-12-07); step 1 ships a stopgap: species with Oak Compendium text, a toggle for all, and recently opened.
