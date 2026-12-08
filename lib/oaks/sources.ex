@@ -9,6 +9,7 @@ defmodule Oaks.Sources do
   import Ecto.Query
 
   alias Ecto.Multi
+  alias Oaks.Claims
   alias Oaks.Like
   alias Oaks.Repo
   alias Oaks.Sources.{Source, SpeciesSource}
@@ -297,20 +298,30 @@ defmodule Oaks.Sources do
   end
 
   @doc """
-  Deletes a source. Returns an error changeset while species have data from it.
+  Deletes a source. Returns an error changeset while species have data from
+  it or it makes claims (`Oaks.Claims`).
   """
   @spec delete_source(Source.t()) :: {:ok, Source.t()} | {:error, Ecto.Changeset.t()}
   def delete_source(%Source{} = source) do
     Repo.transaction(fn ->
-      if Repo.exists?(from(ss in SpeciesSource, where: ss.source_id == ^source.id)) do
-        source
-        |> Ecto.Changeset.change()
-        |> Ecto.Changeset.add_error(:id, "has species data")
-        |> Repo.rollback()
-      else
-        delete_or_rollback(source)
+      cond do
+        Repo.exists?(from(ss in SpeciesSource, where: ss.source_id == ^source.id)) ->
+          refuse_delete(source, "has species data")
+
+        Claims.from_source?(source.id) ->
+          refuse_delete(source, "has claims")
+
+        true ->
+          delete_or_rollback(source)
       end
     end)
+  end
+
+  defp refuse_delete(source, message) do
+    source
+    |> Ecto.Changeset.change()
+    |> Ecto.Changeset.add_error(:id, message)
+    |> Repo.rollback()
   end
 
   defp delete_or_rollback(record) do

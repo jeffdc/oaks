@@ -6,7 +6,7 @@ defmodule Oaks.PartialDate do
   that store one.
 
   A date known to a year, a month or a day, as sources give them (`"1897"`,
-  `"1897-05"`, `"1897-05-14"`): a source's authored date, and later a claim's
+  `"1897-05"`, `"1897-05-14"`): a source's authored date and a claim's
   stated date.
 
   It is stored as the first day of the period it names plus its precision,
@@ -46,6 +46,39 @@ defmodule Oaks.PartialDate do
   def first_day?(%Date{}, :year), do: false
   def first_day?(%Date{day: day}, :month), do: day == 1
   def first_day?(%Date{}, :day), do: true
+
+  @doc """
+  Validates a stored partial date in a changeset: `date_field` and
+  `precision_field` are set together, and the date is the first day of its
+  precision's period. `what` names the date in the error ("the authored
+  date").
+  """
+  @spec validate(Ecto.Changeset.t(), atom(), atom(), String.t()) :: Ecto.Changeset.t()
+  def validate(changeset, date_field, precision_field, what) do
+    date = Ecto.Changeset.get_field(changeset, date_field)
+    precision = Ecto.Changeset.get_field(changeset, precision_field)
+
+    cond do
+      is_nil(date) and is_nil(precision) ->
+        changeset
+
+      Keyword.has_key?(changeset.errors, precision_field) ->
+        changeset
+
+      is_nil(date) or is_nil(precision) ->
+        Ecto.Changeset.add_error(changeset, precision_field, "must be set together with #{what}")
+
+      first_day?(date, precision) ->
+        changeset
+
+      true ->
+        Ecto.Changeset.add_error(
+          changeset,
+          date_field,
+          "must be the first day of its #{precision}"
+        )
+    end
+  end
 
   defp build(parts, precision) do
     with [year, month, day] when is_integer(year) and is_integer(month) and is_integer(day) <-

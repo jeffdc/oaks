@@ -20,6 +20,8 @@ defmodule Oaks.Import.Tables do
   tables here.
   """
 
+  alias Oaks.Claims
+  alias Oaks.Claims.{Claim, ClaimValue, ValueTag}
   alias Oaks.Materials
   alias Oaks.Materials.{Link, Material}
   alias Oaks.Sources.Source
@@ -125,6 +127,30 @@ defmodule Oaks.Import.Tables do
         refs: %{property_id: "properties", term_id: "terms"},
         immutable_on_update: [],
         prepare: fn changeset, _action -> Vocabulary.validate_term_mapping(changeset) end
+      },
+      %{
+        name: "claims",
+        schema: Claim,
+        changeset: &Claim.changeset/2,
+        refs: %{source_id: "sources", species_id: "species", character_id: "characters"},
+        immutable_on_update: [],
+        prepare: nil
+      },
+      %{
+        name: "claim_values",
+        schema: ClaimValue,
+        changeset: &ClaimValue.changeset/2,
+        refs: %{claim_id: "claims", term_id: "terms", relative_to_id: "species"},
+        immutable_on_update: [:claim_id],
+        prepare: fn changeset, _action -> Claims.validate_value(changeset) end
+      },
+      %{
+        name: "value_tags",
+        schema: ValueTag,
+        changeset: &ValueTag.changeset/2,
+        refs: %{claim_value_id: "claim_values"},
+        immutable_on_update: [],
+        prepare: nil
       },
       %{
         name: "materials",

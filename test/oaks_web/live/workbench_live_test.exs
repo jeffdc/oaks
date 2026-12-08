@@ -2,6 +2,7 @@ defmodule OaksWeb.WorkbenchLiveTest do
   use OaksWeb.ConnCase
 
   import Phoenix.LiveViewTest
+  import Oaks.ClaimsFixtures
   import Oaks.MaterialsFixtures
   import Oaks.SourcesFixtures
   import Oaks.SpeciesFixtures
@@ -548,6 +549,123 @@ defmodule OaksWeb.WorkbenchLiveTest do
 
       assert has_element?(view, "#context-panel", "Shown from the palette")
       assert has_element?(view, "#context-panel " <> item(ctx.tufts))
+    end
+  end
+
+  describe "claims" do
+    setup :register_and_log_in_user
+
+    setup %{species: species, source: source} do
+      domatia = Oaks.Vocabulary.get_character_by_key("leaf.lower-surface.domatia")
+      lower = Oaks.Vocabulary.get_character_by_key("leaf.lower-surface.domatia").part_id
+
+      vestiture =
+        character_fixture(
+          key: "leaf.lower-surface.vestiture",
+          label: "lower surface: vestiture",
+          part_id: lower,
+          position: 1
+        )
+
+      jeff =
+        Oaks.Sources.get_source_by_kind("jeff_research") ||
+          source_fixture(name: "Jeff Clark (field research)", kind: "jeff_research")
+
+      other = source_fixture(name: "Sibley #{System.unique_integer([:positive])}", kind: "book")
+
+      for {src, written} <- [{source, "yes"}, {other, "Yes"}, {jeff, "in some axils"}] do
+        claim_fixture(
+          source_id: src.id,
+          species_id: species.id,
+          character_id: domatia.id,
+          value_as_written: written
+        )
+      end
+
+      claim_fixture(
+        source_id: other.id,
+        species_id: species.id,
+        character_id: vestiture.id,
+        value_as_written: "glabrous beneath"
+      )
+
+      %{jeff: jeff, other: other}
+    end
+
+    test "a character groups its claims by value, Jeff's first, with its part's others folded",
+         %{conn: conn, species: species, source: source, other: other} do
+      path =
+        Workbench.species_path(
+          species.scientific_name,
+          {:character, "leaf.lower-surface.domatia"}
+        )
+
+      {:ok, view, _html} = live(conn, path)
+
+      html = view |> element("#context-panel") |> render()
+
+      [mine, yes] =
+        for value <- ["in some axils", "yes"],
+            do: :binary.match(html, ~s|data-claim-group="#{value}"|)
+
+      assert mine < yes
+
+      assert has_element?(view, ~s|[data-claim-group="yes"] summary|, "1 more say the same")
+      assert has_element?(view, ~s|[data-claim-group="yes"] [data-claim]|, source.name)
+      assert has_element?(view, ~s|[data-claim-group="yes"] [data-claim]|, other.name)
+
+      assert has_element?(view, "#part-claims summary", "1 claim)")
+      assert has_element?(view, "#part-claims", "glabrous beneath")
+    end
+
+    test "the navigator marks characters with claims", %{conn: conn, species: species} do
+      {:ok, view, _html} = live(conn, Workbench.species_path(species.scientific_name, nil))
+
+      assert has_element?(view, ~s|#navigator a[href$="c=leaf.lower-surface.domatia"]|, "◐")
+      assert has_element?(view, ~s|#navigator a[href$="c=leaf.lower-surface.vestiture"]|, "◐")
+    end
+
+    test "the palette finds a claim's words; Enter goes to its character", %{
+      conn: conn,
+      species: species
+    } do
+      {:ok, view, _html} = live(conn, ~p"/workbench")
+      render_hook(view, "wb:palette", %{})
+
+      html = view |> element("#palette form") |> render_change(%{q: "glabrous beneath"})
+      assert html =~ "Sources say"
+      assert html =~ "lower surface: vestiture"
+
+      view |> with_target("#palette") |> render_hook("choose", %{"peek" => false})
+
+      assert_redirect(
+        view,
+        Workbench.species_path(
+          species.scientific_name,
+          {:character, "leaf.lower-surface.vestiture"}
+        )
+      )
+    end
+
+    test "Shift+Enter shows a claim in a species' panel", %{conn: conn, species: species} do
+      {:ok, view, _html} = live(conn, Workbench.species_path(species.scientific_name, nil))
+      render_hook(view, "wb:palette", %{})
+      view |> element("#palette form") |> render_change(%{q: "axils"})
+      view |> with_target("#palette") |> render_hook("choose", %{"peek" => true})
+
+      assert has_element?(view, "#context-panel", "Shown from the palette")
+      assert has_element?(view, "#context-panel [data-claim]", "in some axils")
+    end
+
+    test "Jeff's research claims make a species worked on; the index sorts by claims", %{
+      conn: conn,
+      species: species
+    } do
+      {:ok, view, _html} = live(conn, ~p"/workbench")
+      assert has_element?(view, "tbody tr", species.scientific_name)
+
+      view |> element(~s|button[phx-value-by="claims"]|) |> render_click()
+      assert has_element?(view, "tbody tr:first-child", species.scientific_name)
     end
   end
 

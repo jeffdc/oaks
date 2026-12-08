@@ -1,6 +1,7 @@
 defmodule Oaks.WorkbenchTest do
   use Oaks.DataCase
 
+  import Oaks.ClaimsFixtures
   import Oaks.MaterialsFixtures
   import Oaks.SourcesFixtures
   import Oaks.SpeciesFixtures
@@ -143,9 +144,9 @@ defmodule Oaks.WorkbenchTest do
     test "marks the rows a description is placed at", %{species: species} do
       ws = Workbench.species_workspace(species.scientific_name)
 
-      assert ws.markers["leaf"] == :description
-      assert ws.markers["acorn"] == :description
-      assert ws.markers["plant.growth-form"] == :description
+      assert ws.markers["leaf"] == :others
+      assert ws.markers["acorn"] == :others
+      assert ws.markers["plant.growth-form"] == :others
       assert ws.markers["leaf.lower-surface"] == :none
       assert ws.markers["leaf.lower-surface.domatia"] == :none
     end
@@ -523,5 +524,161 @@ defmodule Oaks.WorkbenchTest do
     end
 
     defp ids_of(items), do: Enum.map(items, & &1.material.id)
+  end
+
+  describe "claims" do
+    setup :vocabulary
+
+    setup ctx do
+      species = species_fixture()
+      present = term_fixture(property_id: ctx.domatia.property_id, name: "present")
+
+      jeff =
+        Sources.get_source_by_kind("jeff_research") ||
+          source_fixture(name: "Jeff Clark (field research)", kind: "jeff_research")
+
+      [fna, sibley, flora] =
+        for name <- ~w(FNA Sibley Flora),
+            do: source_fixture(name: "#{name} #{System.unique_integer([:positive])}")
+
+      claim = fn source, character, written ->
+        claim_fixture(
+          source_id: source.id,
+          species_id: species.id,
+          character_id: character.id,
+          value_as_written: written
+        )
+      end
+
+      # Three say yes (one in other words' case and spacing), one says no.
+      yes = claim.(fna, ctx.domatia, "yes")
+      claim.(sibley, ctx.domatia, " YES ")
+      claim.(flora, ctx.domatia, "no")
+      mine = claim.(jeff, ctx.domatia, "in some axils")
+      claim_value_fixture(claim_id: yes.id, kind: "term", term_id: present.id)
+
+      %{species: species, jeff: jeff, fna: fna, sibley: sibley, flora: flora, mine: mine}
+    end
+
+    test "a character's claims are grouped by value, Jeff's own first", ctx do
+      ws = Workbench.species_workspace(ctx.species.scientific_name)
+      context = Workbench.context(ws, {:character, "leaf.lower-surface.domatia"})
+
+      assert [%{row: %{key: "leaf.lower-surface.domatia"}, oak_compendium: [], sources: groups}] =
+               context.claims.here
+
+      assert [
+               %{value: "in some axils", claims: [%{own: true}]},
+               %{value: "yes", claims: [first, second]},
+               %{value: "no", claims: [_]}
+             ] = groups
+
+      assert first.source.id == ctx.fna.id
+      assert first.values == ["present"]
+      assert second.source.id == ctx.sibley.id
+      assert context.claims.others == []
+    end
+
+    test "a character shows its part's other characters' claims; a part, all under it", ctx do
+      other =
+        character_fixture(
+          key: "leaf.lower-surface.vestiture",
+          label: "lower surface: vestiture",
+          part_id: ctx.lower.id,
+          position: 1
+        )
+
+      claim_fixture(
+        source_id: ctx.fna.id,
+        species_id: ctx.species.id,
+        character_id: other.id,
+        value_as_written: "glabrous"
+      )
+
+      ws = Workbench.species_workspace(ctx.species.scientific_name)
+
+      assert [%{row: %{key: "leaf.lower-surface.vestiture"}, sources: [%{value: "glabrous"}]}] =
+               Workbench.context(ws, {:character, "leaf.lower-surface.domatia"}).claims.others
+
+      assert ["leaf.lower-surface.domatia", "leaf.lower-surface.vestiture"] =
+               Enum.map(Workbench.context(ws, {:part, "leaf"}).claims.here, & &1.row.key)
+
+      assert Workbench.context(ws, {:entry, "range"}).claims == %{here: [], others: []}
+    end
+
+    test "markers: ● Oak Compendium has a claim, ◐ only others do, up the parts", ctx do
+      ws = Workbench.species_workspace(ctx.species.scientific_name)
+
+      assert ws.markers["leaf.lower-surface.domatia"] == :others
+      assert ws.markers["leaf.lower-surface"] == :others
+      assert ws.markers["acorn"] == :none
+
+      claim_fixture(
+        source_id: oak_compendium_fixture().id,
+        species_id: ctx.species.id,
+        character_id: ctx.domatia.id,
+        value_as_written: "present"
+      )
+
+      ws = Workbench.species_workspace(ctx.species.scientific_name)
+      assert ws.markers["leaf.lower-surface.domatia"] == :oak_compendium
+      assert ws.markers["leaf"] == :oak_compendium
+      assert ws.markers["plant"] == :none
+    end
+
+    test "the index counts claims, and Jeff's own sources' make a species his", ctx do
+      rows = Map.new(Workbench.index().species, &{&1.name, &1})
+
+      assert rows[ctx.species.scientific_name].claims == 4
+      assert rows[ctx.species.scientific_name].mine
+
+      only_others = species_fixture()
+      claim_fixture(species_id: only_others.id, source_id: ctx.fna.id)
+
+      rows = Map.new(Workbench.index().species, &{&1.name, &1})
+      refute rows[only_others.scientific_name].mine
+    end
+
+    test "the palette's sources say finds claims by their words, in scope", ctx do
+      result = Workbench.lookup("axils", {:species, ctx.species})
+
+      assert [%{type: :claim, place: {:character, "leaf.lower-surface.domatia"}} = hit] =
+               result.sources_say.items
+
+      assert hit.source.id == ctx.jeff.id
+      assert hit.label == "leaf › lower surface › lower surface: domatia"
+      assert Workbench.lookup("axils", {:species, species_fixture()}).sources_say.total == 0
+    end
+
+    test "value_text/3 writes terms, measures and relative values" do
+      measure = fn attrs ->
+        struct(Oaks.Claims.ClaimValue, Map.merge(%{kind: "measure", tags: []}, attrs))
+      end
+
+      assert Workbench.value_text(
+               measure.(%{abs_min: 2.0, min: 3.0, max: 4.0, abs_max: 5.0, unit: "cm"}),
+               %{},
+               %{}
+             ) ==
+               "(2) 3–4 (5) cm"
+
+      assert Workbench.value_text(measure.(%{min: 9.0, max: 9.0, unit: "mm"}), %{}, %{}) == "9 mm"
+      assert Workbench.value_text(measure.(%{max: 0.5, unit: "cm"}), %{}, %{}) == "to 0.5 cm"
+
+      assert Workbench.value_text(
+               measure.(%{abs_min: 0.0, min: 0.0, max: 0.0, abs_max: 2.0}),
+               %{},
+               %{}
+             ) == "0 (2)"
+
+      like = %Oaks.Claims.ClaimValue{
+        kind: "relative",
+        relation: "like_parent",
+        relative_to_id: 7,
+        tags: [%{tag: "shade"}]
+      }
+
+      assert Workbench.value_text(like, %{}, %{7 => "alba"}) == "like Q. alba [shade]"
+    end
   end
 end

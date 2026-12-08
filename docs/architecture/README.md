@@ -71,6 +71,7 @@ A Phoenix monolith: business logic in `lib/oaks/` as contexts, the web layer in 
 | `Oaks.Species` (+ `Name`) | Species, hybrids, placements, parent names resolved to keys, synonyms and common names as rows, the per-field source display rules, API maps; `Name` is one synonym or common name | `species`, `names` |
 | `Oaks.Sources` | Sources (with their kind and authored partial date) and each species' per-source text | `sources`, `species_sources` |
 | `Oaks.Vocabulary` (+ `Part`, `Property`, `Character`, `Term`, `TermMapping`) | The vocabulary trait claims are written in: parts (a tree), properties, characters (part × property), terms and source wordings mapped onto terms; the parts tree for the workbench's navigator | `parts`, `properties`, `characters`, `terms`, `term_mappings` |
+| `Oaks.Claims` (+ `Claim`, `ClaimValue`, `ValueTag`) | What sources say about species, claim by claim: a trait's value as written, its parsed values (a term, a measure, or a value relative to a hybrid's parents) and their tags; which values fit a character (`validate_value/1`, also the import's hook); whether claims are about a species or from a source, for the delete checks | `claims`, `claim_values`, `value_tags` |
 | `Oaks.Taxonomy` | Higher taxa (genus to complex): the tree, the rank rule, ancestry, subtree species counts | `taxa` |
 | `Oaks.Materials` (+ `Material`, `Link`) | Jeff's material, private to the workbench: his texts as written (iNat comments and ID remarks, manuscript paragraphs, review notes), immutable, with their triage state and duplicates, and what each is about or mentions (a species or taxon, optionally a part or character); whether anything points at a species or taxon, for the delete checks | `materials`, `material_links` |
 | `Oaks.Articles` | Articles, guides and their tags | `articles`, `article_tags` |
@@ -79,7 +80,7 @@ A Phoenix monolith: business logic in `lib/oaks/` as contexts, the web layer in 
 | `Oaks.Analytics` (+ `Rollup`) | Anonymized page views and their daily rollups | `page_views`, `daily_stats`, `daily_page_stats`, `daily_referrer_stats`, `daily_error_stats` |
 | `Oaks.Search` | Unified search across species, taxa and sources | none |
 | `Oaks.Stats` | Counts for the About page and API | none |
-| `Oaks.Workbench` (+ `Fields`) | The workbench's read models (the index, a species' and a taxon's workspace, the context panel and its material filters, the palette's lookup), composed from the other contexts' public functions; `Fields` is the one map from the old site fields to the vocabulary and the navigator's entries. With `OaksWeb.Workbench.*`, the only caller of `Oaks.Materials` | none |
+| `Oaks.Workbench` (+ `Fields`) | The workbench's read models (the index, a species' and a taxon's workspace, the context panel with its claims grouped by value and its material filters, the palette's lookup), composed from the other contexts' public functions; `Fields` is the one map from the old site fields to the vocabulary and the navigator's entries. With `OaksWeb.Workbench.*`, the only caller of `Oaks.Materials` | none |
 | `Oaks.Storage.Images` (+ the `Adapter` behaviour, `S3`, `Local`, `Variants`; there is no `Oaks.Storage` module) | Photo storage behind an adapter: S3 and CloudFront in prod, local disk in dev, a Mox mock in tests; libvips variants | none |
 | `Oaks.INaturalist` | iNat API client: observations, photos, licence mapping | none |
 | `Oaks.Release` | Migrations at boot, setup links for users | none |
@@ -106,6 +107,7 @@ flowchart LR
   Import --> Sources
   Import --> Taxonomy
   Import --> Vocabulary
+  Import --> Claims
   Import --> Materials
   Stats --> Species
   Stats --> Sources
@@ -114,15 +116,19 @@ flowchart LR
   Workbench --> Sources
   Workbench --> Taxonomy
   Workbench --> Vocabulary
+  Workbench --> Claims
   Workbench --> Materials
   Workbench --> Images
   Species --> Materials
   Taxonomy --> Materials
+  Species --> Claims
+  Sources --> Claims
+  Claims --> Vocabulary
   Release --> Accounts
   Release --> OaksWeb
 ```
 
-Species and Sources depend on each other (associations both ways, and each queries the other's table); names add more crossings: `Name`'s changeset queries `species_sources`, Sources calls `Name` directly, and a common name's composite foreign key cascades with its source data (rules.md, S1). Search and the import runner query and write other contexts' schemas through the Repo. Vocabulary depends on no other context, nor does Materials (its links hold species, taxa, parts and characters as plain ids, with no associations). Species and Taxonomy ask Materials whether anything is linked to a species or taxon before deleting it. Taxonomy reads species rows (species in a taxon, usage and subtree counts) but no longer writes them on a rename; Species asks Taxonomy for a taxon's ancestry and subtree, so the two contexts depend on each other's public functions. Stats and Workbench use only public functions. Nothing enforces the boundaries yet.
+Species and Sources depend on each other (associations both ways, and each queries the other's table); names add more crossings: `Name`'s changeset queries `species_sources`, Sources calls `Name` directly, and a common name's composite foreign key cascades with its source data (rules.md, S1). Search and the import runner query and write other contexts' schemas through the Repo. Vocabulary depends on no other context, nor does Materials (its links hold species, taxa, parts and characters as plain ids, with no associations). Claims holds sources, species, characters and terms as plain ids too, and asks Vocabulary for a character and its terms to check a value. Species and Taxonomy ask Materials whether anything is linked to a species or taxon before deleting it, and Species and Sources ask Claims whether claims are about a species or from a source. Taxonomy reads species rows (species in a taxon, usage and subtree counts) but no longer writes them on a rename; Species asks Taxonomy for a taxon's ancestry and subtree, so the two contexts depend on each other's public functions. Stats and Workbench use only public functions. Nothing enforces the boundaries yet.
 
 ## Data
 

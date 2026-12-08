@@ -1,0 +1,401 @@
+defmodule Oaks.ClaimsTest do
+  use Oaks.DataCase
+
+  import Oaks.ClaimsFixtures
+  import Oaks.SourcesFixtures
+  import Oaks.SpeciesFixtures
+  import Oaks.VocabularyFixtures
+
+  alias Oaks.Claims
+  alias Oaks.Claims.{Claim, ClaimValue}
+  alias Oaks.Repo
+  alias Oaks.Sources
+  alias Oaks.Species
+
+  defp measure_character,
+    do: character_fixture(property_id: property_fixture(kind: "measure", unit: "cm").id)
+
+  defp count_character, do: character_fixture(property_id: property_fixture(kind: "count").id)
+
+  describe "claims" do
+    test "a trait needs a character, and only a trait has one" do
+      base = %{
+        source_id: source_fixture().id,
+        species_id: species_fixture().id,
+        value_as_written: "x"
+      }
+
+      assert {:error, changeset} = Claims.create_claim(Map.put(base, :kind, "trait"))
+      assert %{character_id: ["is required for a trait"]} = errors_on(changeset)
+
+      assert {:error, changeset} =
+               Claims.create_claim(
+                 Map.merge(base, %{kind: "range", character_id: character_fixture().id})
+               )
+
+      assert %{character_id: ["is only for a trait"]} = errors_on(changeset)
+
+      assert {:ok, %Claim{kind: "range"}} = Claims.create_claim(Map.put(base, :kind, "range"))
+    end
+
+    test "need their value as written, a source and a species" do
+      assert {:error, changeset} = Claims.create_claim(%{kind: "trait"})
+
+      assert %{value_as_written: [_], source_id: [_], species_id: [_], character_id: [_]} =
+               errors_on(changeset)
+    end
+
+    test "take a stated date with its precision, and a certainty from 1 to 4" do
+      claim = claim_fixture(stated_date: ~D[1897-05-01], stated_precision: :month, certainty: 4)
+      assert Claim.certainty_label(claim.certainty) == "sure"
+
+      assert {:error, changeset} = Claims.create_claim(claim_attrs(stated_date: ~D[1897-05-01]))
+
+      assert %{stated_precision: ["must be set together with the stated date"]} =
+               errors_on(changeset)
+
+      assert {:error, changeset} =
+               Claims.create_claim(
+                 claim_attrs(stated_date: ~D[1897-05-14], stated_precision: :year)
+               )
+
+      assert %{stated_date: ["must be the first day of its year"]} = errors_on(changeset)
+
+      assert {:error, changeset} = Claims.create_claim(claim_attrs(certainty: 5))
+      assert %{certainty: [_]} = errors_on(changeset)
+    end
+
+    test "the table's CHECKs come back as changeset errors" do
+      valid = Claim.changeset(%Claim{}, claim_attrs([]))
+      assert valid.valid?
+
+      for {field, value, constraint_field} <- [
+            {:kind, "rumour", :kind},
+            {:character_id, nil, :character_id},
+            {:certainty, 9, :certainty},
+            {:stated_date, ~D[2000-01-01], :stated_precision}
+          ] do
+        assert {:error, changeset} =
+                 valid |> Ecto.Changeset.force_change(field, value) |> Repo.insert()
+
+        assert Map.has_key?(errors_on(changeset), constraint_field), inspect(field)
+      end
+    end
+
+    test "a species with claims about it can't be deleted" do
+      species = species_fixture()
+      claim_fixture(species_id: species.id)
+
+      assert {:error, changeset} = Species.delete_species(species)
+      assert {"has sources' claims about it", _} = changeset.errors[:base]
+    end
+
+    test "a species a hybrid's value is like can't be deleted" do
+      parent = species_fixture()
+      claim = claim_fixture()
+
+      claim_value_fixture(
+        claim_id: claim.id,
+        kind: "relative",
+        relation: "like_parent",
+        relative_to_id: parent.id
+      )
+
+      assert Claims.about_species?(parent.id)
+      assert {:error, _changeset} = Species.delete_species(parent)
+    end
+
+    test "a source with claims can't be deleted" do
+      source = source_fixture()
+      claim_fixture(source_id: source.id)
+
+      assert {:error, changeset} = Sources.delete_source(source)
+      assert %{id: ["has claims"]} = errors_on(changeset)
+    end
+  end
+
+  describe "values" do
+    test "a term must be a term of the character's property" do
+      character = character_fixture()
+      claim = claim_fixture(character_id: character.id)
+      own = term_fixture(property_id: character.property_id)
+
+      assert %ClaimValue{} =
+               claim_value_fixture(claim_id: claim.id, kind: "term", term_id: own.id)
+
+      assert {:error, changeset} =
+               Claims.create_value(%{
+                 claim_id: claim.id,
+                 position: 1,
+                 kind: "term",
+                 term_id: term_fixture().id
+               })
+
+      assert %{term_id: ["is a term of another property"]} = errors_on(changeset)
+    end
+
+    test "a claim holds several terms, or one measure, or one relative value" do
+      character = character_fixture()
+      claim = claim_fixture(character_id: character.id)
+
+      claim_value_fixture(
+        claim_id: claim.id,
+        kind: "term",
+        term_id: term_fixture(property_id: character.property_id).id
+      )
+
+      claim_value_fixture(
+        claim_id: claim.id,
+        position: 1,
+        kind: "term",
+        term_id: term_fixture(property_id: character.property_id).id
+      )
+
+      assert {:error, changeset} =
+               Claims.create_value(%{
+                 claim_id: claim.id,
+                 position: 2,
+                 kind: "relative",
+                 relation: "intermediate"
+               })
+
+      assert %{kind: ["a claim holds several terms, or one measure, or one relative value"]} =
+               errors_on(changeset)
+
+      measured = claim_fixture(character_id: measure_character().id)
+      claim_value_fixture(claim_id: measured.id, kind: "measure", min: 2, max: 4, unit: "cm")
+
+      assert {:error, changeset} =
+               Claims.create_value(%{
+                 claim_id: measured.id,
+                 position: 1,
+                 kind: "measure",
+                 min: 5,
+                 unit: "cm"
+               })
+
+      assert %{kind: [_]} = errors_on(changeset)
+    end
+
+    test "a measure fits a measure or count character, with a unit only for a measure" do
+      categorical = claim_fixture()
+
+      assert {:error, changeset} =
+               Claims.create_value(%{
+                 claim_id: categorical.id,
+                 position: 0,
+                 kind: "measure",
+                 min: 2
+               })
+
+      assert %{kind: ["a measure value doesn't fit a categorical character"]} =
+               errors_on(changeset)
+
+      measured = claim_fixture(character_id: measure_character().id)
+
+      assert {:error, changeset} =
+               Claims.create_value(%{claim_id: measured.id, position: 0, kind: "measure", min: 2})
+
+      assert %{unit: ["is required for a measure"]} = errors_on(changeset)
+
+      assert {:error, changeset} =
+               Claims.create_value(%{
+                 claim_id: measured.id,
+                 position: 0,
+                 kind: "measure",
+                 min: 2,
+                 unit: "yd"
+               })
+
+      assert %{unit: [_]} = errors_on(changeset)
+
+      counted = claim_fixture(character_id: count_character().id)
+
+      assert {:error, changeset} =
+               Claims.create_value(%{
+                 claim_id: counted.id,
+                 position: 0,
+                 kind: "measure",
+                 min: 2.5
+               })
+
+      assert %{min: ["a count is in whole numbers"]} = errors_on(changeset)
+
+      assert {:error, changeset} =
+               Claims.create_value(%{
+                 claim_id: counted.id,
+                 position: 0,
+                 kind: "measure",
+                 min: 2,
+                 unit: "cm"
+               })
+
+      assert %{unit: ["is not for a count"]} = errors_on(changeset)
+
+      assert %ClaimValue{abs_min: +0.0, max: 3.0} =
+               claim_value_fixture(
+                 claim_id: counted.id,
+                 kind: "measure",
+                 abs_min: 0,
+                 min: 1,
+                 max: 3
+               )
+    end
+
+    test "each kind sets only its own columns, a measure's numbers in order" do
+      claim = claim_fixture()
+      base = %{claim_id: claim.id, position: 0}
+
+      assert %{term_id: ["a term value needs its term"]} =
+               value_errors(Map.put(base, :kind, "term"))
+
+      assert %{min: ["is not for a term value"]} =
+               value_errors(Map.merge(base, %{kind: "term", term_id: term_fixture().id, min: 1}))
+
+      assert %{min: ["a measure needs a min or a max"]} =
+               value_errors(Map.put(base, :kind, "measure"))
+
+      assert %{min: ["must be in order: abs min, min, max, abs max"]} =
+               value_errors(Map.merge(base, %{kind: "measure", abs_min: 3, max: 2}))
+
+      assert %{relative_to_id: ["is required when like one parent"]} =
+               value_errors(Map.merge(base, %{kind: "relative", relation: "like_parent"}))
+
+      assert %{relative_to_id: ["is only for a value like one parent"]} =
+               value_errors(
+                 Map.merge(base, %{
+                   kind: "relative",
+                   relation: "intermediate",
+                   relative_to_id: species_fixture().id
+                 })
+               )
+
+      assert %{unit: ["is not for a relative value"]} =
+               value_errors(
+                 Map.merge(base, %{kind: "relative", relation: "beyond_parents", unit: "cm"})
+               )
+    end
+
+    test "the table's CHECKs come back as changeset errors" do
+      claim = claim_fixture(character_id: measure_character().id)
+
+      valid =
+        ClaimValue.changeset(%ClaimValue{}, %{
+          claim_id: claim.id,
+          position: 0,
+          kind: "measure",
+          min: 1,
+          unit: "cm"
+        })
+
+      assert valid.valid?
+
+      for {changes, field} <- [
+            {[kind: "size"], :kind},
+            {[kind: "term"], :term_id},
+            {[min: nil, max: nil], :min},
+            {[abs_max: 0.5], :min},
+            {[kind: "relative", min: nil, unit: nil, relation: "like_parent"], :relation},
+            {[relation: "sideways"], :relation}
+          ] do
+        changeset =
+          Enum.reduce(changes, valid, fn {f, v}, cs -> Ecto.Changeset.force_change(cs, f, v) end)
+
+        assert {:error, changeset} = Repo.insert(changeset)
+        assert Map.has_key?(errors_on(changeset), field), inspect(changes)
+      end
+    end
+
+    test "are unique by position on their claim, and tags by value" do
+      claim = claim_fixture(character_id: measure_character().id)
+      value = claim_value_fixture(claim_id: claim.id, kind: "measure", min: 1, unit: "cm")
+
+      assert {:error, changeset} =
+               %ClaimValue{}
+               |> ClaimValue.changeset(%{
+                 claim_id: claim.id,
+                 position: 0,
+                 kind: "measure",
+                 min: 1,
+                 unit: "cm"
+               })
+               |> Repo.insert()
+
+      assert %{position: ["is already a value of this claim"]} = errors_on(changeset)
+
+      assert {:ok, _tag} = Claims.create_tag(%{claim_value_id: value.id, tag: "young leaves"})
+
+      assert {:error, changeset} =
+               Claims.create_tag(%{claim_value_id: value.id, tag: "young leaves"})
+
+      assert %{tag: ["is already a tag of this value"]} = errors_on(changeset)
+    end
+  end
+
+  describe "reading" do
+    test "list_for_species/1 preloads values in order and their tags" do
+      claim = claim_fixture()
+      character = Oaks.Vocabulary.get_character(claim.character_id)
+      second = term_fixture(property_id: character.property_id)
+      first = term_fixture(property_id: character.property_id)
+      claim_value_fixture(claim_id: claim.id, position: 1, kind: "term", term_id: second.id)
+
+      value =
+        claim_value_fixture(claim_id: claim.id, position: 0, kind: "term", term_id: first.id)
+
+      Claims.create_tag(%{claim_value_id: value.id, tag: "shade"})
+
+      assert [%Claim{values: [%{term_id: t0, tags: [%{tag: "shade"}]}, %{term_id: t1}]}] =
+               Claims.list_for_species(claim.species_id)
+
+      assert {t0, t1} == {first.id, second.id}
+    end
+
+    test "count_by_species/0 counts each source's claims per species" do
+      species = species_fixture()
+      [a, b] = [source_fixture(), source_fixture()]
+      for _ <- 1..2, do: claim_fixture(species_id: species.id, source_id: a.id)
+      claim_fixture(species_id: species.id, source_id: b.id)
+
+      assert Claims.count_by_species()[species.id] == %{a.id => 2, b.id => 1}
+    end
+
+    test "search/2 matches every word in the value as written, escaping % and _" do
+      species = species_fixture()
+
+      hit =
+        claim_fixture(
+          species_id: species.id,
+          value_as_written: "Shallowly 3 lobed, 50% of leaves"
+        )
+
+      claim_fixture(species_id: species.id, value_as_written: "entire")
+      other = claim_fixture(value_as_written: "shallowly lobed")
+
+      assert [hit.id] ==
+               Enum.map(Claims.search(["lobed", "SHALLOWLY", "50%"], [species.id]), & &1.id)
+
+      assert [] = Claims.search(["5_%"], [species.id])
+      assert other.id in Enum.map(Claims.search(["shallowly", "lobed"], :all), & &1.id)
+      assert [] = Claims.search([], :all)
+    end
+  end
+
+  defp claim_attrs(attrs) do
+    Map.merge(
+      %{
+        kind: "trait",
+        value_as_written: "x",
+        source_id: source_fixture().id,
+        species_id: species_fixture().id,
+        character_id: character_fixture().id
+      },
+      Map.new(attrs)
+    )
+  end
+
+  defp value_errors(attrs) do
+    assert {:error, changeset} = Claims.create_value(attrs)
+    errors_on(changeset)
+  end
+end

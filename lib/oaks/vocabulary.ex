@@ -61,6 +61,22 @@ defmodule Oaks.Vocabulary do
     |> Repo.preload([:part, :property])
   end
 
+  @doc "The character with `id`, its part and property preloaded, or nil."
+  @spec get_character(integer()) :: Character.t() | nil
+  def get_character(id), do: Character |> Repo.get(id) |> Repo.preload([:part, :property])
+
+  @doc "The term with `id`, or nil."
+  @spec get_term(integer() | nil) :: Term.t() | nil
+  def get_term(nil), do: nil
+  def get_term(id), do: Repo.get(Term, id)
+
+  @doc "The terms with these ids, keyed by id."
+  @spec get_terms([integer()]) :: %{integer() => Term.t()}
+  def get_terms([]), do: %{}
+
+  def get_terms(ids),
+    do: from(t in Term, where: t.id in ^ids) |> Repo.all() |> Map.new(&{&1.id, &1})
+
   @doc """
   The characters whose label or key contains every word of `query`,
   case-insensitively, ordered by key, with part and property preloaded. The

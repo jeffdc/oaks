@@ -1,8 +1,8 @@
 defmodule OaksWeb.Workbench.IndexLive do
   @moduledoc """
   `/workbench`, the landing page: the species Jeff has opened lately, then
-  the species he has worked on (Oak Compendium has text for them, or his
-  material is about them; claims join with step 1's fourth PR), sorted by
+  the species he has worked on (Oak Compendium has text for them, his own
+  sources make claims about them, or his material is about them), sorted by
   what each has or by each count, with a toggle for all of them and a
   filter by name; below, the higher taxa with their material counts. Each row opens its workspace; the palette (`S`) is the main
   way to jump. A fuller design for this page is still to come (Jeff,
@@ -44,8 +44,9 @@ defmodule OaksWeb.Workbench.IndexLive do
   def handle_event("filter", %{"filter" => filter}, socket),
     do: {:noreply, assign(socket, :filter, filter)}
 
-  def handle_event("sort", %{"by" => by}, socket) when by in ~w(name has material new set_aside),
-    do: {:noreply, assign(socket, :sort, String.to_existing_atom(by))}
+  def handle_event("sort", %{"by" => by}, socket)
+      when by in ~w(name has claims material new set_aside),
+      do: {:noreply, assign(socket, :sort, String.to_existing_atom(by))}
 
   def handle_event("show", %{"which" => which}, socket) when which in ~w(mine all),
     do: {:noreply, assign(socket, :show, String.to_existing_atom(which))}
@@ -140,7 +141,14 @@ defmodule OaksWeb.Workbench.IndexLive do
               </button>
             </th>
             <th
-              :for={{by, label} <- [material: "material", new: "new", set_aside: "set aside"]}
+              :for={
+                {by, label} <- [
+                  claims: "claims",
+                  material: "material",
+                  new: "new",
+                  set_aside: "set aside"
+                ]
+              }
               class="py-1 pl-3 text-right font-semibold"
             >
               <button
@@ -164,6 +172,7 @@ defmodule OaksWeb.Workbench.IndexLive do
             <td class="py-0.5 text-right tabular-nums text-ink-2">
               {if row.mine, do: "✓", else: "–"} · {row.descriptions}
             </td>
+            <td class="py-0.5 pl-3 text-right tabular-nums text-ink-2">{row.claims}</td>
             <td class="py-0.5 pl-3 text-right tabular-nums text-ink-2">{row.material.about}</td>
             <td class="py-0.5 pl-3 text-right tabular-nums text-ink-2">{row.material.new}</td>
             <td class="py-0.5 pl-3 text-right tabular-nums text-ink-2">{row.material.set_aside}</td>
@@ -203,12 +212,19 @@ defmodule OaksWeb.Workbench.IndexLive do
     |> sort(sort)
   end
 
-  # By what each has: Oak Compendium's first, then by how many sources
-  # describe it, then by how much material is about it; or by one count.
+  # By what each has: Jeff's first, then by how many sources describe it,
+  # then by how many claims and how much material are about it; or by one
+  # count.
   defp sort(rows, :name), do: rows
 
   defp sort(rows, :has),
-    do: Enum.sort_by(rows, &{not &1.mine, -&1.descriptions, -&1.material.about, &1.name})
+    do:
+      Enum.sort_by(
+        rows,
+        &{not &1.mine, -&1.descriptions, -&1.claims, -&1.material.about, &1.name}
+      )
+
+  defp sort(rows, :claims), do: Enum.sort_by(rows, &{-&1.claims, &1.name})
 
   defp sort(rows, count),
     do: Enum.sort_by(rows, &{-Map.fetch!(&1.material, count(count)), &1.name})
