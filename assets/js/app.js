@@ -149,7 +149,8 @@ const Hooks = {
   // data-keys and is the same one the ? list shows). On the page, outside a
   // text field and with no Cmd, Ctrl or Alt: S opens the palette, ? the key
   // list, Down/Up and j/k select the navigator's next or previous row,
-  // Enter selects the focused row, Esc closes what is open or clears the
+  // Enter selects the focused row, f shows the next traits filter (on a
+  // page with a navigator), Esc closes what is open or clears the
   // selection (the server decides).
   // In the palette's field: Down/Up move, Enter goes (a command is a link,
   // clicked here so its tab opens from the key press), Shift+Enter shows
@@ -190,6 +191,14 @@ const Hooks = {
       if (action === "palette") { e.preventDefault(); this.pushEvent("wb:palette", {}) }
       else if (action === "keys") { e.preventDefault(); this.pushEvent("wb:keys", {}) }
       else if (action === "escape") { this.pushEvent("wb:escape", {}) }
+      else if (action === "filter") {
+        // The rows change, so j/k start again from the selected row.
+        if (document.getElementById("navigator")) {
+          e.preventDefault()
+          document.activeElement?.closest("[data-nav-row]")?.blur()
+          this.pushEvent("wb:filter", {})
+        }
+      }
       else if (action === "next" || action === "prev") { this.move(e, action === "next" ? 1 : -1) }
       else if (action === "select") {
         const row = document.activeElement?.closest("[data-nav-row]")

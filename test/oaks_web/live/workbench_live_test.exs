@@ -154,6 +154,28 @@ defmodule OaksWeb.WorkbenchLiveTest do
       refute has_element?(view, ~s|#navigator a[href$="domatia"]|, "(advanced)")
     end
 
+    test "has data opens the parts the selection is in", %{conn: conn, species: species} do
+      {:ok, view, _html} =
+        live(conn, Workbench.species_path(species.scientific_name, {:part, "leaf"}))
+
+      assert has_element?(view, ~s|#navigator a[href$="c=leaf.lower-surface.domatia"]|)
+      assert has_element?(view, ~s|#navigator a[href$="p=leaf.lower-surface"]|)
+    end
+
+    test "f shows the next traits filter", %{conn: conn, species: species} do
+      {:ok, view, _html} = live(conn, Workbench.species_path(species.scientific_name, nil))
+      assert has_element?(view, ~s|button[phx-value-show="data"][aria-pressed="true"]|)
+
+      render_hook(view, "wb:filter", %{})
+      assert has_element?(view, ~s|button[phx-value-show="all"][aria-pressed="true"]|)
+
+      render_hook(view, "wb:filter", %{})
+      assert has_element?(view, ~s|button[phx-value-show="empty"][aria-pressed="true"]|)
+
+      render_hook(view, "wb:filter", %{})
+      assert has_element?(view, ~s|button[phx-value-show="data"][aria-pressed="true"]|)
+    end
+
     test "the opened species is named for the recent list", %{conn: conn, species: species} do
       {:ok, view, _html} = live(conn, Workbench.species_path(species.scientific_name, nil))
       assert has_element?(view, ~s|#workbench[data-opened="#{species.scientific_name}"]|)

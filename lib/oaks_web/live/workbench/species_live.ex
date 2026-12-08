@@ -63,6 +63,12 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   def handle_event("nav_filter", %{"show" => show}, socket) when show in ~w(data all empty),
     do: {:noreply, assign(socket, :nav_filter, String.to_existing_atom(show))}
 
+  # The `f` key (OaksWeb.Workbench.Keys): the next traits filter.
+  def handle_event("wb:filter", _params, socket) do
+    next = %{data: :all, all: :empty, empty: :data}
+    {:noreply, update(socket, :nav_filter, &Map.fetch!(next, &1))}
+  end
+
   @doc """
   The palette's choice (`OaksWeb.Workbench.Shell`): an item on this
   species is patched in rather than remounted; a peek shows a description,
@@ -234,6 +240,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
               {label}
             </button><span :if={show != :empty}> · </span>
           <% end %>
+          <OaksWeb.Workbench.Layouts.kbd>f</OaksWeb.Workbench.Layouts.kbd>
         </span>
       </h4>
       <.nav_row
@@ -282,17 +289,20 @@ defmodule OaksWeb.Workbench.SpeciesLive do
 
   # The traits outline: what has data (a description, later a claim or
   # material), all of it, or what has nothing. Has data keeps the parts
-  # above what it shows, as headings, and always the selected row; empty
-  # keeps every part.
+  # above what it shows, as headings, the selected row, and every row in
+  # the parts the selection is in; empty keeps every part.
   defp visible_rows(workspace, :all, _selection), do: workspace.outline
 
   defp visible_rows(workspace, :empty, _selection),
     do: Enum.filter(workspace.outline, &(&1.type == :part or workspace.markers[&1.key] == :none))
 
   defp visible_rows(workspace, :data, selection) do
+    open = open_parts(workspace.outline, selection)
+
     shown =
       for row <- workspace.outline,
-          workspace.markers[row.key] != :none or {row.type, row.key} == selection,
+          workspace.markers[row.key] != :none or {row.type, row.key} == selection or
+            Enum.any?(row.chain, &(&1.key in open)),
           into: MapSet.new(),
           do: row
 
@@ -303,6 +313,17 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       &(MapSet.member?(shown, &1) or (&1.type == :part and MapSet.member?(above, &1.key)))
     )
   end
+
+  # The parts the selection is in, whose rows "has data" opens: select leaf,
+  # or anything under it, and all of leaf's parts and characters show.
+  defp open_parts(outline, {type, key}) when type in [:part, :character] do
+    case Enum.find(outline, &(&1.type == type and &1.key == key)) do
+      nil -> []
+      row -> Enum.map(row.chain, & &1.key)
+    end
+  end
+
+  defp open_parts(_outline, _selection), do: []
 
   defp advanced?(%{type: :character, item: %{property: %{advanced: true}}}), do: true
   defp advanced?(_row), do: false

@@ -42,6 +42,13 @@ defmodule OaksWeb.Workbench.Keys do
     },
     %{
       in: :page,
+      keys: ["f"],
+      match: ["f"],
+      action: "filter",
+      does: "Show the next traits filter: has data, all, empty"
+    },
+    %{
+      in: :page,
       keys: ["Esc"],
       match: ["Escape"],
       action: "escape",
