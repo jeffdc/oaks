@@ -95,7 +95,7 @@ defmodule Oaks.Import do
   def private_tables(_body), do: []
 
   @doc """
-  Looks an import up in the ledger:`{:already_applied, entry}` if this body
+  Looks an import up in the ledger: `{:already_applied, entry}` if this body
   was applied (or its `import_id` was, with this body),
   `{:error, :import_id_conflict}` if its `import_id` was applied with another
   body, `:not_applied` otherwise. `dry_run/2` and `apply/3` check this
