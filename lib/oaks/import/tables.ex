@@ -24,6 +24,8 @@ defmodule Oaks.Import.Tables do
   alias Oaks.Claims.{Claim, ClaimValue, ValueTag}
   alias Oaks.Materials
   alias Oaks.Materials.{Link, Material}
+  alias Oaks.Sections
+  alias Oaks.Sections.{Section, SectionTag}
   alias Oaks.Sources.Source
   alias Oaks.Sources.SpeciesSource
   alias Oaks.Species.Name
@@ -173,6 +175,22 @@ defmodule Oaks.Import.Tables do
         },
         immutable_on_update: [:material_id],
         prepare: nil
+      },
+      %{
+        name: "sections",
+        schema: Section,
+        changeset: &Section.changeset/2,
+        refs: %{source_id: "sources", species_id: "species", taxon_id: "taxa"},
+        immutable_on_update: [:external_key, :source_id, :species_id, :taxon_id, :provenance],
+        prepare: fn changeset, _action -> Sections.validate_source(changeset) end
+      },
+      %{
+        name: "section_tags",
+        schema: SectionTag,
+        changeset: &SectionTag.changeset/2,
+        refs: %{section_id: "sections"},
+        immutable_on_update: [:section_id],
+        prepare: nil
       }
     ]
   end
@@ -199,12 +217,13 @@ defmodule Oaks.Import.Tables do
   def private?(name), do: name in @private
 
   @doc """
-  The fields a record of `table` may set: the schema's fields except `id`
-  and the timestamps, which the database's writes set.
+  The fields a record of `table` may set: the schema's fields except `id`,
+  the timestamps, which the database's writes set, and a section's
+  `lock_version`, which only the workbench's saves move.
   """
   @spec fields(t()) :: [atom()]
   def fields(table),
-    do: table.schema.__schema__(:query_fields) -- [:id, :inserted_at, :updated_at]
+    do: table.schema.__schema__(:query_fields) -- [:id, :inserted_at, :updated_at, :lock_version]
 
   # What Oaks.Taxonomy adds on top of the changeset: the rank rule on create
   # and update, and an update that changes the content stamps

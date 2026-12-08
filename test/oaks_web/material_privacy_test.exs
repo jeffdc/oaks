@@ -6,7 +6,9 @@ defmodule OaksWeb.MaterialPrivacyTest do
   The walk builds a world from fixtures with one material whose every
   text column (text, URL, location, Jeff's and the community's IDs, key)
   carries a unique marker, linked about a species, a
-  taxon and a character, then requests every GET route in the router,
+  taxon and a character, and a passage of it holding the marker cited by an
+  Oak Compendium conclusion and section (step 2: a citation's quote is
+  material text), then requests every GET route in the router,
   logged out and logged in (and with an agent token on the private API),
   its parameters filled from that world, with a word of the text as `q` on
   search routes. The marker is never in a request, so a page that echoes
@@ -27,7 +29,10 @@ defmodule OaksWeb.MaterialPrivacyTest do
   import Phoenix.LiveViewTest
   import Oaks.AccountsFixtures
   import Oaks.ArticlesFixtures
+  import Oaks.CitationsFixtures
+  import Oaks.ClaimsFixtures
   import Oaks.MaterialsFixtures
+  import Oaks.SectionsFixtures
   import Oaks.SourcesFixtures
   import Oaks.SpeciesFixtures
   import Oaks.TaxonomyFixtures
@@ -64,6 +69,15 @@ defmodule OaksWeb.MaterialPrivacyTest do
       species_id: species.id,
       character_id: character.id
     )
+
+    # Citations quote material: a passage holding the marker, cited by a
+    # conclusion and by a section of the species.
+    conclusion = conclusion_fixture(species_id: species.id, character_id: character.id)
+    section = section_fixture(species_id: species.id)
+
+    for citer <- [%{claim_id: conclusion.id}, %{section_id: section.id}] do
+      citation_fixture(Map.merge(citer, %{material_id: material.id, quote: marker, hint: 0}))
+    end
 
     user = user_fixture()
     {token, _} = api_token_fixture(user)

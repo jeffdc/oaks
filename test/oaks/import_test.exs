@@ -3,6 +3,7 @@ defmodule Oaks.ImportTest do
 
   import Oaks.ClaimsFixtures
   import Oaks.MaterialsFixtures
+  import Oaks.SourcesFixtures
   import Oaks.SpeciesFixtures
   import Oaks.TaxonomyFixtures
   import Oaks.VocabularyFixtures
@@ -14,6 +15,8 @@ defmodule Oaks.ImportTest do
   alias Oaks.Materials
   alias Oaks.Materials.{Link, Material}
   alias Oaks.Repo
+  alias Oaks.Sections
+  alias Oaks.Sections.Section
   alias Oaks.Sources
   alias Oaks.Sources.Source
   alias Oaks.Sources.SpeciesSource
@@ -1409,6 +1412,128 @@ defmodule Oaks.ImportTest do
              ] = errors(body) |> Enum.sort_by(&{&1.table, &1.index, &1.field})
 
       assert Repo.aggregate(from(c in Claim, where: c.species_id == ^ctx.species.id), :count) == 1
+    end
+  end
+
+  describe "sections" do
+    setup do
+      %{
+        oak_compendium: oak_compendium_fixture(),
+        species: species_fixture(),
+        taxon: taxon_fixture()
+      }
+    end
+
+    defp sections_body(n, ctx) do
+      %{
+        "import_id" => "sections-#{n}",
+        "sections" => [
+          %{
+            "$ref" => "s:leaves",
+            "source_id" => %{"$find" => %{"kind" => "oak_compendium"}},
+            "species_id" => %{"$find" => %{"scientific_name" => ctx.species.scientific_name}},
+            "text" => "Leaves 8–15 cm, lobes 5–7.\r\nSinuses deep.",
+            "position" => 2,
+            "provenance" => "site_text_2026_11",
+            "agent_text" => true,
+            "external_key" => "site-2026-11:species:#{n}:leaves"
+          },
+          %{
+            "$ref" => "s:overview",
+            "source_id" => ctx.oak_compendium.id,
+            "taxon_id" => %{"$find" => %{"level" => "subgenus", "name" => ctx.taxon.name}},
+            "text" => "An overview.",
+            "position" => 0,
+            "provenance" => "site_text_2026_11",
+            "external_key" => "site-2026-11:taxon:#{n}"
+          }
+        ],
+        "section_tags" => [
+          %{"section_id" => %{"$ref" => "s:leaves"}, "tag" => "leaves"},
+          %{"section_id" => %{"$ref" => "s:overview"}, "tag" => "overview"}
+        ]
+      }
+    end
+
+    test "sections and their tags create together, and are already applied when re-sent", ctx do
+      n = System.unique_integer([:positive])
+      body = sections_body(n, ctx)
+      {report, _digest} = dry_run!(body)
+
+      assert report.summary == %{
+               "sections" => %{create: 2, update: 0, unchanged: 0},
+               "section_tags" => %{create: 2, update: 0, unchanged: 0}
+             }
+
+      refute Sections.about?({:species, ctx.species.id})
+      apply!(body)
+
+      assert [%Section{text: "Leaves 8–15 cm, lobes 5–7.\nSinuses deep.", agent_text: true} = s] =
+               Sections.list_for({:species, ctx.species.id})
+
+      assert [%{tag: "leaves"}] = s.tags
+      assert [%Section{tags: [%{tag: "overview"}]}] = Sections.list_for({:taxon, ctx.taxon.id})
+      assert {:already_applied, _} = Import.dry_run(body, hash(body))
+    end
+
+    test "update by $find on their natural keys; the subject and key can't change", ctx do
+      n = System.unique_integer([:positive])
+      apply!(sections_body(n, ctx))
+      key = "site-2026-11:species:#{n}:leaves"
+
+      body = %{
+        "sections" => [%{"$find" => %{"external_key" => key}, "agent_text" => false}],
+        "section_tags" => [
+          %{
+            "$find" => %{
+              "section_id" => %{"$find" => %{"external_key" => key}},
+              "tag" => "leaves"
+            },
+            "tag" => "leaf"
+          }
+        ]
+      }
+
+      apply!(body)
+
+      assert [%Section{agent_text: false, tags: [%{tag: "leaf"}]}] =
+               Sections.list_for({:species, ctx.species.id})
+
+      assert [%{table: "sections", field: "species_id"}, %{field: "species_id"}] =
+               errors(%{
+                 "sections" => [
+                   %{"$find" => %{"external_key" => key}, "species_id" => species_fixture().id}
+                 ]
+               })
+    end
+
+    test "a section's rules are record errors: one subject, Oak Compendium's only", ctx do
+      body = %{
+        "sections" => [
+          %{
+            "source_id" => ctx.oak_compendium.id,
+            "species_id" => ctx.species.id,
+            "taxon_id" => ctx.taxon.id,
+            "position" => 0,
+            "provenance" => "typed"
+          },
+          %{
+            "source_id" => source_fixture().id,
+            "species_id" => ctx.species.id,
+            "position" => 0,
+            "provenance" => "typed"
+          }
+        ]
+      }
+
+      assert [
+               %{table: "sections", index: 0, field: "species_id"},
+               %{table: "sections", index: 1, field: "source_id"}
+             ] = errors(body) |> Enum.sort_by(&{&1.index, &1.field})
+
+      # The lock is the workbench's: an import can't set it.
+      locked = put_in(body, ["sections", Access.at(0), "lock_version"], 5)
+      assert [%{field: "lock_version", message: "is not a field of sections"}] = errors(locked)
     end
   end
 end

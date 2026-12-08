@@ -110,12 +110,14 @@ Tests use a **separate test database** (`priv/oaks_test.sqlite`) that is:
 
 ### Fixtures
 
-Test fixtures live in `test/support/fixtures/`, one module per context: `Oaks.AccountsFixtures`, `Oaks.AnalyticsFixtures`, `Oaks.ArticlesFixtures`, `Oaks.ClaimsFixtures`, `Oaks.MaterialsFixtures`, `Oaks.SourcesFixtures`, `Oaks.SpeciesFixtures`, `Oaks.TaxonomyFixtures` and `Oaks.VocabularyFixtures`. `DataCase` and `ConnCase` don't import them; each test file imports the ones it uses:
+Test fixtures live in `test/support/fixtures/`, one module per context: `Oaks.AccountsFixtures`, `Oaks.AnalyticsFixtures`, `Oaks.ArticlesFixtures`, `Oaks.CitationsFixtures`, `Oaks.ClaimsFixtures`, `Oaks.MaterialsFixtures`, `Oaks.SectionsFixtures`, `Oaks.SourcesFixtures`, `Oaks.SpeciesFixtures`, `Oaks.TaxonomyFixtures` and `Oaks.VocabularyFixtures`. `DataCase` and `ConnCase` don't import them; each test file imports the ones it uses:
 
 ```elixir
 import Oaks.SourcesFixtures
 import Oaks.SpeciesFixtures
 ```
+
+A context write that takes a scope gets an editor's from `AccountsFixtures.editor_scope_fixture/0`, as the claims, sections and citations fixtures do.
 
 A fixture merges the attrs it's given over defaults with a unique name (`System.unique_integer([:positive])`) and inserts through the context's create function, so it runs the same changeset production does:
 

@@ -689,6 +689,18 @@ defmodule Oaks.WorkbenchTest do
       assert Workbench.context(ws, {:entry, "range"}).claims == %{here: [], others: []}
     end
 
+    test "a conclusion shows its values, with nothing as written", ctx do
+      conclusion = conclusion_fixture(species_id: ctx.species.id, character_id: ctx.domatia.id)
+      [term | _] = Oaks.Vocabulary.list_terms(ctx.domatia.property_id)
+      claim_value_fixture(claim_id: conclusion.id, kind: "term", term_id: term.id)
+
+      ws = Workbench.species_workspace(ctx.species.scientific_name)
+      context = Workbench.context(ws, {:character, "leaf.lower-surface.domatia"})
+
+      assert [%{oak_compendium: [%{value: shown, claims: [item]}]}] = context.claims.here
+      assert {shown, item.as_written} == {term.name, nil}
+    end
+
     test "markers: ● Oak Compendium has a claim, ◐ only others do, up the parts", ctx do
       ws = Workbench.species_workspace(ctx.species.scientific_name)
 
@@ -696,12 +708,7 @@ defmodule Oaks.WorkbenchTest do
       assert ws.markers["leaf.lower-surface"] == :others
       assert ws.markers["acorn"] == :none
 
-      claim_fixture(
-        source_id: oak_compendium_fixture().id,
-        species_id: ctx.species.id,
-        character_id: ctx.domatia.id,
-        value_as_written: "present"
-      )
+      conclusion_fixture(species_id: ctx.species.id, character_id: ctx.domatia.id)
 
       ws = Workbench.species_workspace(ctx.species.scientific_name)
       assert ws.markers["leaf.lower-surface.domatia"] == :oak_compendium
