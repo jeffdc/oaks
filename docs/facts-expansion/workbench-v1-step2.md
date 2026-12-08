@@ -155,13 +155,15 @@ Today's Oak Compendium text becomes Oak Compendium sections, `import_id` `workbe
 
 `Tables.fields/1` also drops `lock_version`. Citations are not importable in step 2.
 
-**Each record:** `source_id` `{"$find": {"kind": "oak_compendium"}}`; the species by `scientific_name` or the taxon by `level` and `name`; `text` exactly as stored today (the source rows are already trimmed); `position` the field's place in `Workbench.Fields.fields/0` (the source forms' order), 0 for a taxon; `provenance` `site_text_2026_11`; `agent_text` per the rule below; `external_key` `site-2026-11:species:<scientific_name>:<field>` or `site-2026-11:taxon:<level>:<name>`. One tag per section: the field's column name (`leaves`, `growth_habit`, `miscellaneous`), and for a taxon `content` (open point 6). Sections and tags go in one body, so they apply together.
+**Each record:** `source_id` `{"$find": {"kind": "oak_compendium"}}`; the species by `scientific_name` or the taxon by `level` and `name`; `text` exactly as stored today (the source rows are already trimmed); `position` the field's place in `Workbench.Fields.fields/0` (the source forms' order), 0 for a taxon; `provenance` `site_text_2026_11`; `agent_text` per the rule below; `external_key` `site-2026-11:species:<scientific_name>:<field>` or `site-2026-11:taxon:<level>:<name>`. One tag per section: the field's column name (`leaves`, `growth_habit`, `miscellaneous`), and for a taxon `overview` (Jeff, 2026-12-08). Sections and tags go in one body, so they apply together.
 
 **Agent text, by field.** The 2026-11 pass loaded agent-condensed text on 2026-11-20 (`compendium-notes/sql/oak_compendium_update.sql`, built from `data/dbfields/<id>.json`, after backing up the source-3 rows to `data/backup_species_sources_src3_20261119.json`), then rolled most long prose back the same day (`sql/rollback_long_prose.sql`, 228 updates, leaving short text, count lines and the 12 taxon pages). So, per field, comparing today's text (trimmed) with:
 
 1. the pre-load backup's text: equal, it is Jeff's (unflagged);
 2. what the load left: the `dbfields` value, replaced by the rollback's `SET` value where the rollback applied (parse its `UPDATE ... SET <field> = '<new>' ... AND <field> = '<old>'` statements, `''` unescaped): equal, it is agent text (flagged);
 3. neither: edited on the site after the load, so Jeff's (unflagged).
+
+**Count lines are Jeff's** (Jeff, 2026-12-08: facts transcribed from his data, his claims, not the agent's). A field that is only a "Lobes per side" or "Teeth per side" line, or such a line ahead of Jeff's earlier text, is unflagged whatever rule 2 says; a field whose count line is followed by agent text stays flagged.
 
 Jeff's × *fontana* edit (Laughlin's description) is identified safely by this rule: its six edited fields (growth habit, leaves, fruits, bark, twigs, buds) fall under 3; its miscellaneous field is still the load's text and is flagged. The fields of the rows the pass didn't touch (no `dbfields` file: × *asheana*, × *ashei*, × *brittonii*, × *harbisonii*, × *joorii*, × *raineri*) fall under 1 or 3. The 12 taxon pages equal their `dbfields` content and were empty before: all flagged.
 
@@ -173,8 +175,8 @@ Jeff's × *fontana* edit (Laughlin's description) is identified safely by this r
 | species sections by field | 305: range 45, growth habit 23, leaves 71, flowers 5, fruits 28, bark 22, twigs 25, buds 31, habitat 13, miscellaneous 42 |
 | taxon sections | 12 (Albae, Cerris, Coccineae, Cyclobalanopsis, Ilex, Lobatae, Palustres, Ponticae, Prinoideae, Protobalanus, Quercus, Virentes) |
 | sections and tags | 317 and 317 |
-| flagged `agent_text` | 209: 12 taxon pages, 171 species fields as loaded, 26 as the rollback left them (22 a count line alone, 4 a count line ahead of Jeff's earlier text); 25 flagged fields in all are only a count line (open point 1) |
-| Jeff's, unflagged | 108: 18 unchanged since before the load, 90 edited on the site since, on 22 species (× *fontana*'s six among them; open point 2) |
+| flagged `agent_text` | 180: 209 by rules 1–3 (12 taxon pages, 171 species fields as loaded, 26 as the rollback left them), less the 25 count-line-only fields and the 4 count lines ahead of Jeff's earlier text, which are his; the script confirms the split |
+| Jeff's, unflagged | 137: 18 unchanged since before the load, 90 edited on the site since on 22 species (× *fontana*'s six among them; all Jeff's writing, Jeff 2026-12-08), and 29 count-line fields |
 
 **The script** is throwaway, outside git: `compendium-notes/workbench-session/loads/sections.py`, beside step 1's. It reads a fresh production copy read-only (`make download-db`, the text the sections must equal), the backup JSON, `data/dbfields/` and `sql/rollback_long_prose.sql`, and writes `sections.json` (the body, sent byte for byte) and `sections.summary.md` for Jeff: the counts above, every unflagged field listed by species and field with its rule (1 or 3), the 25 count-line fields, ten sampled records per category, and every assumption. It is rehearsed against the local preview on a fresh production copy (dry run, apply, then *nigra*, × *fontana* and sect. *Lobatae* looked at in the writing view), so the usability round has real sections. In production it runs after the deploy, after step 1's loads that haven't run there yet (material, then the spreadsheet), dry-run first for Jeff to read. The body is rebuilt from a new copy if source-3 text changed on the site since it was built; the import can't see such a change, since it only creates.
 
@@ -223,11 +225,11 @@ The usability round will move these; each lives in one place, with no logic in t
 | The three-pane widths | the species page's layout only |
 | Certainty's words | `Claim`'s `@certainties` |
 
-## 10. Open points for Jeff
+## 10. Settled with Jeff (2026-12-08)
 
-1. **Count lines.** 25 Oak Compendium fields are only a "Lobes per side" or "Teeth per side" line the 2026-11 pass wrote from his counts, and 7 more start with one. They are flagged as agent text by default, since the words aren't his; they repeat his count claims, so he may prefer to drop them. Flag them, or not?
-2. **The 90 later edits.** 90 fields on 22 species changed on the site after the 2026-11-20 load (× *fontana*'s six among them) and load as his. The summary lists them; is any of them agent text pasted in by hand?
-3. **Citing a source's description.** `species_sources` text isn't a claim, so a citation can't point at it. Proposed: select words in a description and press `c`, which makes a claim of that source for the character with those words verbatim (`value_as_written` and `quote`) and cites it; the claim outlives the move off `species_sources`. It creates sources' claims from the workbench, which step 2 otherwise doesn't. Agree, or cite descriptions another way?
-4. **"Use" also cites** the claim it copied. Keep, or copy only?
-5. **Two copies of Oak Compendium's prose.** After the load, the site shows `species_sources` and the workbench edits sections; an edit on the public source form won't reach the sections. Edit Oak Compendium's prose only in the workbench from the load on (no code change), or hide the public form's edit link for source 3?
-6. **Taxon sections' tag:** `content` (the field's name, the plan's rule) or `overview` (the wireframes)?
+1. **Count lines** written from his counts are his claims, not agent text: unflagged (section 6).
+2. **The 90 later site edits** are all his writing.
+3. **Citing a source's description:** selecting words and pressing `c` makes a claim of that source for the character with those words verbatim, and cites it.
+4. **"Use" also cites** the claim it copied.
+5. **Editing moves to the workbench.** Oak Compendium's prose is edited only in the workbench from the load on, and PR 3 hides the public source form's edit link for Oak Compendium rows. In general, all editing moves to the workbench over time.
+6. **Taxon sections' tag:** `overview`.
