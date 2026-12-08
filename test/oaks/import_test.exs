@@ -1,11 +1,14 @@
 defmodule Oaks.ImportTest do
   use Oaks.DataCase
 
+  import Oaks.ClaimsFixtures
   import Oaks.MaterialsFixtures
   import Oaks.SpeciesFixtures
   import Oaks.TaxonomyFixtures
   import Oaks.VocabularyFixtures
 
+  alias Oaks.Claims
+  alias Oaks.Claims.{Claim, ClaimValue, ValueTag}
   alias Oaks.Import
   alias Oaks.Import.AppliedImport
   alias Oaks.Materials
@@ -1156,6 +1159,207 @@ defmodule Oaks.ImportTest do
                %{index: 1, field: "part_id", message: "can't be set with a character"},
                %{index: 3, field: "material_id", message: "already has this link"}
              ] = errors(body)
+    end
+  end
+
+  describe "claims" do
+    setup do
+      presence = property_fixture(kind: "presence")
+      length = property_fixture(kind: "measure", unit: "cm")
+
+      %{
+        species: species_fixture(),
+        domatia: character_fixture(property_id: presence.id),
+        present: term_fixture(property_id: presence.id, name: "present"),
+        bud_length: character_fixture(property_id: length.id, unit: "mm")
+      }
+    end
+
+    defp claims_body(n, ctx) do
+      species = %{"$find" => %{"scientific_name" => ctx.species.scientific_name}}
+
+      %{
+        "import_id" => "claims-#{n}",
+        "sources" => [
+          %{"$ref" => "flora", "source_type" => "Book", "kind" => "flora", "name" => "Flora #{n}"}
+        ],
+        "claims" => [
+          %{
+            "$ref" => "c:domatia",
+            "source_id" => %{"$ref" => "flora"},
+            "species_id" => species,
+            "kind" => "trait",
+            "character_id" => %{"$find" => %{"key" => ctx.domatia.key}},
+            "value_as_written" => "yes"
+          },
+          %{
+            "$ref" => "c:bud",
+            "source_id" => %{"$ref" => "flora"},
+            "species_id" => species,
+            "kind" => "trait",
+            "character_id" => %{"$find" => %{"key" => ctx.bud_length.key}},
+            "value_as_written" => "(2)3-4(5)",
+            "note" => "need more data"
+          }
+        ],
+        "claim_values" => [
+          %{
+            "$ref" => "v:domatia",
+            "claim_id" => %{"$ref" => "c:domatia"},
+            "position" => 0,
+            "kind" => "term",
+            "term_id" => %{
+              "$find" => %{"property_id" => ctx.present.property_id, "name" => "present"}
+            }
+          },
+          %{
+            "claim_id" => %{"$ref" => "c:bud"},
+            "position" => 0,
+            "kind" => "measure",
+            "abs_min" => 2,
+            "min" => 3,
+            "max" => 4,
+            "abs_max" => 5,
+            "unit" => "mm"
+          }
+        ],
+        "value_tags" => [
+          %{"claim_value_id" => %{"$ref" => "v:domatia"}, "tag" => "mature leaves"}
+        ]
+      }
+    end
+
+    test "claims, values and tags create together, refs across them", ctx do
+      n = System.unique_integer([:positive])
+      body = claims_body(n, ctx)
+
+      {report, _digest} = dry_run!(body)
+
+      assert report.summary == %{
+               "sources" => %{create: 1, update: 0, unchanged: 0},
+               "claims" => %{create: 2, update: 0, unchanged: 0},
+               "claim_values" => %{create: 2, update: 0, unchanged: 0},
+               "value_tags" => %{create: 1, update: 0, unchanged: 0}
+             }
+
+      refute Claims.about_species?(ctx.species.id)
+
+      apply!(body)
+
+      assert [domatia, bud] = Claims.list_for_species(ctx.species.id)
+      assert [%ClaimValue{kind: "term", tags: [%ValueTag{tag: "mature leaves"}]}] = domatia.values
+
+      assert [%ClaimValue{abs_min: 2.0, min: 3.0, max: 4.0, abs_max: 5.0, unit: "mm"}] =
+               bud.values
+
+      assert bud.note == "need more data"
+
+      assert {:already_applied, _} = Import.dry_run(body, hash(body))
+    end
+
+    test "a claim updates by $find on its source, species and character; a value by claim and position",
+         ctx do
+      n = System.unique_integer([:positive])
+      apply!(claims_body(n, ctx))
+
+      find = %{
+        "source_id" => %{"$find" => %{"name" => "Flora #{n}"}},
+        "species_id" => ctx.species.id,
+        "character_id" => %{"$find" => %{"key" => ctx.bud_length.key}}
+      }
+
+      body = %{
+        "claims" => [%{"$ref" => "bud", "$find" => find, "page" => "112"}],
+        "claim_values" => [
+          %{"$find" => %{"claim_id" => %{"$ref" => "bud"}, "position" => 0}, "abs_max" => 6}
+        ]
+      }
+
+      {report, _} = dry_run!(body)
+
+      assert [
+               %{action: "update", changes: %{"page" => %{"from" => nil, "to" => "112"}}},
+               %{action: "update", changes: %{"abs_max" => %{"from" => 5.0, "to" => 6.0}}}
+             ] = report.records
+
+      assert [%{table: "claim_values", field: "claim_id"}] =
+               errors(%{
+                 "claim_values" => [
+                   %{
+                     "$find" => %{"claim_id" => %{"$find" => find}, "position" => 0},
+                     "claim_id" => claim_fixture().id
+                   }
+                 ]
+               })
+    end
+
+    test "a value must fit its claim's character (the prepare hook)", ctx do
+      claim = claim_fixture(species_id: ctx.species.id, character_id: ctx.bud_length.id)
+      domatia = claim_fixture(species_id: ctx.species.id, character_id: ctx.domatia.id)
+
+      body = %{
+        "claim_values" => [
+          %{"claim_id" => claim.id, "position" => 0, "kind" => "measure", "min" => 3},
+          %{
+            "claim_id" => domatia.id,
+            "position" => 0,
+            "kind" => "term",
+            "term_id" => term_fixture().id
+          }
+        ]
+      }
+
+      assert [
+               %{index: 0, field: "unit", message: "is required for a measure"},
+               %{index: 1, field: "term_id", message: "is a term of another property"}
+             ] = errors(body)
+    end
+
+    test "a claim's and a value's rules are record errors", ctx do
+      claim = claim_fixture(species_id: ctx.species.id, character_id: ctx.bud_length.id)
+
+      body = %{
+        "claims" => [
+          %{
+            "source_id" => claim.source_id,
+            "species_id" => ctx.species.id,
+            "kind" => "trait",
+            "value_as_written" => "x"
+          }
+        ],
+        "claim_values" => [
+          %{
+            "claim_id" => claim.id,
+            "position" => 0,
+            "kind" => "measure",
+            "min" => 4,
+            "max" => 3,
+            "unit" => "mm"
+          },
+          %{
+            "claim_id" => claim.id,
+            "position" => 0,
+            "kind" => "measure",
+            "min" => 3,
+            "unit" => "mm"
+          },
+          %{
+            "claim_id" => claim.id,
+            "position" => 0,
+            "kind" => "measure",
+            "min" => 3,
+            "unit" => "mm"
+          }
+        ]
+      }
+
+      assert [
+               %{table: "claim_values", index: 0, field: "min"},
+               %{table: "claim_values", index: 2, field: "kind"},
+               %{table: "claims", index: 0, field: "character_id"}
+             ] = errors(body) |> Enum.sort_by(&{&1.table, &1.index, &1.field})
+
+      assert Repo.aggregate(from(c in Claim, where: c.species_id == ^ctx.species.id), :count) == 1
     end
   end
 end

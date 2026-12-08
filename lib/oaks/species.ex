@@ -12,6 +12,7 @@ defmodule Oaks.Species do
   import Ecto.Query
 
   alias Ecto.Multi
+  alias Oaks.Claims
   alias Oaks.Images
   alias Oaks.Like
   alias Oaks.Links
@@ -748,9 +749,10 @@ defmodule Oaks.Species do
 
   @doc """
   Returns the changeset for deleting a species: a species a hybrid names as
-  a parent, or that Jeff's material is linked to, can't be deleted, and the
-  changeset says so instead of the database raising. Deleting is for
-  mistakes; material is never lost to it.
+  a parent, that Jeff's material is linked to, or that claims are about,
+  can't be deleted, and the changeset says so instead of the database
+  raising. Deleting is for mistakes; material and claims are never lost to
+  it.
   """
   @spec delete_changeset(Species.t()) :: Ecto.Changeset.t()
   def delete_changeset(%Species{} = species) do
@@ -758,6 +760,7 @@ defmodule Oaks.Species do
     |> Ecto.Changeset.change()
     |> refuse_parent(references_to(species))
     |> refuse_material(Materials.linked?({:species, species.id}))
+    |> refuse_claims(Claims.about_species?(species.id))
   end
 
   defp refuse_parent(changeset, []), do: changeset
@@ -772,14 +775,19 @@ defmodule Oaks.Species do
   defp refuse_material(changeset, true),
     do: Ecto.Changeset.add_error(changeset, :base, "has material linked to it in the workbench")
 
+  defp refuse_claims(changeset, false), do: changeset
+
+  defp refuse_claims(changeset, true),
+    do: Ecto.Changeset.add_error(changeset, :base, "has sources' claims about it")
+
   @doc """
   Deletes a species.
 
   Species_sources records are deleted via ON DELETE CASCADE in the database.
   Its photos are removed by `Oaks.Images.delete_species_images/2` in the same
   transaction, which records their files for cleanup after it commits.
-  A species a hybrid names as a parent, or with material linked to it, is
-  refused (see `delete_changeset/1`).
+  A species a hybrid names as a parent, with material linked to it, or
+  with claims about it, is refused (see `delete_changeset/1`).
 
   Returns `{:ok, species}` on success, `{:error, changeset}` on failure.
   """

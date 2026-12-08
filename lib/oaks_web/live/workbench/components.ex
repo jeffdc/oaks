@@ -105,6 +105,112 @@ defmodule OaksWeb.Workbench.Components do
     """
   end
 
+  # -- Claims --
+
+  @doc """
+  Claims grouped by value (`Oaks.Workbench.group_claims/1`): one row per
+  distinct value as written, with its parsed values and the first source,
+  and how many more say the same, folded; each claim in full on expand.
+  """
+  attr :groups, :list, required: true
+  attr :empty, :string, default: nil
+
+  def claim_groups(assigns) do
+    ~H"""
+    <p :if={@groups == [] and @empty} class="text-ink-3">{@empty}</p>
+    <details
+      :for={group <- @groups}
+      class="mb-1 border border-rule bg-white px-2 py-1"
+      data-claim-group={group.value}
+    >
+      <summary class="cursor-pointer">
+        <span class="whitespace-pre-line">{group.value}</span>
+        <span :if={hd(group.claims).values != []} class="text-ink-3">
+          = {Enum.join(hd(group.claims).values, "; ")}
+        </span>
+        <span class="text-ink-2">· {source_label(hd(group.claims).source)}</span>
+        <span :if={length(group.claims) > 1} class="text-ink-3">
+          and {length(group.claims) - 1} more say the same
+        </span>
+      </summary>
+      <.claim :for={item <- group.claims} item={item} />
+    </details>
+    """
+  end
+
+  @doc """
+  One claim in full: its source (linked to its URL when it has one), its
+  value as written and parsed, page, quote, stated date, note and how sure.
+  """
+  attr :item, :map, required: true
+  attr :label, :string, default: nil, doc: "the character, for a claim shown on its own"
+
+  def claim(assigns) do
+    ~H"""
+    <div class="mt-1 border-l border-rule pl-2" data-claim={@item.claim.id}>
+      <p class="text-xs text-ink-3">
+        <a
+          :if={@item.claim.url}
+          href={@item.claim.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-pencil"
+        >
+          {source_label(@item.source)}
+        </a>
+        <span :if={!@item.claim.url} class="text-ink-2">{source_label(@item.source)}</span>
+        <span :if={@label}>· {@label}</span>
+        <span :if={@item.claim.page}>· p. {@item.claim.page}</span>
+        <span :if={@item.claim.stated_date}>
+          · stated {Oaks.PartialDate.format(@item.claim.stated_date, @item.claim.stated_precision)}
+        </span>
+        <span :if={@item.claim.certainty}>
+          · {Oaks.Claims.Claim.certainty_label(@item.claim.certainty)}
+        </span>
+      </p>
+      <p class="whitespace-pre-line">{@item.claim.value_as_written}</p>
+      <p :if={@item.values != []} class="text-ink-2">= {Enum.join(@item.values, "; ")}</p>
+      <blockquote :if={@item.claim.quote} class="whitespace-pre-line text-ink-2">
+        “{@item.claim.quote}”
+      </blockquote>
+      <p :if={@item.claim.note} class="whitespace-pre-line text-ink-2">
+        Note: {@item.claim.note}
+      </p>
+    </div>
+    """
+  end
+
+  @doc """
+  Several characters' claims (`Oaks.Workbench.character_claims/0`), each
+  under its label, linked to it: Oak Compendium's (`which` `:oak_compendium`)
+  or the other sources' (`:sources`).
+  """
+  attr :entries, :list, required: true
+  attr :which, :atom, required: true
+  attr :species, :string, required: true
+
+  def character_claims(assigns) do
+    ~H"""
+    <%= for entry <- @entries, groups = Map.fetch!(entry, @which), groups != [] do %>
+      <p class="mt-1.5 text-ink-2">
+        <.link patch={Paths.species_path(@species, {:character, entry.row.key})}>
+          {entry.row.label}
+        </.link>
+      </p>
+      <.claim_groups groups={groups} />
+    <% end %>
+    """
+  end
+
+  @doc "How many claims, as a count for a heading."
+  @spec claim_count([Workbench.character_claims()], :oak_compendium | :sources) ::
+          non_neg_integer()
+  def claim_count(entries, which) do
+    for entry <- entries, group <- Map.fetch!(entry, which), reduce: 0 do
+      n -> n + length(group.claims)
+    end
+  end
+
   # -- Material --
 
   @doc """
@@ -331,7 +437,10 @@ defmodule OaksWeb.Workbench.Components do
   def indent(3), do: "pl-12"
   def indent(_depth), do: "pl-15"
 
-  @doc "A navigator row's marker: ◐ when a source's description is here, ○ when nothing is."
+  @doc """
+  A navigator row's marker: ● when Oak Compendium has a claim here, ◐ when
+  only other sources' claims or descriptions are, ○ when nothing is.
+  """
   attr :marker, :atom, required: true
 
   def marker(assigns) do
@@ -340,9 +449,11 @@ defmodule OaksWeb.Workbench.Components do
     """
   end
 
-  defp marker_glyph(:description), do: "◐"
+  defp marker_glyph(:oak_compendium), do: "●"
+  defp marker_glyph(:others), do: "◐"
   defp marker_glyph(_none), do: "○"
 
-  defp marker_title(:description), do: "Only other sources"
+  defp marker_title(:oak_compendium), do: "Oak Compendium has a claim"
+  defp marker_title(:others), do: "Only other sources"
   defp marker_title(_none), do: "Nothing yet"
 end

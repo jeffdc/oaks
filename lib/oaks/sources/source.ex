@@ -124,25 +124,6 @@ defmodule Oaks.Sources.Source do
     end
   end
 
-  defp validate_authored(changeset) do
-    date = get_field(changeset, :authored_date)
-    precision = get_field(changeset, :authored_precision)
-
-    cond do
-      is_nil(date) and is_nil(precision) ->
-        changeset
-
-      Keyword.has_key?(changeset.errors, :authored_precision) ->
-        changeset
-
-      is_nil(date) or is_nil(precision) ->
-        add_error(changeset, :authored_precision, "must be set together with the authored date")
-
-      PartialDate.first_day?(date, precision) ->
-        changeset
-
-      true ->
-        add_error(changeset, :authored_date, "must be the first day of its #{precision}")
-    end
-  end
+  defp validate_authored(changeset),
+    do: PartialDate.validate(changeset, :authored_date, :authored_precision, "the authored date")
 end

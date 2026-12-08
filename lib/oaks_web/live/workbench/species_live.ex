@@ -7,12 +7,14 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   which follows the selection in the URL (`?c=`, `?p=`, `?e=`).
 
   The workspace loads once on mount; a selection is filtered from it in
-  memory. Jeff's material shows in the context panel: a character's, then
-  its parts', then the rest one click away (the material entry), with the
-  Shell's filters; `?m=<key>` on the material entry finds one item. Nothing
-  here writes. Oak Compendium's trait editor (step 2), claims (this step's
-  fourth PR) and the problems list (step 5) say "none yet" where they will
-  be.
+  memory. A character shows its sources' claims grouped by value (Jeff's
+  own sources first, each group's sources named on expand), then its
+  part's other characters' claims, folded, then descriptions. Jeff's
+  material shows below: a character's, then its parts', then the rest one
+  click away (the material entry), with the Shell's filters; `?m=<key>` on
+  the material entry finds one item. Nothing here writes. Oak Compendium's
+  trait editor (step 2) and the problems list (step 5) say "none yet"
+  where they will be.
   """
 
   use OaksWeb, :live_view
@@ -89,6 +91,9 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       {:peek, %{type: :description}} ->
         {:noreply, assign(socket, :peek, %{kind: :description, item: item})}
 
+      {:peek, %{type: :claim}} ->
+        {:noreply, assign(socket, :peek, %{kind: :claim, item: item})}
+
       {:peek, %{type: :material}} ->
         {:noreply, assign(socket, :peek, %{kind: :material, item: item})}
 
@@ -121,7 +126,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
           class="order-first min-w-0 bg-white px-4 py-3 md:order-none"
           aria-live="polite"
         >
-          <.peek :if={@peek} peek={@peek} />
+          <.peek :if={@peek} peek={@peek} species={@workspace.species.scientific_name} />
           <.panel
             :if={!@peek}
             context={@context}
@@ -312,8 +317,8 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     """
   end
 
-  # The traits outline: what has data (a description or material, later a
-  # claim), all of it, or what has nothing. Has data keeps the parts above
+  # The traits outline: what has data (a claim, a description or
+  # material), all of it, or what has nothing. Has data keeps the parts above
   # what it shows, as headings, the selected row, and every row in the
   # parts the selection is in; empty keeps every part.
   defp visible_rows(workspace, :all, _selection), do: workspace.outline
@@ -417,12 +422,11 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       {@row.item.property.kind}{unit(@row.item)}{definition(@row.item.property)}
     </p>
     <p :if={@row.type == :part} class="mb-2 text-ink-3">part</p>
-    <Components.heading title="Oak Compendium">
-      <:note>the trait editor comes in step 2</:note>
-    </Components.heading>
-    <Components.none_yet>None yet.</Components.none_yet>
-    <Components.heading title="Sources' claims" />
-    <Components.none_yet>None yet.</Components.none_yet>
+    <.claims
+      claims={@context.claims}
+      row={@row}
+      species={@workspace.species.scientific_name}
+    />
     <Components.heading title="Descriptions">
       <:note>{length(@context.descriptions)}</:note>
     </Components.heading>
@@ -547,6 +551,69 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     """
   end
 
+  attr :claims, :map, required: true
+  attr :row, :map, required: true
+  attr :species, :string, required: true
+
+  # A character's claims: Oak Compendium's, the other sources' grouped by
+  # value, then its part's other characters' claims, folded. A part's:
+  # every character's at or under it, each under its label.
+  defp claims(%{row: %{type: :character}} = assigns) do
+    others = assigns.claims.others
+
+    assigns =
+      assign(assigns,
+        own: hd(assigns.claims.here),
+        others_count:
+          Components.claim_count(others, :sources) +
+            Components.claim_count(others, :oak_compendium)
+      )
+
+    ~H"""
+    <Components.heading title="Oak Compendium">
+      <:note>the trait editor comes in step 2</:note>
+    </Components.heading>
+    <Components.claim_groups groups={@own.oak_compendium} empty="None yet." />
+    <Components.heading title="Sources' claims">
+      <:note>{Components.claim_count(@claims.here, :sources)}</:note>
+    </Components.heading>
+    <Components.claim_groups groups={@own.sources} empty="No source's claims." />
+    <details :if={@claims.others != []} id="part-claims" class="mt-1.5">
+      <summary class="cursor-pointer text-ink-2">
+        {List.last(@row.chain).name}'s other characters ({claims_label(@others_count)})
+      </summary>
+      <Components.character_claims
+        entries={@claims.others}
+        which={:oak_compendium}
+        species={@species}
+      />
+      <Components.character_claims entries={@claims.others} which={:sources} species={@species} />
+    </details>
+    """
+  end
+
+  defp claims(assigns) do
+    ~H"""
+    <Components.heading title="Oak Compendium">
+      <:note>the trait editor comes in step 2</:note>
+    </Components.heading>
+    <Components.none_yet :if={Components.claim_count(@claims.here, :oak_compendium) == 0}>
+      None yet.
+    </Components.none_yet>
+    <Components.character_claims entries={@claims.here} which={:oak_compendium} species={@species} />
+    <Components.heading title="Sources' claims">
+      <:note>{Components.claim_count(@claims.here, :sources)}</:note>
+    </Components.heading>
+    <Components.none_yet :if={Components.claim_count(@claims.here, :sources) == 0}>
+      No source's claims.
+    </Components.none_yet>
+    <Components.character_claims entries={@claims.here} which={:sources} species={@species} />
+    """
+  end
+
+  defp claims_label(1), do: "1 claim"
+  defp claims_label(n), do: "#{n} claims"
+
   attr :workspace, :map, required: true
   attr :rest, :integer, required: true
 
@@ -586,6 +653,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   end
 
   attr :peek, :map, required: true
+  attr :species, :string, required: true
 
   defp peek(assigns) do
     ~H"""
@@ -595,12 +663,24 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       descriptions={[peek_description(@peek.item)]}
       species={@peek.item.species}
     />
+    <article :if={@peek.kind == :claim} class="mb-1.5 border border-rule bg-white px-2 py-1.5">
+      <p class="text-xs text-ink-3"><Components.sci name={@peek.item.species} /></p>
+      <Components.claim
+        item={%{claim: @peek.item.claim, source: @peek.item.source, values: []}}
+        label={@peek.item.label}
+      />
+    </article>
     <Components.material_item
       :if={@peek.kind == :material}
       item={%{material: @peek.item.material, role: nil, places: [], duplicates: []}}
     />
     <div :if={@peek.kind == :context}>
       <h2 class="text-base font-semibold">{trait_title(@peek.context.row)}</h2>
+      <.claims
+        claims={@peek.context.claims}
+        row={@peek.context.row}
+        species={@species}
+      />
       <Components.heading title="Descriptions" />
       <Components.descriptions descriptions={@peek.context.descriptions} />
     </div>

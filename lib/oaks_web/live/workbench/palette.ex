@@ -1,8 +1,8 @@
 defmodule OaksWeb.Workbench.Palette do
   @moduledoc """
   The palette (wireframe frame E): one query across go to (taxa, species,
-  and the scoped species' parts and characters), sources say (description
-  fields), Jeff's material and commands (the scoped species' external
+  and the scoped species' parts and characters), sources say (claims'
+  values as written and description fields), Jeff's material and commands (the scoped species' external
   references), each group showing its first 8 and its total. A material
   goes to where it lives, found by its key; one linked to nothing shows in
   a dialog. `Oaks.Workbench.lookup/2`
@@ -109,6 +109,9 @@ defmodule OaksWeb.Workbench.Palette do
 
   defp with_to(%{type: type} = item) when type in [:part, :character],
     do: Map.put(item, :to, Paths.species_path(item.species, {type, item.key}))
+
+  defp with_to(%{type: :claim} = item),
+    do: Map.put(item, :to, Paths.species_path(item.species, item.place))
 
   defp with_to(%{type: :description} = item),
     do: Map.put(item, :to, Paths.species_path(item.species, item.place))
@@ -247,6 +250,14 @@ defmodule OaksWeb.Workbench.Palette do
   defp label(%{item: %{type: type}} = assigns) when type in [:part, :character] do
     ~H"""
     <Components.sci name={@item.species} /> › {@item.label}
+    """
+  end
+
+  defp label(%{item: %{type: :claim}} = assigns) do
+    ~H"""
+    <Components.sci name={@item.species} /> ·
+    <span class="text-ink-2">{Components.source_label(@item.source)} · {@item.label}</span>
+    <span class="block truncate text-ink-3">{snippet(@item.text, @words)}</span>
     """
   end
 
