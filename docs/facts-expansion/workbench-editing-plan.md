@@ -36,8 +36,23 @@ One build spec per PR, drafted against the code before it is built, as for the v
 1. **The species page:** the species record (with synonyms, parents and external links), new species, delete; each source's site text and common names, add a source's data, delete it. Retires `SpeciesFormLive`, `SpeciesSourceFormLive` and the species page's edit menu items for them.
 2. **Taxa:** the taxon record, links and `content`, new taxon, delete. Retires `TaxonFormLive` and the taxonomy pages' edit menus.
 3. **Sources:** a workbench sources page (list, new, edit, delete). Retires `SourceFormLive` and the sources pages' edit menus.
+4. **The vocabulary:** rename and delete parts and characters, and add a character to a part, from a species page (below).
 
 The order against the rest of `workbench-2`: these steps run beside the extraction's pilot; then the public side of v1 step 5 (below), and only then does `workbench-2` ship.
+
+## Step 4: the vocabulary
+
+**Why** (Jeff, 2026-12-09): the vocabulary ([species model](species-model.md), [seed](vocabulary-seed.md)) shows in the workbench navigator, but only terms can be added there (from the trait editor). The part `bark.outer` has no characters at all, since bark's outer-bark characters sit on `bark` itself, so selecting it offers nothing; he wants to delete it, rename `bark.inner` to "inner bark", and grow the vocabulary as he works.
+
+**Decided (Jeff, 2026-12-09).** A part, in a species page's part view, can be renamed (its name; its key never changes), deleted when nothing uses it, and given a new character. A new character takes an existing property, a label, a key derived as `<part key>.<slug of the label>` that can be edited before saving and is then fixed, a unit only for a measure property (as `Vocabulary.validate_character/1` allows), and the next position, after the part's others. A character, in its view, can be renamed (its label; its key never changes) and deleted when nothing uses it. Creating a property or a part is out of scope.
+
+**What uses a row.** A part is used by its child parts, its characters, material linked to it (`material_links.part_id`), and a source text field the workbench places at it (`Oaks.Workbench.Fields`: `bark` shows the sources' bark text). A character is used by claims (`claims.character_id`; citations cite claims or material, never a character, so a character's claims cover them), material linked to it (`material_links.character_id`) and a placed field (`plant.growth-form`, `plant.habitat`). A delete is refused while anything uses the row, and the refusal names what does, counted. The fields are counted because their places are keys in code: deleting `bark` would leave the bark text with nowhere to show.
+
+**The context.** `Oaks.Vocabulary` gains `rename_part/3`, `delete_part/2`, `add_character/3`, `rename_character/3` and `delete_character/2`, each taking the scope first and calling `Scope.require_editor/1`, as the step 1 and 2 writes do; `part_usage/1` and `character_usage/1` say what uses a row, and a refused delete returns `{:error, {:in_use, usage}}`. A rename changes only the name or label, so a key can't change through it, and `Vocabulary.Key` still refuses a changed key. `derive_key/2` is the key rule. The counts come from their owners: claims from `Oaks.Claims`, material links from `Oaks.Materials`.
+
+**The page.** On a species page, a part's view opens with a folded "The part" block: its name with Save, its key, "add a character" (property, label, key, and a unit when the property is a measure; the key follows the label until edited) and Delete, which asks inline first and, while anything uses the part, names it instead. A character's view has "The character" the same way: its label with Save, its key and property, and Delete. The navigator shows a part with one character of its own name as that character's row alone, so that character's view shows the part's block too. The events (`w:part_name`, `w:part_delete`, `w:character_add`, `w:character_label`, `w:character_delete`) pass `OaksWeb.Workbench.Writes` to `OaksWeb.Workbench.VocabularyEditor`. The vocabulary is every species page's, so a write reloads the page's whole workspace (`:vocabulary`) and broadcasts on one topic every species page subscribes to; a page whose selection was deleted goes back to the species.
+
+**Tests.** The context: the scope refusals (in `editor_scope_test.exs`), each guard refusing and naming its use, the key derivation and that a rename leaves the key. The page: rename, add (with the derived and an edited key, and a unit only for a measure), delete and its refusal, and another tab's reload. `writes_test.exs` forges the new events with no editor's scope.
 
 ## Showing the workbench's data, before the ship
 

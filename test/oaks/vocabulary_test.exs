@@ -2,11 +2,16 @@ defmodule Oaks.VocabularyTest do
   use Oaks.DataCase
 
   import Oaks.AccountsFixtures
+  import Oaks.ClaimsFixtures
+  import Oaks.MaterialsFixtures
+  import Oaks.SpeciesFixtures
   import Oaks.VocabularyFixtures
 
   alias Oaks.Repo
   alias Oaks.Vocabulary
   alias Oaks.Vocabulary.{Character, Part, Property}
+
+  doctest Oaks.Vocabulary
 
   describe "keys" do
     test "are dotted lowercase slugs" do
@@ -280,6 +285,149 @@ defmodule Oaks.VocabularyTest do
       assert ["glabrous", "sparse"] == Enum.map(Vocabulary.list_terms(property.id), & &1.name)
 
       assert {:error, :unauthorized} = Vocabulary.add_term(nil, property.id, "hairy")
+    end
+  end
+
+  describe "editing parts and characters from the workbench" do
+    setup do
+      scope = editor_scope_fixture()
+      part = part_fixture()
+      %{scope: scope, part: part, property: property_fixture()}
+    end
+
+    test "a rename changes the name or label, never the key", ctx do
+      character = character_fixture(part_id: ctx.part.id)
+
+      assert {:ok, %{name: "inner bark", key: key}} =
+               Vocabulary.rename_part(ctx.scope, ctx.part, " inner bark ")
+
+      assert key == ctx.part.key
+
+      assert {:ok, %{label: "inner bark color", key: key}} =
+               Vocabulary.rename_character(ctx.scope, character, "inner bark color")
+
+      assert key == character.key
+      assert {:error, %{errors: [name: _]}} = Vocabulary.rename_part(ctx.scope, ctx.part, " ")
+    end
+
+    test "a stored key refuses a change through the changeset", ctx do
+      changeset = Part.changeset(ctx.part, %{key: "renamed"})
+      assert {"can't be changed once set", _} = changeset.errors[:key]
+    end
+
+    test "add_character/3 derives the key from the label, after the part's others", ctx do
+      character_fixture(part_id: ctx.part.id, position: 4)
+
+      assert {:ok, character} =
+               Vocabulary.add_character(ctx.scope, ctx.part, %{
+                 "property_id" => to_string(ctx.property.id),
+                 "label" => "Inner bark colour",
+                 "key" => ""
+               })
+
+      assert character.key == "#{ctx.part.key}.inner-bark-colour"
+      assert character.position == 5
+      assert character.part_id == ctx.part.id
+
+      assert {:ok, %{position: 0}} =
+               Vocabulary.add_character(ctx.scope, part_fixture(), %{
+                 property_id: ctx.property.id,
+                 label: "first"
+               })
+    end
+
+    test "add_character/3 keeps an edited key, which must be a valid one", ctx do
+      attrs = %{"property_id" => ctx.property.id, "label" => "texture"}
+
+      assert {:ok, %{key: "bark.flaking"}} =
+               Vocabulary.add_character(
+                 ctx.scope,
+                 ctx.part,
+                 Map.put(attrs, "key", "bark.flaking")
+               )
+
+      assert {:error, %{errors: [key: _]}} =
+               Vocabulary.add_character(
+                 ctx.scope,
+                 ctx.part,
+                 Map.put(attrs, "key", "Bark Flaking")
+               )
+
+      assert {:error, %{errors: [key: {"has already been taken", _}]}} =
+               Vocabulary.add_character(
+                 ctx.scope,
+                 ctx.part,
+                 Map.merge(attrs, %{"label" => "flaking", "key" => "bark.flaking"})
+               )
+    end
+
+    test "add_character/3 takes a unit only on a measure's", ctx do
+      measure = property_fixture(kind: "measure", unit: "cm")
+
+      assert {:ok, %{unit: "mm"}} =
+               Vocabulary.add_character(ctx.scope, ctx.part, %{
+                 "property_id" => measure.id,
+                 "label" => "length",
+                 "unit" => "mm"
+               })
+
+      assert {:error, %{errors: [unit: {"is only for a measure", _}]}} =
+               Vocabulary.add_character(ctx.scope, ctx.part, %{
+                 "property_id" => ctx.property.id,
+                 "label" => "colour",
+                 "unit" => "mm"
+               })
+    end
+
+    test "a part is deleted only when nothing uses it, and the refusal says what does", ctx do
+      child = part_fixture(parent_id: ctx.part.id)
+      assert {:error, {:in_use, %{children: 1}}} = Vocabulary.delete_part(ctx.scope, ctx.part)
+
+      character = character_fixture(part_id: child.id)
+
+      assert {:error, {:in_use, %{characters: 1, children: 0}}} =
+               Vocabulary.delete_part(ctx.scope, child)
+
+      assert {:ok, _} = Vocabulary.delete_character(ctx.scope, character)
+
+      link = material_link_fixture(species_id: species_fixture().id, part_id: child.id)
+      assert {:error, {:in_use, %{material: 1}}} = Vocabulary.delete_part(ctx.scope, child)
+      Repo.delete!(link)
+
+      assert {:ok, _} = Vocabulary.delete_part(ctx.scope, child)
+      assert {:ok, _} = Vocabulary.delete_part(ctx.scope, ctx.part)
+      refute Vocabulary.get_part_by_key(ctx.part.key)
+    end
+
+    test "a part or character a source text field is placed at can't be deleted", ctx do
+      bark = part_fixture(key: "bark", name: "bark")
+      assert %{fields: [:bark]} = Vocabulary.part_usage(bark)
+      assert {:error, {:in_use, %{fields: [:bark]}}} = Vocabulary.delete_part(ctx.scope, bark)
+
+      plant = part_fixture(key: "plant", name: "plant")
+      habit = character_fixture(part_id: plant.id, key: "plant.growth-form")
+
+      assert {:error, {:in_use, %{fields: [:growth_habit]}}} =
+               Vocabulary.delete_character(ctx.scope, habit)
+    end
+
+    test "a character is deleted only when no claim or material uses it", ctx do
+      character = character_fixture(part_id: ctx.part.id)
+      species = species_fixture()
+      claim = claim_fixture(species_id: species.id, character_id: character.id)
+
+      assert {:error, {:in_use, %{claims: 1, material: 0}}} =
+               Vocabulary.delete_character(ctx.scope, character)
+
+      Repo.delete!(claim)
+      link = material_link_fixture(species_id: species.id, character_id: character.id)
+
+      assert {:error, {:in_use, %{claims: 0, material: 1}}} =
+               Vocabulary.delete_character(ctx.scope, character)
+
+      Repo.delete!(link)
+      assert {:ok, _} = Vocabulary.delete_character(ctx.scope, character)
+      refute Vocabulary.get_character_by_key(character.key)
     end
   end
 

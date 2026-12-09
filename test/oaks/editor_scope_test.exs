@@ -32,7 +32,7 @@ defmodule Oaks.EditorScopeTest do
   alias Oaks.Taxonomy
   alias Oaks.Taxonomy.Taxon
   alias Oaks.Vocabulary
-  alias Oaks.Vocabulary.Term
+  alias Oaks.Vocabulary.{Character, Part, Term}
   alias Oaks.Workbench.Editing
 
   setup do
@@ -66,7 +66,9 @@ defmodule Oaks.EditorScopeTest do
       citation: citation,
       source: source,
       species_source: species_source,
-      taxon: taxon
+      taxon: taxon,
+      part: part_fixture(),
+      unused_character: character_fixture()
     }
   end
 
@@ -92,6 +94,14 @@ defmodule Oaks.EditorScopeTest do
       &Claims.uncheck_claim(&1, ctx.source_claim.id),
       &Claims.check_source_claims(&1, ctx.species.id, ctx.source_claim.source_id),
       &Vocabulary.add_term(&1, ctx.character.property_id, "new term"),
+      &Vocabulary.rename_part(&1, ctx.part, "renamed"),
+      &Vocabulary.delete_part(&1, ctx.part),
+      &Vocabulary.add_character(&1, ctx.part, %{
+        property_id: ctx.character.property_id,
+        label: "x"
+      }),
+      &Vocabulary.rename_character(&1, ctx.character, "renamed"),
+      &Vocabulary.delete_character(&1, ctx.unused_character),
       &Sections.create_section(&1, {:species, ctx.species.id}),
       &Sections.update_text(&1, ctx.section.id, "changed", 1),
       &Sections.set_agent_text(&1, ctx.section.id, true),
@@ -138,6 +148,9 @@ defmodule Oaks.EditorScopeTest do
     assert Claims.get_claim(ctx.source_claim.id).checked_at == ctx.source_claim.checked_at
     assert Oaks.Repo.get!(SpeciesSource, ctx.species_source.id).leaves == "Leaves."
     assert Species.get_species(ctx.species.id).author == ctx.species.author
+    assert Repo.get!(Part, ctx.part.id).name == ctx.part.name
+    assert Repo.get!(Character, ctx.character.id).label == ctx.character.label
+    assert Repo.get(Character, ctx.unused_character.id)
 
     assert %{author: nil, content: "Leaves lobed. Acorns biennial."} =
              Taxonomy.get_taxon_by_id(ctx.taxon.id)

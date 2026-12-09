@@ -222,6 +222,14 @@ defmodule Oaks.Claims do
     |> Map.new()
   end
 
+  @doc """
+  How many claims, any source's and any species', fill a character.
+  Deleting one is refused while any do (`Oaks.Vocabulary.character_usage/1`).
+  """
+  @spec count_for_character(integer()) :: non_neg_integer()
+  def count_for_character(character_id),
+    do: Repo.aggregate(from(c in Claim, where: c.character_id == ^character_id), :count)
+
   # -- Writing claims --
 
   @doc """

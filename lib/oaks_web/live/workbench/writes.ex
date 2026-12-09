@@ -14,7 +14,9 @@ defmodule OaksWeb.Workbench.Writes do
   `OaksWeb.Workbench.SourceTextEditor`, on a species page only, as are the
   trait editor's, to `OaksWeb.Workbench.TraitEditor`; a taxon's record and
   site text, and a section from a passage of it, to
-  `OaksWeb.Workbench.TaxonEditor`, on a taxon page only; and a new species,
+  `OaksWeb.Workbench.TaxonEditor`, on a taxon page only; a part's or
+  character's name, a new character and their deletes to
+  `OaksWeb.Workbench.VocabularyEditor`, on a species page only; and a new species,
   from the index, to `SpeciesEditor`, and a new taxon, from the index or a
   taxon page, to `TaxonEditor`. Each handler calls the context with the
   scope, so the check happens twice, as W1 and the contexts each require.
@@ -22,7 +24,8 @@ defmodule OaksWeb.Workbench.Writes do
   After a write the page reloads what changed (its `refresh/2`, with
   `:claims`, `:sections` or `:record`) and the gate broadcasts it on the
   species' or taxon's topic (`topic/1`), so another tab on the same page
-  reloads too. A new species or taxon has no page yet: its handler
+  reloads too; a vocabulary write (`:vocabulary`) is every species page's,
+  so it goes on the vocabulary's topic, which they all subscribe to. A new species or taxon has no page yet: its handler
   navigates to it. A write that saves nothing keeps the reason, by field,
   in `:save_error` for the editor to show under the field.
 
@@ -37,7 +40,15 @@ defmodule OaksWeb.Workbench.Writes do
 
   alias Oaks.Accounts.Scope
   alias OaksWeb.Params
-  alias OaksWeb.Workbench.{SourceTextEditor, SpeciesEditor, TaxonEditor, TraitEditor, Writing}
+
+  alias OaksWeb.Workbench.{
+    SourceTextEditor,
+    SpeciesEditor,
+    TaxonEditor,
+    TraitEditor,
+    VocabularyEditor,
+    Writing
+  }
 
   @trait_events ~w(w:term w:term_add w:term_set w:measure w:relative w:stated w:value_remove
                    w:tag_add w:tag_remove w:note w:certainty w:cite w:uncite w:use w:delete_claim
@@ -57,6 +68,11 @@ defmodule OaksWeb.Workbench.Writes do
   @taxon_events ~w(w:taxon_place w:taxon_field w:taxon_links w:taxon_content w:taxon_delete)
   @taxon_section_events ~w(w:section_from_content)
 
+  # Parts and characters, from a species page's part or character view
+  # (docs/facts-expansion/workbench-editing-plan.md, step 4).
+  @vocabulary_events ~w(w:part_name w:part_delete w:character_add w:character_label
+                        w:character_delete)
+
   # New species and taxa, which have no page yet.
   @create_events %{"w:species_create" => SpeciesEditor, "w:taxon_create" => TaxonEditor}
 
@@ -64,14 +80,16 @@ defmodule OaksWeb.Workbench.Writes do
             @section_events ++
             @record_events ++
             @text_events ++
-            @taxon_events ++ @taxon_section_events ++ Map.keys(@create_events)
+            @taxon_events ++
+            @taxon_section_events ++ @vocabulary_events ++ Map.keys(@create_events)
 
   @doc "Every writing event's name: the only `w:` events handled."
   @spec events() :: [String.t()]
   def events, do: @events
 
-  @doc "The PubSub topic of a species' or taxon's writes."
-  @spec topic({:species | :taxon, integer()}) :: String.t()
+  @doc "The PubSub topic of a species' or taxon's writes, or the vocabulary's."
+  @spec topic({:species | :taxon, integer()} | :vocabulary) :: String.t()
+  def topic(:vocabulary), do: "workbench:vocabulary"
   def topic({:species, id}), do: "workbench:species:#{id}"
   def topic({:taxon, id}), do: "workbench:taxon:#{id}"
 
@@ -111,7 +129,9 @@ defmodule OaksWeb.Workbench.Writes do
         Phoenix.PubSub.broadcast_from(
           Oaks.PubSub,
           self(),
-          topic(socket.assigns.workspace.subject),
+          topic(
+            if changed == :vocabulary, do: :vocabulary, else: socket.assigns.workspace.subject
+          ),
           {__MODULE__, changed}
         )
 
@@ -162,6 +182,7 @@ defmodule OaksWeb.Workbench.Writes do
       event in @record_events -> {SpeciesEditor, :record}
       event in @text_events -> {SourceTextEditor, :record}
       event in @trait_events -> {TraitEditor, :claims}
+      event in @vocabulary_events -> {VocabularyEditor, :vocabulary}
       true -> nil
     end
   end

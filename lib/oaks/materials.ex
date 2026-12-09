@@ -166,6 +166,18 @@ defmodule Oaks.Materials do
   defp subject_is({:species, id}), do: dynamic([l], l.species_id == ^id)
   defp subject_is({:taxon, id}), do: dynamic([l], l.taxon_id == ^id)
 
+  @doc """
+  How many material links place material at a part or a character.
+  Deleting one is refused while any do (`Oaks.Vocabulary.part_usage/1`,
+  `Oaks.Vocabulary.character_usage/1`).
+  """
+  @spec count_placed({:part | :character, integer()}) :: non_neg_integer()
+  def count_placed({:part, id}),
+    do: Repo.aggregate(from(l in Link, where: l.part_id == ^id), :count)
+
+  def count_placed({:character, id}),
+    do: Repo.aggregate(from(l in Link, where: l.character_id == ^id), :count)
+
   @doc "How many materials there are."
   @spec count() :: non_neg_integer()
   def count, do: Repo.aggregate(Material, :count)
