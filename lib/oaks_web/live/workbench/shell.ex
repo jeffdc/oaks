@@ -8,7 +8,7 @@ defmodule OaksWeb.Workbench.Shell do
       material dialog, an inline confirm (keeping what it asked about) or a
       peek, in that order; with none open, it goes to the page's
       `:escape_path` (a species page's path without its selection), if it
-      has one.
+      has one. `"wb:keep"` keeps what an inline confirm asked about.
     * The palette's choice arrives as `{OaksWeb.Workbench.Palette, action,
       item}`: `:go` navigates to the item's address (`to`); `:peek` shows it in the
       page's context panel. A page that handles either itself defines
@@ -70,6 +70,9 @@ defmodule OaksWeb.Workbench.Shell do
       true -> {:halt, socket}
     end
   end
+
+  defp handle_event("wb:keep", _params, socket),
+    do: {:halt, assign(socket, confirm: nil, warning: nil)}
 
   defp handle_event("wb:material_filter", params, socket) do
     filter = %{

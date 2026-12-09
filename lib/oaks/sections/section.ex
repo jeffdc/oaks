@@ -63,7 +63,8 @@ defmodule Oaks.Sections.Section do
     field :species_id, :integer
     field :taxon_id, :integer
 
-    has_many :tags, SectionTag, preload_order: [asc: :tag]
+    # In the order they were added: the first is the section's label.
+    has_many :tags, SectionTag, preload_order: [asc: :id]
 
     timestamps(type: :utc_datetime)
   end

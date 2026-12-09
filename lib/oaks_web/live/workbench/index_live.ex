@@ -3,8 +3,9 @@ defmodule OaksWeb.Workbench.IndexLive do
   `/workbench`, the landing page: the species Jeff has opened lately, then
   the species he has worked on (Oak Compendium has text for them, his own
   sources make claims about them, or his material is about them), sorted by
-  what each has or by each count, with a toggle for all of them and a
-  filter by name; below, the higher taxa with their material counts. Each row opens its workspace; the palette (`S`) is the main
+  what each has or by each count (claims, Oak Compendium's sections,
+  material), with a toggle for all of them and a filter by name; below,
+  the higher taxa with their section and material counts. Each row opens its workspace; the palette (`S`) is the main
   way to jump. A fuller design for this page is still to come (Jeff,
   2026-12-08).
 
@@ -45,7 +46,7 @@ defmodule OaksWeb.Workbench.IndexLive do
     do: {:noreply, assign(socket, :filter, filter)}
 
   def handle_event("sort", %{"by" => by}, socket)
-      when by in ~w(name has claims material new set_aside),
+      when by in ~w(name has claims sections material new set_aside),
       do: {:noreply, assign(socket, :sort, String.to_existing_atom(by))}
 
   def handle_event("show", %{"which" => which}, socket) when which in ~w(mine all),
@@ -144,6 +145,7 @@ defmodule OaksWeb.Workbench.IndexLive do
               :for={
                 {by, label} <- [
                   claims: "claims",
+                  sections: "sections",
                   material: "material",
                   new: "new",
                   set_aside: "set aside"
@@ -173,6 +175,7 @@ defmodule OaksWeb.Workbench.IndexLive do
               {if row.mine, do: "✓", else: "–"} · {row.descriptions}
             </td>
             <td class="py-0.5 pl-3 text-right tabular-nums text-ink-2">{row.claims}</td>
+            <td class="py-0.5 pl-3 text-right tabular-nums text-ink-2">{row.sections}</td>
             <td class="py-0.5 pl-3 text-right tabular-nums text-ink-2">{row.material.about}</td>
             <td class="py-0.5 pl-3 text-right tabular-nums text-ink-2">{row.material.new}</td>
             <td class="py-0.5 pl-3 text-right tabular-nums text-ink-2">{row.material.set_aside}</td>
@@ -191,7 +194,7 @@ defmodule OaksWeb.Workbench.IndexLive do
         >
           <.link navigate={Paths.taxon_path(row.path)}><Components.taxon_name taxon={row.taxon} /></.link>
           <span class="tabular-nums text-ink-3">
-            {row.species_count} species
+            {row.species_count} species <span :if={row.sections > 0}>· {row.sections} sections</span>
             <span :if={row.material.about > 0}>
               · {row.material.about} material{if row.material.new > 0,
                 do: " · #{row.material.new} new"}{if row.material.set_aside > 0,
@@ -224,7 +227,8 @@ defmodule OaksWeb.Workbench.IndexLive do
         &{not &1.mine, -&1.descriptions, -&1.claims, -&1.material.about, &1.name}
       )
 
-  defp sort(rows, :claims), do: Enum.sort_by(rows, &{-&1.claims, &1.name})
+  defp sort(rows, by) when by in [:claims, :sections],
+    do: Enum.sort_by(rows, &{-Map.fetch!(&1, by), &1.name})
 
   defp sort(rows, count),
     do: Enum.sort_by(rows, &{-Map.fetch!(&1.material, count(count)), &1.name})

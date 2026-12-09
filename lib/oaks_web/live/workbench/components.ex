@@ -238,6 +238,133 @@ defmodule OaksWeb.Workbench.Components do
     end
   end
 
+  # -- Citations --
+
+  @doc """
+  Citations as chips (`Oaks.Workbench.Traits.citation_chips/2`): a claim's
+  source and value, a material's key, date and quote, an observation's
+  number linked to iNat, each with a remove button that names the citer
+  (`target`); with none, "no citation".
+  """
+  attr :chips, :list, required: true
+  attr :target, :string, required: true, doc: "the citer: `claim:<id>` or `section:<id>`"
+
+  def citation_chips(assigns) do
+    ~H"""
+    <p :if={@chips == []} class="text-ink-3" id="no-citation">no citation</p>
+    <ul>
+      <li :for={chip <- @chips} class="py-0.5" data-citation={chip.id}>
+        <a
+          :if={chip.url}
+          href={chip.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-pencil"
+        >
+          {chip.label}
+        </a>
+        <span :if={!chip.url} class="text-ink-2">{chip.label}</span>
+        <span :if={chip.text} class="whitespace-pre-line">
+          {if chip.kind == :material, do: "“#{chip.text}”", else: chip.text}
+        </span>
+        <span :if={chip.kind == :material and !chip.text} class="text-ink-3">(whole)</span>
+        <button
+          type="button"
+          phx-click="w:uncite"
+          phx-value-citation={chip.id}
+          phx-value-target={@target}
+          class="ml-1 text-ink-3"
+          aria-label="Remove this citation"
+        >
+          ×
+        </button>
+      </li>
+    </ul>
+    """
+  end
+
+  @doc """
+  The cite picker (the `@` key; `Oaks.Workbench.cite_lookup/3`'s result):
+  an observation, Oak Compendium's traits (into a section), sources'
+  claims and Jeff's material, each a `w:cite` button that cites it whole
+  into the open editor's `target`. Enter clicks the first; `@` typed into
+  its empty field closes it and types `@` in the section's text.
+  """
+  attr :picker, :map, required: true
+  attr :target, :string, required: true
+
+  def cite_picker(assigns) do
+    ~H"""
+    <div
+      id="cite-picker"
+      class="fixed inset-0 z-40 flex items-start justify-center bg-black/20 px-4 pt-[8vh]"
+      phx-click-away={JS.push("wb:escape")}
+    >
+      <div class="w-full max-w-2xl border border-ink-3 bg-white p-3" role="dialog" aria-label="Cite">
+        <form id="cite-picker-form" phx-change="wb:cite_query" phx-submit="wb:cite_query">
+          <input
+            name="q"
+            value={@picker.query}
+            type="search"
+            autocomplete="off"
+            phx-debounce="150"
+            phx-mounted={JS.focus()}
+            data-cite-picker-input
+            placeholder="Cite: words of a trait, claim or material, or an observation's number or URL"
+            class="w-full border border-ink-3/50 px-1.5 py-1"
+          />
+        </form>
+        <ul class="mt-2">
+          <li :if={@picker.result.observation}>
+            <.cite_result target={@target} cited={"observation:#{@picker.result.observation}"}>
+              iNat observation {@picker.result.observation}
+            </.cite_result>
+          </li>
+          <li :for={item <- @picker.result.traits}>
+            <.cite_result target={@target} cited={"claim:#{item.claim.id}"}>
+              <span class="text-ink-2">Oak Compendium · {@picker.titles[item.place]}:</span>
+              {item.shown}
+            </.cite_result>
+          </li>
+          <li :for={item <- @picker.result.claims}>
+            <.cite_result target={@target} cited={"claim:#{item.claim.id}"}>
+              <span class="text-ink-2">{item.source.name}:</span> {item.shown}
+            </.cite_result>
+          </li>
+          <li :for={item <- @picker.result.material}>
+            <.cite_result target={@target} cited={"material:#{item.material.id}"}>
+              <span class="font-mono text-ink-3">
+                {item.material.external_key || "##{item.material.id}"}
+              </span>
+              {String.slice(item.material.text, 0, 120)}
+            </.cite_result>
+          </li>
+        </ul>
+        <p class="mt-1 text-ink-3">Enter cites the first · Esc closes</p>
+      </div>
+    </div>
+    """
+  end
+
+  attr :target, :string, required: true
+  attr :cited, :string, required: true
+  slot :inner_block, required: true
+
+  defp cite_result(assigns) do
+    ~H"""
+    <button
+      type="button"
+      phx-click="w:cite"
+      phx-value-target={@target}
+      phx-value-cited={@cited}
+      data-cite-result
+      class="w-full py-0.5 text-left hover:bg-paper-2 focus:bg-pencil/15 focus:outline-none"
+    >
+      {render_slot(@inner_block)}
+    </button>
+    """
+  end
+
   # -- Material --
 
   @doc """
@@ -301,6 +428,8 @@ defmodule OaksWeb.Workbench.Components do
   attr :keys, :any, required: true, doc: "the keys of every material on this page"
   attr :empty, :string, default: "None."
   attr :cite, :boolean, default: false, doc: "offer to cite each item (an editor is open)"
+  attr :new_section, :boolean, default: false, doc: "offer a new section from each item"
+  attr :pin, :boolean, default: false, doc: "offer to pin each item (the writing view)"
 
   def material_list(assigns) do
     filtered = Workbench.filter_material(assigns.items, assigns.filter)
@@ -317,7 +446,15 @@ defmodule OaksWeb.Workbench.Components do
       <p :if={@live == [] and @apart == []} class="text-ink-3">
         {if @items == [], do: @empty, else: "None match the filters."}
       </p>
-      <.material_item :for={item <- @shown} item={item} home={@home} keys={@keys} cite={@cite} />
+      <.material_item
+        :for={item <- @shown}
+        item={item}
+        home={@home}
+        keys={@keys}
+        cite={@cite}
+        new_section={@new_section}
+        pin={@pin}
+      />
       <button
         :if={length(@live) > @limit}
         type="button"
@@ -334,6 +471,8 @@ defmodule OaksWeb.Workbench.Components do
           home={@home}
           keys={@keys}
           cite={@cite}
+          new_section={@new_section}
+          pin={@pin}
         />
         <button
           :if={length(@apart) > @limit}
@@ -357,6 +496,8 @@ defmodule OaksWeb.Workbench.Components do
   attr :home, :any, default: nil
   attr :keys, :any, default: nil
   attr :cite, :boolean, default: false, doc: "offer to cite it, whole or by a selected passage"
+  attr :new_section, :boolean, default: false, doc: "offer a new section from its text"
+  attr :pin, :boolean, default: false, doc: "offer to pin it (the writing view)"
 
   def material_item(assigns) do
     ~H"""
@@ -366,20 +507,32 @@ defmodule OaksWeb.Workbench.Components do
         if(@item.material.set_aside, do: "bg-paper-2", else: "bg-white")
       ]}
       data-material={@item.material.external_key || @item.material.id}
-      tabindex={@cite && "0"}
+      tabindex={(@cite or @pin) && "0"}
       data-cite={@cite && "material:#{@item.material.id}"}
+      data-pin={@pin && "material:#{@item.material.id}"}
     >
       <.material_head material={@item.material} role={@item.role} places={@item.places} />
-      <p :if={@cite} class="text-xs">
+      <p :if={@cite or @new_section or @pin} class="text-xs">
         <OaksWeb.Workbench.TraitEditor.cite_button
+          :if={@cite}
           cited={"material:#{@item.material.id}"}
           label="cite (or the selected passage)"
         />
         <OaksWeb.Workbench.TraitEditor.cite_button
-          :if={@item.material.inat_observation_id}
+          :if={@cite and @item.material.inat_observation_id}
           cited={"observation:#{@item.material.inat_observation_id}"}
           label="cite observation"
         />
+        <.pin_button :if={@pin} ref={"material:#{@item.material.id}"} />
+        <button
+          :if={@new_section}
+          type="button"
+          phx-click="w:section_from_material"
+          phx-value-material={@item.material.id}
+          class="ml-1 text-pencil"
+        >
+          new section from this
+        </button>
       </p>
       <.material_text material={@item.material} home={@home} keys={@keys} />
       <details :if={@item.duplicates != []} class="mt-1">
@@ -465,6 +618,21 @@ defmodule OaksWeb.Workbench.Components do
   defp authorship_label("cited"), do: "cited"
   defp authorship_label("not_jeff"), do: "not Jeff's"
   defp authorship_label(other), do: other
+
+  @doc """
+  A pin button: the `WorkbenchKeys` hook pins or unpins `ref` in this
+  browser's pinboard (as the `p` key does for the focused item).
+  """
+  attr :ref, :string, required: true
+  attr :pinned, :boolean, default: false
+
+  def pin_button(assigns) do
+    ~H"""
+    <button type="button" data-pin-button data-pin-ref={@ref} class="ml-1 text-pencil">
+      {if @pinned, do: "unpin", else: "pin"}
+    </button>
+    """
+  end
 
   @doc "The keys of every material in `items` and their duplicates: what a review note can link to."
   @spec material_keys([Workbench.material_item()]) :: MapSet.t()

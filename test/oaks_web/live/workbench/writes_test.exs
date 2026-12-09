@@ -3,8 +3,8 @@ defmodule OaksWeb.Workbench.WritesTest do
   W1 for the workbench's writing gate (docs/facts-expansion/
   workbench-v1-step2.md, section 7): every writing event, forged with no
   editor's scope, is refused and changes nothing; no `w:` event is handled
-  outside `Writes.events/0`; and the keys' list names the trait editor's
-  keys.
+  outside `Writes.events/0`; and the keys' list names the editors' and the
+  writing view's keys.
   """
   use OaksWeb.ConnCase
 
@@ -41,7 +41,11 @@ defmodule OaksWeb.Workbench.WritesTest do
     "claim_form" => %{"value_as_written" => "x"},
     "character" => "leaf.anything",
     "source" => "1",
-    "words" => "some words"
+    "words" => "some words",
+    "section" => "1",
+    "direction" => "up",
+    "agent_text" => "false",
+    "material" => "1"
   }
 
   setup do
@@ -100,16 +104,19 @@ defmodule OaksWeb.Workbench.WritesTest do
   describe "the keys" do
     setup :register_and_log_in_user
 
-    test "the ? list shows the trait editor's keys", %{conn: conn} do
-      for key <- ~w(c u e # @), do: assert(Enum.any?(Keys.listed(:page), &(key in &1.keys)), key)
+    test "the ? list shows the editors' and the writing view's keys", %{conn: conn} do
+      for key <- ~w(c u e # @ w p),
+          do: assert(Enum.any?(Keys.listed(:page), &(key in &1.keys)), key)
 
       {:ok, view, _html} = live(conn, ~p"/workbench")
       render_hook(view, "wb:keys", %{})
 
       for does <- [
-            "cite the selected passage",
+            "Cite the selected passage",
             "use the focused source claim",
-            "open the cite picker"
+            "Open the cite picker",
+            "the writing view",
+            "pin or unpin the focused item"
           ] do
         assert has_element?(view, "#key-list", does)
       end
