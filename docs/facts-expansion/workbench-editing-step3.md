@@ -42,7 +42,6 @@ From the code on `workbench-2` and the production copy of 2026-12-09:
 | Kind | select of the kinds, labelled as the form labels them, leaving out a one-of kind another source holds; text on the site's own two (section 3) | on change; required |
 | Type (`source_type`) | select of the six types, a stored other value kept | on change; required |
 | Author | text | on edit |
-| Year | number, labelled "Year (the public pages show it)" | on edit |
 | Authored | text, `1897`, `1897-05` or `1897-05-14`; blank clears it | on edit |
 | ISBN, DOI | text | on edit |
 | Licence, Licence URL | text | on edit; a URL is checked |
@@ -88,7 +87,7 @@ A new module, `OaksWeb.Workbench.SourceEditor` (components and handlers, as `Spe
 
 | Event | Does |
 |---|---|
-| `w:source_field` | one field of a source, named by `field` (the thirteen above) and its `source` id |
+| `w:source_field` | one field of a source, named by `field` (the twelve above) and its `source` id |
 | `w:source_create` | a new source, from the form |
 | `w:source_delete` | delete, after `wb:confirm` (what `source_delete`) |
 
@@ -126,7 +125,7 @@ Fixtures pass an editor scope. No test reads seed rows.
 - **Scope:** `EditorScopeTest` adds the three source writes; each refuses a nil scope and one without a user, and changes nothing (`Sources.count/0` and the source's fields before and after).
 - **W1:** `writes_test.exs` forges each new event with no editor's scope; nothing changes. The scan covers `SourceEditor`.
 - **The site's own two:** changing Oak Compendium's or Jeff's research's kind is refused by the context and shown as text in the editor; deleting either is refused, even with nothing using it; the kind select on another source leaves out the one-of kinds that are taken.
-- **Fields, round trips** (sent as the page sends them, then a fresh `live/2`): each of the thirteen fields; an authored date set and then cleared (both columns nil); a blank name, an authored date that isn't one, a bad URL and a non-number year, each an error under its field with nothing saved; one field's save leaves the others as they were.
+- **Fields, round trips** (sent as the page sends them, then a fresh `live/2`): each of the twelve fields; the public pages show the authored date's year; an authored date set and then cleared (both columns nil); a blank name, an authored date that isn't one, a bad URL and a non-number year, each an error under its field with nothing saved; one field's save leaves the others as they were.
 - **New source:** from the form and `?new=1`, opening on its `?src=`; its errors; it is then offered by a species' "Add a source's data".
 - **Delete:** an unused source asks and goes, and the page returns to the list; one with species data, claims or sections names each count and offers no Delete; a source that gains a claim after the confirm opened is still refused, the reason under Delete.
 - **Ways in:** the top bar's link; the palette finds a source by name and opens it; a species' Source text links to it; `/workbench/sources` sends a logged-out visitor to the login page (`workbench_live_test.exs`; the material privacy walk covers the new route through its palette).
@@ -158,10 +157,10 @@ Both change these, which is why step 3 is built on `workbench-2` after step 2 me
 4. **Oak Compendium "found by kind, never by the id 3"** (step 1) still has one exception in page code, `HomeLive` (with iNaturalist's id 1), and the form lets either one-of kind be changed away. Section 3 closes both.
 5. **"Saved as the workbench saves"** needs a workspace for the gate to broadcast on; a sources page has no species or taxon, so it gets `{:sources, :all}`.
 
-## Open questions for Jeff
+## Decided (Jeff, 2026-12-09)
 
-1. **iNaturalist can be deleted:** it is the one source nothing uses (no species rows, claims or sections), and nothing finds it but the home page, which leaves it out. Should it be protected like the site's own two? Recommendation: no. The guards are about data; deleting it only takes it off `/sources`, and it can be made again.
-2. **`year` and `authored` can disagree:** the public pages show the year, the workbench works with the authored date, and nothing keeps them in step (they agree on all 3 sources that have either). Recommendation: port both unchanged, the year labelled as the public pages', and drop it with `source_type` in the housekeeping v1 step 1 already plans, rather than tying them together now.
+1. **iNaturalist isn't protected:** like any source, it can be deleted while nothing uses it. Only Oak Compendium and Jeff's research source are kept from deletion and from a change of kind.
+2. **The year comes from the authored date:** the workbench edits only the authored date, with no `year` field; the public pages (`/sources`, `/sources/:id`, and anywhere else that shows a source's year) show the authored date's year, read through `Source`, and never read the `year` column again. The column itself is dropped later with `source_type`, in the housekeeping v1 step 1 plans; until then nothing writes it but the import. The 3 sources that have either agree today, so no page changes what it shows.
 
 ## Not in this step
 
