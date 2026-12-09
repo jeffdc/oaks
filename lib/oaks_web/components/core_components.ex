@@ -475,12 +475,11 @@ defmodule OaksWeb.CoreComponents do
       <.edit_menu id="species-edit-menu">
         <:item href={~p"/workbench/shumardii"} id="open-in-workbench-btn">Open in workbench</:item>
         <:item click="open_manage_photos" note="1 failed">Manage photos…</:item>
-        <:item click="request_delete_taxon" values={%{id: 12}}>Delete taxon</:item>
       </.edit_menu>
 
-      <.edit_menu id="taxon-12-menu" quiet aria_label="Edit Agrifoliae">
-        <:item navigate={~p"/taxonomy/12/edit"}>Edit subsection</:item>
-        <:item click="request_delete_taxon" values={%{id: 12}}>Delete subsection</:item>
+      <.edit_menu id="source-12-menu" quiet aria_label="Edit Sibley">
+        <:item navigate={~p"/sources/12/edit"}>Edit source</:item>
+        <:item click="request_delete" values={%{id: 12}}>Delete source</:item>
       </.edit_menu>
   """
   attr :id, :string, required: true

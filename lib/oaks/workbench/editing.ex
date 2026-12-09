@@ -4,11 +4,13 @@ defmodule Oaks.Workbench.Editing do
   (docs/facts-expansion/workbench-v1-step2.md, sections 0 and 2): citing
   into a conclusion or section, using a source's claim, extracting a
   source's words into its claim, deleting a claim with the citations to
-  it, and making a section from a material item.
+  it, and making a section from a material item or from a passage of a
+  taxon's site text.
 
   It calls `Oaks.Claims`, `Oaks.Sections`, `Oaks.Citations`,
-  `Oaks.Materials` and `Oaks.Species`; none of them calls it. Each takes
-  the scope first and passes it on, so every context write checks it too.
+  `Oaks.Materials`, `Oaks.Species` and `Oaks.Taxonomy`; none of them calls
+  it. Each takes the scope first and passes it on, so every context write
+  checks it too.
   """
 
   alias Oaks.Accounts.Scope
@@ -21,6 +23,8 @@ defmodule Oaks.Workbench.Editing do
   alias Oaks.Sections
   alias Oaks.Sections.Section
   alias Oaks.Species
+  alias Oaks.Taxonomy
+  alias Oaks.Taxonomy.Taxon
 
   @typedoc """
   Where a citation goes: an Oak Compendium claim or section, or a species'
@@ -273,4 +277,53 @@ defmodule Oaks.Workbench.Editing do
       {:ok, Sections.get_section(section.id)}
     end
   end
+
+  @doc """
+  Makes an Oak Compendium section on a taxon from a passage of its site
+  text (`content`), verbatim but for the whitespace around it
+  (docs/facts-expansion/workbench-editing-step2.md, section 1): after the
+  taxon's other sections, with provenance `site_text_2026_11` and flagged
+  as agent text, as the 2026-11 load's sections are. The passage must be
+  in the saved text; `content:` in `opts` saves the text first, in the same
+  transaction, so a passage of edits not yet saved is found. Refused with
+  `{:error, :not_in_content}` (nothing saved) otherwise. The passage stays
+  in the text.
+  """
+  @spec section_from_content(Scope.t() | nil, integer(), String.t(), keyword()) ::
+          {:ok, Section.t()} | {:error, :not_in_content | Sections.write_error()}
+  def section_from_content(scope, taxon_id, passage, opts \\ []) do
+    with :ok <- Scope.require_editor(scope),
+         do: Repo.transact(fn -> content_section(scope, taxon_id, passage, opts) end)
+  end
+
+  defp content_section(scope, taxon_id, passage, opts) do
+    with %Taxon{} = taxon <- Taxonomy.get_taxon_by_id(taxon_id) || {:error, :not_found},
+         {:ok, taxon} <- save_content(scope, taxon, opts[:content]),
+         {:ok, text} <- passage_in(taxon.content, passage) do
+      Sections.create_section(scope, {:taxon, taxon.id}, %{
+        text: text,
+        provenance: "site_text_2026_11",
+        agent_text: true
+      })
+    end
+  end
+
+  defp save_content(_scope, taxon, nil), do: {:ok, taxon}
+
+  defp save_content(scope, taxon, content),
+    do: Taxonomy.update_taxon(scope, taxon, %{"content" => content})
+
+  # The passage, trimmed, when the text holds it; line ends compared as
+  # `\n`, since a browser's textarea gives them so whatever was saved.
+  defp passage_in(content, passage) when is_binary(content) and is_binary(passage) do
+    passage = passage |> unix_lines() |> String.trim()
+
+    if passage != "" and String.contains?(unix_lines(content), passage),
+      do: {:ok, passage},
+      else: {:error, :not_in_content}
+  end
+
+  defp passage_in(_content, _passage), do: {:error, :not_in_content}
+
+  defp unix_lines(text), do: String.replace(text, "\r\n", "\n")
 end

@@ -171,7 +171,9 @@ defmodule Oaks.SectionsTest do
       taxon = taxon_fixture()
       section_fixture(taxon_id: taxon.id)
       assert %{sections: true} = Taxonomy.taxon_usage(taxon)
-      assert {:error, {:in_use, %{sections: true}}} = Taxonomy.delete_taxon(taxon)
+
+      assert {:error, {:in_use, %{sections: true}}} =
+               Taxonomy.delete_taxon(editor_scope_fixture(), taxon)
 
       source = oak_compendium_fixture()
       assert {:error, changeset} = Sources.delete_source(source)

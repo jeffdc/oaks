@@ -9,6 +9,7 @@ defmodule Oaks.Taxonomy do
 
   import Ecto.Query
 
+  alias Oaks.Accounts.Scope
   alias Oaks.Materials
   alias Oaks.Repo
   alias Oaks.Sections
@@ -310,32 +311,38 @@ defmodule Oaks.Taxonomy do
   # -- Mutations --
 
   @doc """
-  Creates a new taxon with the given attributes.
+  Creates a new taxon with the given attributes, for an editor's `scope`.
 
   Every taxon but the genus needs a parent that ranks above it.
   """
-  @spec create_taxon(map()) :: {:ok, Taxon.t()} | {:error, Ecto.Changeset.t()}
-  def create_taxon(attrs) do
-    %Taxon{}
-    |> Taxon.changeset(attrs)
-    |> validate_parent_rank()
-    |> Repo.insert()
+  @spec create_taxon(Scope.t() | nil, map()) ::
+          {:ok, Taxon.t()} | {:error, :unauthorized | Ecto.Changeset.t()}
+  def create_taxon(scope, attrs) do
+    with :ok <- Scope.require_editor(scope) do
+      %Taxon{}
+      |> Taxon.changeset(attrs)
+      |> validate_parent_rank()
+      |> Repo.insert()
+    end
   end
 
   @doc """
-  Updates a taxon with the given attributes.
+  Updates a taxon with the given attributes, for an editor's `scope`.
 
   The level can't change after creation, and links to a taxon are keys, so a
   rename changes only this row. Changing the content stamps
   `content_updated_at` with today's date.
   """
-  @spec update_taxon(Taxon.t(), map()) :: {:ok, Taxon.t()} | {:error, Ecto.Changeset.t()}
-  def update_taxon(%Taxon{} = taxon, attrs) do
-    taxon
-    |> Taxon.changeset(Map.drop(attrs, ["level", :level]))
-    |> validate_parent_rank()
-    |> stamp_content_updated()
-    |> Repo.update()
+  @spec update_taxon(Scope.t() | nil, Taxon.t(), map()) ::
+          {:ok, Taxon.t()} | {:error, :unauthorized | Ecto.Changeset.t()}
+  def update_taxon(scope, %Taxon{} = taxon, attrs) do
+    with :ok <- Scope.require_editor(scope) do
+      taxon
+      |> Taxon.changeset(Map.drop(attrs, ["level", :level]))
+      |> validate_parent_rank()
+      |> stamp_content_updated()
+      |> Repo.update()
+    end
   end
 
   @doc """
@@ -411,22 +418,26 @@ defmodule Oaks.Taxonomy do
   end
 
   @doc """
-  Deletes a taxon, refusing while species, child taxa, material or
-  sections still refer to it. Deleting is for mistakes; material and
-  sections are never lost to it.
+  Deletes a taxon, for an editor's `scope`, refusing while species, child
+  taxa, material or sections still refer to it. Deleting is for mistakes;
+  material and sections are never lost to it.
   """
-  @spec delete_taxon(Taxon.t()) ::
-          {:ok, Taxon.t()} | {:error, {:in_use, map()}} | {:error, Ecto.Changeset.t()}
-  def delete_taxon(%Taxon{} = taxon) do
-    Repo.transaction(fn ->
-      case taxon_usage(taxon) do
-        %{species: 0, children: 0, material: false, sections: false} ->
-          delete_or_rollback(taxon)
+  @spec delete_taxon(Scope.t() | nil, Taxon.t()) ::
+          {:ok, Taxon.t()}
+          | {:error, :unauthorized | {:in_use, map()} | Ecto.Changeset.t()}
+  def delete_taxon(scope, %Taxon{} = taxon) do
+    with :ok <- Scope.require_editor(scope),
+         do: Repo.transaction(fn -> delete_unused(taxon) end)
+  end
 
-        usage ->
-          Repo.rollback({:in_use, usage})
-      end
-    end)
+  defp delete_unused(taxon) do
+    case taxon_usage(taxon) do
+      %{species: 0, children: 0, material: false, sections: false} ->
+        delete_or_rollback(taxon)
+
+      usage ->
+        Repo.rollback({:in_use, usage})
+    end
   end
 
   defp delete_or_rollback(taxon) do

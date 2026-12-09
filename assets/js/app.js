@@ -177,7 +177,10 @@ const Hooks = {
   // localStorage key, at most 50 refs such as claim:12): p or a pin button
   // (data-pin-button) pins or unpins the focused item (data-pin), and the
   // list is sent as wb:pins on mount and after each change; the server
-  // resolves the refs against what it has loaded.
+  // resolves the refs against what it has loaded. On a taxon page, "new
+  // section from the selection" (data-content-section-button) sends the
+  // passage selected in the site text's textarea (data-content-text) with
+  // the whole text, which the server saves first.
   WorkbenchKeys: {
     mounted() {
       this.keys = JSON.parse(this.el.dataset.keys)
@@ -330,6 +333,14 @@ const Hooks = {
       if (pin) { e.preventDefault(); return this.pin(pin.dataset.pinRef) }
       const cite = e.target.closest?.("[data-cite-button]")
       if (cite) { e.preventDefault(); return this.cite(cite.dataset.cited, cite.closest("[data-material]")) }
+      const fromContent = e.target.closest?.("[data-content-section-button]")
+      if (fromContent) {
+        e.preventDefault()
+        const text = document.querySelector("[data-content-text]")
+        if (!text) return
+        const passage = text.value.substring(text.selectionStart, text.selectionEnd)
+        return this.pushEvent("w:section_from_content", {passage, content: text.value})
+      }
       const extract = e.target.closest?.("[data-extract-button]")
       if (extract) {
         e.preventDefault()

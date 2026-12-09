@@ -14,8 +14,10 @@ defmodule OaksWeb.Workbench.IndexLive do
 
   "+ New species" (or `?new=1`, where the Editor menu's Add species links)
   opens the new species form (`OaksWeb.Workbench.SpeciesEditor.new_form/1`),
-  whose one writing event passes `OaksWeb.Workbench.Writes`; a new species
-  opens on its Names & status.
+  and "+ New taxon", by the higher taxa, the new taxon form
+  (`OaksWeb.Workbench.TaxonEditor.new_form/1`). Their writing events pass
+  `OaksWeb.Workbench.Writes`; a new species opens on its Names & status, a
+  new taxon on its workspace.
   """
 
   use OaksWeb, :live_view
@@ -23,7 +25,7 @@ defmodule OaksWeb.Workbench.IndexLive do
   alias Oaks.Like
   alias Oaks.Workbench
   alias OaksWeb.Workbench, as: Paths
-  alias OaksWeb.Workbench.{Components, SpeciesEditor}
+  alias OaksWeb.Workbench.{Components, SpeciesEditor, TaxonEditor}
 
   on_mount OaksWeb.Workbench.Shell
   on_mount OaksWeb.Workbench.Writes
@@ -44,7 +46,8 @@ defmodule OaksWeb.Workbench.IndexLive do
        sort: :has,
        recent: [],
        wants_recent: true,
-       new_species: nil
+       new_species: nil,
+       new_taxon: nil
      )}
   end
 
@@ -67,6 +70,9 @@ defmodule OaksWeb.Workbench.IndexLive do
 
   def handle_event("new_species", _params, socket),
     do: {:noreply, assign(socket, :new_species, SpeciesEditor.options())}
+
+  def handle_event("new_taxon", _params, socket),
+    do: {:noreply, assign(socket, :new_taxon, TaxonEditor.new_options())}
 
   # The browser's recently opened names, most recent first: only those
   # that name a species are kept.
@@ -205,9 +211,18 @@ defmodule OaksWeb.Workbench.IndexLive do
       </table>
       <p :if={@rows == []} class="py-2 text-ink-3">No species match.</p>
 
-      <h2 class="mt-6 mb-1 border-b border-rule pb-1 text-[11px] uppercase tracking-wider text-ink-3">
+      <h2 class="mt-6 mb-1 flex justify-between border-b border-rule pb-1 text-[11px] uppercase tracking-wider text-ink-3">
         Higher taxa
+        <button
+          :if={!@new_taxon}
+          type="button"
+          phx-click="new_taxon"
+          class="normal-case tracking-normal text-pencil"
+        >
+          + New taxon
+        </button>
       </h2>
+      <TaxonEditor.new_form :if={@new_taxon} options={@new_taxon} save_error={@save_error} />
       <ul>
         <li
           :for={row <- @taxa}
