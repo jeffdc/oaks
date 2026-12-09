@@ -31,10 +31,13 @@ python3 tools/extract/extract.py ingest RUN site --db DB --source 2 [--overlay B
 python3 tools/extract/extract.py ingest RUN claims --db DB [--source 6]
 # (c) plain text Jeff pastes or exports from a PDF (format below)
 python3 tools/extract/extract.py ingest RUN text --db DB --file RUN/sibley-p210.txt
+# (d) Jeff's own Oak Compendium sections, as claims of his research source
+python3 tools/extract/extract.py ingest RUN sections --db DB --as-source 17 [--include-miscellaneous]
 ```
 
 - (a) reads `growth_habit`, `leaves`, `flowers`, `fruits`, `bark`, `twigs`, `buds` and `hardiness_habitat`; `miscellaneous` only with `--include-miscellaneous`. `--overlay` takes a pending import body's `species_sources` records (keyed by `$find` on species `scientific_name` and `source_id`) and reads their fields as if applied; the ledger records the overlay and its SHA-256.
 - (b) reads every trait claim with words and no values on the run's species, from every source but Oak Compendium (or one source with `--source`). Its passages carry the claim (`"claim": {"id", "character"}`).
+- (d) reads Oak Compendium's sections on the run's species that are Jeff's own words (never one flagged as agent text), each as a passage whose field is its first tag; `range` sections are skipped, and `miscellaneous` ones unless `--include-miscellaneous`. Its claims belong to `--as-source`, which must be Jeff's research source (kind `jeff_research`): what his prose states is evidence his conclusions use or cite in the workbench, never a conclusion itself. Its config is `jeff-sections` (prose, split by line and sentence).
 - The source's config (`tools/extract/sources/<slug>.json`) is the one naming the source, else `default`; `--config SLUG` picks another.
 
 **Plain text.** One file per source, UTF-8:

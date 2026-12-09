@@ -88,6 +88,22 @@ class OneClaimPerCharacter(unittest.TestCase):
             run.close()
 
 
+class RepeatedTerms(unittest.TestCase):
+    def test_a_repeated_term_with_other_tags_is_listed_not_merged(self):
+        run = Run([passage("twigs hairy; twigs hairy on saplings", field="twigs")])
+        try:
+            clauses = [c for c in run.clauses.values() if c["status"] == "open"]
+            run.map(mapping(clauses[0], char_item("twig.vestiture", term("pubescent", "hairy"))),
+                    mapping(clauses[1], char_item("twig.vestiture",
+                                                  term("pubescent", "hairy", ["on saplings"]))))
+            result, body, sheet = package.build(run.path, "b1", write=False)
+            self.assertEqual(body.get("value_tags", []), [])
+            self.assertEqual(result["left"], 1)
+            self.assertIn("a term is held once", sheet)
+        finally:
+            run.close()
+
+
 class ExistingClaimsWin(unittest.TestCase):
     def test_an_existing_claim_is_left_and_a_differing_value_listed(self):
         e = existing(1, "twig.vestiture", [{"kind": "term", "term": "tomentose", "tags": []}])
@@ -115,6 +131,17 @@ class ExistingClaimsWin(unittest.TestCase):
         e = existing(1, "leaf.length", [{"kind": "measure", "measure": {"min": 0.9, "max": 1.6, "unit": "cm"},
                                          "tags": []}])
         run = Run([passage("leaves 9-16 mm long")], existing=[e])
+        try:
+            result, _body, _sheet = package.build(run.path, "b1", write=False)
+            self.assertEqual(result["clashes"], 0)
+        finally:
+            run.close()
+
+    def test_a_left_out_absolute_bound_is_the_range_end(self):
+        e = existing(1, "leaf.length", [{"kind": "measure",
+                                         "measure": {"abs_min": 1, "min": 1, "max": 2, "abs_max": 3, "unit": "cm"},
+                                         "tags": []}])
+        run = Run([passage("leaves 1-2(3) cm long")], existing=[e])
         try:
             result, _body, _sheet = package.build(run.path, "b1", write=False)
             self.assertEqual(result["clashes"], 0)

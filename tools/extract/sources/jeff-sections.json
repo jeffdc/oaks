@@ -1,0 +1,7 @@
+{
+ "slug": "jeff-sections",
+ "description": "Jeff's own Oak Compendium sections (adapter d), read as claims of his research source. Prose: split by line and sentence.",
+ "source_names": [],
+ "separators": ["line", "sentence"],
+ "default_unit": null
+}

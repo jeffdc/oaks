@@ -53,9 +53,16 @@ ROUNDING = 0.06
 
 
 def _numbers(measure):
-    """A measure's numbers in mm (or as they are, for a count or fraction)."""
+    """A measure's numbers in mm (or as they are, for a count or fraction).
+    An absolute bound left out is the range's own end: "(1)1-2(3)" and
+    "1-2(3)" are the same measure."""
     factor = MM.get(measure.get("unit"), 1)
-    return [None if measure.get(k) is None else measure[k] * factor for k in ("abs_min", "min", "max", "abs_max")]
+    bounds = {k: measure.get(k) for k in ("abs_min", "min", "max", "abs_max")}
+    if bounds["abs_min"] is None:
+        bounds["abs_min"] = bounds["min"]
+    if bounds["abs_max"] is None:
+        bounds["abs_max"] = bounds["max"]
+    return [None if v is None else v * factor for v in bounds.values()]
 
 
 def _same(a, b):
@@ -156,9 +163,13 @@ def _merge(group):
         for v in s.values:
             same = next((x for x in values if "term" in v and x.get("term") == v["term"]), None)
             if same:
-                tags = sorted(set(same.get("tags", [])) | set(v.get("tags", [])))
-                if tags:
-                    same["tags"] = tags
+                # A claim holds a term once. A repeat with other qualifiers
+                # is a different statement ("densely", and "less" on
+                # saplings): merging the tags would say neither, so the
+                # first stands and the repeat is listed.
+                if set(same.get("tags", [])) != set(v.get("tags", [])):
+                    dropped.append((s.clause, f"{s.character}: {describe(v)}: the claim already has "
+                                              f"{describe(same)}; a term is held once"))
                 continue
             kinds = {"term" if "term" in x else "measure" for x in values}
             if values and ("measure" in kinds or "measure" in v):
