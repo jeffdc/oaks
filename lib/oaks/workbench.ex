@@ -67,7 +67,8 @@ defmodule Oaks.Workbench do
   @typedoc """
   A row of the navigator's traits outline: a part or a character, its
   depth, and `chain`, the parts from the root down to it (its own part
-  last).
+  last). `merged` marks a character's row that stands for its part too
+  (`outline/1`).
   """
   @type outline_row :: %{
           type: :part | :character,
@@ -75,7 +76,8 @@ defmodule Oaks.Workbench do
           label: String.t(),
           depth: non_neg_integer(),
           chain: [Vocabulary.Part.t()],
-          item: Vocabulary.Part.t() | Vocabulary.Character.t()
+          item: Vocabulary.Part.t() | Vocabulary.Character.t(),
+          merged: boolean()
         }
 
   @typedoc """
@@ -282,9 +284,18 @@ defmodule Oaks.Workbench do
   markers the text sets, or a taxon's record with its path, ancestors,
   member taxa and species, after a rename or a move (`:record`; nil when
   the species or taxon is gone). Everything else, the material above all,
-  stays as loaded.
+  stays as loaded. A species' workspace loads whole again after a part or
+  character changes (`:vocabulary`).
   """
-  @spec reload(map(), :claims | :sections | :record) :: map() | nil
+  @spec reload(map(), :claims | :sections | :record | :vocabulary) :: map() | nil
+  # Every species page shows the whole vocabulary, in its outline, its
+  # claims' and material's places and its markers: the workspace loads
+  # anew.
+  def reload(%{species: %{id: id}}, :vocabulary) do
+    with %SpeciesSchema{scientific_name: name} <- Species.get_species(id),
+         do: species_workspace(name)
+  end
+
   def reload(%{subject: subject} = workspace, :sections) do
     sections = Sections.list_for(subject)
     %{workspace | sections: sections, section_citations: section_citations(sections)}
@@ -346,7 +357,8 @@ defmodule Oaks.Workbench do
   Flattens the parts tree (`Vocabulary.tree/0`) into the navigator's
   rows: each part, then its characters, then its child parts, depth first.
   A part whose only character bears its name, with no child parts, is that
-  character's row alone, so the navigator doesn't list the name twice.
+  character's row alone (`merged`), so the navigator doesn't list the name
+  twice.
   """
   @spec outline([Vocabulary.tree_node()]) :: [outline_row()]
   def outline(tree), do: Enum.flat_map(tree, &outline_part(&1, [], 0))
@@ -358,13 +370,23 @@ defmodule Oaks.Workbench do
          chain,
          depth
        ) do
-    [character_row(character, chain ++ [part], depth)]
+    [%{character_row(character, chain ++ [part], depth) | merged: true}]
   end
 
   defp outline_part(%{part: part, characters: characters, children: children}, chain, depth) do
     chain = chain ++ [part]
 
-    [%{type: :part, key: part.key, label: part.name, depth: depth, chain: chain, item: part}] ++
+    part_row = %{
+      type: :part,
+      key: part.key,
+      label: part.name,
+      depth: depth,
+      chain: chain,
+      item: part,
+      merged: false
+    }
+
+    [part_row] ++
       Enum.map(characters, &character_row(&1, chain, depth + 1)) ++
       Enum.flat_map(children, &outline_part(&1, chain, depth + 1))
   end
@@ -386,7 +408,8 @@ defmodule Oaks.Workbench do
       label: character.label,
       depth: depth,
       chain: chain,
-      item: character
+      item: character,
+      merged: false
     }
   end
 

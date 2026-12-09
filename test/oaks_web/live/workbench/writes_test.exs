@@ -24,7 +24,7 @@ defmodule OaksWeb.Workbench.WritesTest do
   alias Oaks.Sources.SpeciesSource
   alias Oaks.Species.{Name, Species}
   alias Oaks.Taxonomy.Taxon
-  alias Oaks.Vocabulary.Term
+  alias Oaks.Vocabulary.{Character, Part, Term}
   alias OaksWeb.Workbench.{Keys, Writes}
 
   @params %{
@@ -57,7 +57,10 @@ defmodule OaksWeb.Workbench.WritesTest do
     "names" => "an oak",
     "taxon" => %{"name" => "Renamed", "parent_id" => "1", "level" => "complex"},
     "content" => "changed",
-    "passage" => "Leaves"
+    "passage" => "Leaves",
+    "part" => "leaf",
+    "label" => "renamed",
+    "new_character" => %{"property_id" => "1", "label" => "x", "key" => "leaf.x"}
   }
 
   setup do
@@ -154,7 +157,9 @@ defmodule OaksWeb.Workbench.WritesTest do
           Species,
           SpeciesSource,
           Name,
-          Taxon
+          Taxon,
+          Part,
+          Character
         ],
         into: %{},
         do: {schema, Repo.aggregate(schema, :count)}
