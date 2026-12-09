@@ -18,19 +18,22 @@ defmodule OaksWeb.Workbench.Writes do
   character's name, a new character and their deletes to
   `OaksWeb.Workbench.VocabularyEditor`, on a species page only; and a new species,
   from the index, to `SpeciesEditor`, and a new taxon, from the index or a
-  taxon page, to `TaxonEditor`. Each handler calls the context with the
-  scope, so the check happens twice, as W1 and the contexts each require.
+  taxon page, to `TaxonEditor`; a source's fields, a new source and a
+  delete to `OaksWeb.Workbench.SourceEditor`, on the sources page only.
+  Each handler calls the context with the scope, so the check happens
+  twice, as W1 and the contexts each require.
 
   After a write the page reloads what changed (its `refresh/2`, with
   `:claims`, `:sections` or `:record`) and the gate broadcasts it on the
-  species' or taxon's topic (`topic/1`), so another tab on the same page
-  reloads too; a vocabulary write (`:vocabulary`) is every species page's,
+  species', taxon's or sources page's topic (`topic/1`), so another tab on
+  the same page reloads too; a vocabulary write (`:vocabulary`) is every species page's,
   so it goes on the vocabulary's topic, which they all subscribe to. A new species or taxon has no page yet: its handler
   navigates to it. A write that saves nothing keeps the reason, by field,
   in `:save_error` for the editor to show under the field.
 
   The handlers share `cited/2` (what a citation cites, checked to be this
-  page's) and `errors/1` (why nothing was saved).
+  page's), `errors/1` (why nothing was saved) and `keyed/2` (that reason
+  under the field the editor shows it at).
   """
 
   import Phoenix.Component, only: [assign: 3]
@@ -42,6 +45,7 @@ defmodule OaksWeb.Workbench.Writes do
   alias OaksWeb.Params
 
   alias OaksWeb.Workbench.{
+    SourceEditor,
     SourceTextEditor,
     SpeciesEditor,
     TaxonEditor,
@@ -73,6 +77,10 @@ defmodule OaksWeb.Workbench.Writes do
   @vocabulary_events ~w(w:part_name w:part_delete w:character_add w:character_label
                         w:character_delete)
 
+  # The sources (docs/facts-expansion/workbench-editing-step3.md): a new
+  # source is the sources page's own, which shows it.
+  @source_events ~w(w:source_field w:source_create w:source_delete)
+
   # New species and taxa, which have no page yet.
   @create_events %{"w:species_create" => SpeciesEditor, "w:taxon_create" => TaxonEditor}
 
@@ -81,15 +89,17 @@ defmodule OaksWeb.Workbench.Writes do
             @record_events ++
             @text_events ++
             @taxon_events ++
-            @taxon_section_events ++ @vocabulary_events ++ Map.keys(@create_events)
+            @taxon_section_events ++
+            @vocabulary_events ++ @source_events ++ Map.keys(@create_events)
 
   @doc "Every writing event's name: the only `w:` events handled."
   @spec events() :: [String.t()]
   def events, do: @events
 
-  @doc "The PubSub topic of a species' or taxon's writes, or the vocabulary's."
-  @spec topic({:species | :taxon, integer()} | :vocabulary) :: String.t()
+  @doc "The PubSub topic of a species' or taxon's writes, the sources', or the vocabulary's."
+  @spec topic({:species | :taxon, integer()} | {:sources, :all} | :vocabulary) :: String.t()
   def topic(:vocabulary), do: "workbench:vocabulary"
+  def topic({:sources, :all}), do: "workbench:sources"
   def topic({:species, id}), do: "workbench:species:#{id}"
   def topic({:taxon, id}), do: "workbench:taxon:#{id}"
 
@@ -146,8 +156,8 @@ defmodule OaksWeb.Workbench.Writes do
 
   # The sections' events, and a citation whose target is a section, are the
   # writing view's; the record's, the source text's and the trait editor's
-  # are a species page's, the taxon's a taxon page's; a new species or
-  # taxon is its form's.
+  # are a species page's, the taxon's a taxon page's, the sources' the
+  # sources page's; a new species or taxon is its form's.
   defp dispatch(event, params, socket) do
     case route(event, params, socket) do
       {handler, changed} ->
@@ -171,11 +181,14 @@ defmodule OaksWeb.Workbench.Writes do
     cond do
       Map.has_key?(@create_events, event) -> {@create_events[event], nil}
       event in @section_events or section_target?(params) -> {Writing, :sections}
-      page == :taxon -> taxon_route(event)
-      page == :species -> species_route(event)
-      true -> nil
+      true -> page_route(page, event)
     end
   end
+
+  defp page_route(:taxon, event), do: taxon_route(event)
+  defp page_route(:species, event), do: species_route(event)
+  defp page_route(:sources, event), do: if(event in @source_events, do: {SourceEditor, :record})
+  defp page_route(_page, _event), do: nil
 
   defp species_route(event) do
     cond do
@@ -266,4 +279,8 @@ defmodule OaksWeb.Workbench.Writes do
   def errors({:error, :no_values}), do: {:error, :use, "the claim has no parsed values: cite it"}
   def errors({:error, :unauthorized}), do: {:error, :save, "log in to edit"}
   def errors({:error, reason}), do: {:error, :save, "couldn't be saved (#{inspect(reason)})"}
+
+  @doc "Why nothing was saved (`errors/1`), moved under `key`: the field the editor shows it at."
+  @spec keyed({:error, atom(), String.t()}, term()) :: {:error, term(), String.t()}
+  def keyed({:error, _field, message}, key), do: {:error, key, message}
 end

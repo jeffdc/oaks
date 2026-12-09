@@ -87,27 +87,39 @@ defmodule OaksWeb.SourcesLiveTest do
       assert html =~ ootw.name
     end
 
-    test "editor buttons on a row name their source", %{conn: conn, ootw: ootw} do
+    test "an editor's Edit menu has only Open in workbench, and the cards no menus",
+         %{conn: conn, ootw: ootw} do
       %{conn: conn} = register_and_log_in_user(%{conn: conn})
       {:ok, view, _html} = live(conn, ~p"/sources")
 
-      menu = "#source-#{ootw.id}-menu"
-      assert has_element?(view, menu <> ~s( summary[aria-label="Edit #{ootw.name}"]))
-      assert has_element?(view, menu <> ~s( a[href="/sources/#{ootw.id}/edit"]), "Edit source")
-      assert has_element?(view, menu <> " button", "Delete source")
+      assert has_element?(
+               view,
+               ~s(#sources-edit-menu a#open-in-workbench-btn[href="/workbench/sources"]),
+               "Open in workbench"
+             )
+
+      assert view |> element("#sources-edit-menu") |> render() =~ ~r/Open in workbench/
+      refute has_element?(view, "#sources-edit-menu button")
+      refute has_element?(view, "#source-#{ootw.id}-menu")
+      assert has_element?(view, ".source-card .source-card-arrow")
+    end
+
+    test "a card shows the authored date's year", %{conn: conn} do
+      source = source_fixture(author: "C. H. Muller", authored: "1942-05")
+      {:ok, view, _html} = live(conn, ~p"/sources")
+      assert card(view, source) =~ "(1942)"
     end
   end
 
-  describe "delete" do
-    test "a visitor's forged delete events keep the source", %{conn: conn} do
-      source = source_fixture()
-      {:ok, view, _html} = live(conn, ~p"/sources")
+  describe "the old editing" do
+    test "the delete events and the form routes are gone", %{conn: conn, ootw: ootw} do
+      refute function_exported?(OaksWeb.SourcesLive, :handle_event, 3)
 
-      render_click(view, "request_delete", %{"id" => to_string(source.id)})
-      refute has_element?(view, "#delete-source-modal")
-      render_click(view, "confirm_delete")
+      %{conn: conn} = register_and_log_in_user(%{conn: conn})
+      assert_raise OaksWeb.NotFoundError, fn -> live(conn, "/sources/new") end
 
-      assert Oaks.Sources.get_source(source.id)
+      assert_error_sent(404, fn -> get(conn, "/sources/new") end)
+      assert get(conn, "/sources/#{ootw.id}/edit").status == 404
     end
   end
 end

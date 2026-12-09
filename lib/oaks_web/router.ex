@@ -62,8 +62,6 @@ defmodule OaksWeb.Router do
       live "/articles/:slug/edit", ArticleFormLive, :edit
       live "/articles/:slug", ArticleLive
       live "/sources", SourcesLive
-      live "/sources/new", SourceFormLive, :new
-      live "/sources/:id/edit", SourceFormLive, :edit
       live "/sources/:id", SourceDetailLive
       live "/search", SearchLive
       live "/settings", SettingsLive
@@ -90,6 +88,7 @@ defmodule OaksWeb.Router do
       live "/", IndexLive
       live "/taxa", TaxonLive
       live "/taxa/*path", TaxonLive
+      live "/sources", SourcesLive
       live "/:species", SpeciesLive
     end
   end

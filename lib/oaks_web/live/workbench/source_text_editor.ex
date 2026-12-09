@@ -64,7 +64,7 @@ defmodule OaksWeb.Workbench.SourceTextEditor do
       {:ok, Phoenix.LiveView.push_patch(socket, to: Paths.text_path(species.scientific_name, id))}
     else
       nil -> {:error, :text_add, "isn't a source"}
-      error -> error |> Writes.errors() |> keyed(:text_add)
+      error -> error |> Writes.errors() |> Writes.keyed(:text_add)
     end
   end
 
@@ -91,10 +91,8 @@ defmodule OaksWeb.Workbench.SourceTextEditor do
   end
 
   defp done({:ok, _row}, socket, _key), do: {:ok, socket}
-  defp done(error, _socket, key), do: error |> Writes.errors() |> keyed(key)
-
   # The error goes under the field it is about: one key per row and field.
-  defp keyed({:error, _field, message}, key), do: {:error, key, message}
+  defp done(error, _socket, key), do: error |> Writes.errors() |> Writes.keyed(key)
 
   @doc "The key a row's field's error is kept under in `save_error`."
   @spec error_key(Oaks.Sources.SpeciesSource.t(), String.t()) :: String.t()
@@ -107,7 +105,8 @@ defmodule OaksWeb.Workbench.SourceTextEditor do
   @doc """
   The Source text entry: every source row of the species, `focus` (a
   source id) scrolled to, then the sources it has no data from
-  (`available`), to add one.
+  (`available`), to add one, and a link to make a new source on the
+  sources page.
   """
   attr :workspace, :map, required: true
   attr :available, :list, required: true
@@ -130,12 +129,17 @@ defmodule OaksWeb.Workbench.SourceTextEditor do
         confirm={@confirm}
       />
 
-      <form :if={@available != []} id="add-source-text" phx-submit="w:text_add" class="mt-3">
-        <label for="add-source-text-source" class="text-ink-3">Add a source's data:</label>
-        <select id="add-source-text-source" name="source" class="border border-ink-3/50 bg-white">
-          <option :for={source <- @available} value={source.id}>{source.name}</option>
-        </select>
-        <button type="submit" class="ml-1 text-pencil">Add</button>
+      <form id="add-source-text" phx-submit="w:text_add" class="mt-3">
+        <%= if @available != [] do %>
+          <label for="add-source-text-source" class="text-ink-3">Add a source's data:</label>
+          <select id="add-source-text-source" name="source" class="border border-ink-3/50 bg-white">
+            <option :for={source <- @available} value={source.id}>{source.name}</option>
+          </select>
+          <button type="submit" class="ml-1 text-pencil">Add</button>
+        <% end %>
+        <.link navigate={Paths.sources_path(:new)} id="new-source-link" class="ml-2 text-pencil">
+          Not listed? New source
+        </.link>
         <TraitEditor.field_error save_error={@save_error} field={:text_add} />
       </form>
     </div>
@@ -163,7 +167,9 @@ defmodule OaksWeb.Workbench.SourceTextEditor do
     >
       <Components.heading title={Components.source_label(@row.source)}>
         <:note>
-          <.link navigate={~p"/sources/#{@row.source_id}"} class="text-pencil">the source</.link>
+          <.link navigate={Paths.sources_path(@row.source_id)} class="text-pencil">
+            the source
+          </.link>
         </:note>
       </Components.heading>
       <p :if={@oak_compendium} class="text-xs text-ink-3">

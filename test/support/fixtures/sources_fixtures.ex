@@ -14,8 +14,9 @@ defmodule Oaks.SourcesFixtures do
   alias Oaks.Species.{Name, Species}
 
   @doc """
-  Creates a source through `Sources.create_source/1`. Defaults: a unique
-  `name`, `source_type: "website"` and `kind: "website"`, with no URL.
+  Creates a source through `Sources.create_source/2`, as an editor.
+  Defaults: a unique `name`, `source_type: "website"` and `kind:
+  "website"`, with no URL.
   """
   @spec source_fixture(map() | keyword()) :: Source.t()
   def source_fixture(attrs \\ %{}) do
@@ -25,7 +26,8 @@ defmodule Oaks.SourcesFixtures do
       kind: "website"
     }
 
-    {:ok, source} = defaults |> Map.merge(Map.new(attrs)) |> Sources.create_source()
+    attrs = Map.merge(defaults, Map.new(attrs))
+    {:ok, source} = Sources.create_source(AccountsFixtures.editor_scope_fixture(), attrs)
     source
   end
 
@@ -39,6 +41,16 @@ defmodule Oaks.SourcesFixtures do
   def oak_compendium_fixture do
     Sources.get_source_by_kind("oak_compendium") ||
       source_fixture(name: "Oak Compendium", kind: "oak_compendium")
+  end
+
+  @doc """
+  Jeff's research source, as `oak_compendium_fixture/0` gives Oak
+  Compendium: the one this test made already, else a new one.
+  """
+  @spec jeff_research_fixture() :: Source.t()
+  def jeff_research_fixture do
+    Sources.get_source_by_kind("jeff_research") ||
+      source_fixture(name: "Jeff Clark (field research)", kind: "jeff_research")
   end
 
   @doc """

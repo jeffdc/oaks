@@ -55,8 +55,22 @@ defmodule OaksWeb.SourceDetailLiveTest do
 
       %{conn: conn} = register_and_log_in_user(%{conn: conn})
       {:ok, view, _html} = live(conn, ~p"/sources/#{compendium.id}")
-      assert has_element?(view, "#source-title .oc-title-actions #edit-source-btn")
-      assert has_element?(view, "#source-title .oc-title-actions #delete-source-btn")
+
+      assert has_element?(
+               view,
+               ~s(#source-title .oc-title-actions a#open-in-workbench-btn[href="/workbench/sources?src=#{compendium.id}"]),
+               "Open in workbench"
+             )
+
+      refute has_element?(view, "#source-title .oc-title-actions button")
+      refute has_element?(view, "#edit-source-btn")
+      refute has_element?(view, "#delete-source-btn")
+    end
+
+    test "shows the authored date's year", %{conn: conn} do
+      source = source_fixture(authored: "1897-05-14")
+      {:ok, view, _html} = live(conn, ~p"/sources/#{source.id}")
+      assert has_element?(view, ".source-metadata-grid", "1897")
     end
 
     test "shows source metadata", %{conn: conn, ootw: ootw} do
@@ -121,58 +135,7 @@ defmodule OaksWeb.SourceDetailLiveTest do
     end
   end
 
-  describe "delete" do
-    test "a source with species data can't be deleted, and the dialog only closes", %{
-      conn: conn,
-      ootw: ootw
-    } do
-      %{conn: conn} = register_and_log_in_user(%{conn: conn})
-      {:ok, view, _html} = live(conn, ~p"/sources/#{ootw.id}")
-
-      view |> element("#delete-source-btn") |> render_click()
-
-      assert has_element?(view, "[role=dialog] h2", "Can't delete source")
-      assert has_element?(view, "[role=dialog]", "2 species have data from")
-      refute has_element?(view, "[role=dialog] [phx-click=confirm_delete]")
-      assert has_element?(view, "[role=dialog] #delete-source-modal-cancel", "Close")
-    end
-
-    test "a source with one species says so in the singular", %{
-      conn: conn,
-      compendium: compendium
-    } do
-      %{conn: conn} = register_and_log_in_user(%{conn: conn})
-      {:ok, view, _html} = live(conn, ~p"/sources/#{compendium.id}")
-
-      view |> element("#delete-source-btn") |> render_click()
-
-      assert has_element?(view, "[role=dialog]", "1 species has data from")
-    end
-
-    test "an unused source asks first, and Cancel closes the dialog", %{conn: conn} do
-      source = source_fixture()
-      %{conn: conn} = register_and_log_in_user(%{conn: conn})
-      {:ok, view, _html} = live(conn, ~p"/sources/#{source.id}")
-
-      view |> element("#delete-source-btn") |> render_click()
-
-      assert has_element?(view, "[role=dialog] h2", "Delete source")
-      assert has_element?(view, "#confirm-delete-source-btn.oc-btn-danger", "Delete source")
-
-      render_click(view, "cancel_delete")
-      refute has_element?(view, "[role=dialog]")
-      assert Oaks.Sources.get_source(source.id)
-    end
-
-    test "a visitor's forged delete events keep the source", %{conn: conn} do
-      source = source_fixture()
-      {:ok, view, _html} = live(conn, ~p"/sources/#{source.id}")
-
-      render_click(view, "request_delete")
-      refute has_element?(view, "[role=dialog]")
-      render_click(view, "confirm_delete")
-
-      assert Oaks.Sources.get_source(source.id)
-    end
+  test "the delete events are gone" do
+    refute function_exported?(OaksWeb.SourceDetailLive, :handle_event, 3)
   end
 end

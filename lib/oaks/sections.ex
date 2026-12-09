@@ -75,6 +75,10 @@ defmodule Oaks.Sections do
   @spec count_by_taxon() :: %{integer() => pos_integer()}
   def count_by_taxon, do: count_about(:taxon_id)
 
+  @doc "How many sections each source has, as `count_by_species/0`."
+  @spec count_by_source() :: %{integer() => pos_integer()}
+  def count_by_source, do: count_about(:source_id)
+
   defp count_about(column) do
     from(s in Section,
       where: not is_nil(field(s, ^column)),

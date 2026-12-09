@@ -21,11 +21,6 @@ defmodule OaksWeb.HomeLive do
   alias Oaks.Taxonomy
   alias OaksWeb.TaxonPath
 
-  # iNaturalist is the taxonomic backbone, not a source the home page lists.
-  @inaturalist_id 1
-  # Oak Compendium: the primary source, listed first.
-  @primary_source_id 3
-
   @impl true
   def mount(_params, _session, socket) do
     # Everything loads in both renders, so the static page is the whole page
@@ -78,13 +73,16 @@ defmodule OaksWeb.HomeLive do
     end
   end
 
+  # iNaturalist is the taxonomic backbone, not a source the home page
+  # lists; Oak Compendium, the primary source, is listed first. Both are
+  # found by their kind.
   defp list_sources do
     Sources.list_sources()
-    |> Enum.reject(&(&1.id == @inaturalist_id))
-    |> Enum.sort_by(&{&1.id != @primary_source_id, &1.name})
+    |> Enum.reject(&(&1.kind == "inaturalist"))
+    |> Enum.sort_by(&{not primary?(&1), &1.name})
   end
 
-  defp primary?(source), do: source.id == @primary_source_id
+  defp primary?(source), do: source.kind == "oak_compendium"
 
   # The oak the static render picked, or a random one.
   defp first_oak([], _picked), do: nil

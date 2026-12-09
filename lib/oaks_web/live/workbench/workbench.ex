@@ -1,7 +1,9 @@
 defmodule OaksWeb.Workbench do
   @moduledoc """
   The workbench's web helpers: its paths, the selection in a species
-  page's URL, and the external references for a species.
+  page's URL, and the external references for a species. The sources
+  page selects a source with `?src=<id>` and opens the new source form
+  with `?new=1`.
 
   A species page's selection lives in its URL (`?c=<character key>`,
   `?p=<part key>`, `?e=<entry>`), so reload and back work and the palette
@@ -75,6 +77,19 @@ defmodule OaksWeb.Workbench do
 
   defp with_query(path, []), do: path
   defp with_query(path, query), do: path <> "?" <> URI.encode_query(query)
+
+  @doc """
+  The sources page's path: the list (`nil`), a source selected
+  (`?src=<id>`), or the new source form (`:new`).
+
+      iex> OaksWeb.Workbench.sources_path(12)
+      "/workbench/sources?src=12"
+  """
+  @spec sources_path(integer() | :new | nil) :: String.t()
+  def sources_path(selected \\ nil)
+  def sources_path(nil), do: ~p"/workbench/sources"
+  def sources_path(:new), do: ~p"/workbench/sources?#{[new: 1]}"
+  def sources_path(id) when is_integer(id), do: ~p"/workbench/sources?#{[src: id]}"
 
   @doc """
   Whether a species page's params ask for the writing view (`?v=write`).

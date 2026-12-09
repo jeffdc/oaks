@@ -73,6 +73,14 @@ defmodule Oaks.Claims do
     |> Repo.all()
   end
 
+  @doc "How many claims each source makes, keyed by source id; one with none is absent."
+  @spec count_by_source() :: %{integer() => pos_integer()}
+  def count_by_source do
+    from(c in Claim, group_by: c.source_id, select: {c.source_id, count(c.id)})
+    |> Repo.all()
+    |> Map.new()
+  end
+
   @doc """
   For each species with claims, how many each source makes: keyed by
   species id, then by source id. A species with none is absent.

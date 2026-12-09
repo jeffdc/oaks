@@ -35,6 +35,7 @@ defmodule OaksWeb.Workbench.Layouts do
     >
       <header class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-rule bg-paper-2 px-3 py-1.5">
         <.link navigate={~p"/workbench"} class="font-semibold">Workbench</.link>
+        <.link navigate={~p"/workbench/sources"} id="top-bar-sources">Sources</.link>
         <button type="button" phx-click="wb:palette" class="text-ink-2">
           <.kbd>S</.kbd>
           Go to or look up…

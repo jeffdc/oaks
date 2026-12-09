@@ -68,7 +68,8 @@ defmodule Oaks.EditorScopeTest do
       species_source: species_source,
       taxon: taxon,
       part: part_fixture(),
-      unused_character: character_fixture()
+      unused_character: character_fixture(),
+      unused_source: source_fixture()
     }
   end
 
@@ -127,6 +128,9 @@ defmodule Oaks.EditorScopeTest do
       }),
       &Sources.update_species_source(&1, ctx.species_source, %{leaves: "changed"}),
       &Sources.delete_species_source(&1, ctx.species_source),
+      &Sources.create_source(&1, %{name: "new source", kind: "book", source_type: "Book"}),
+      &Sources.update_source(&1, ctx.source, %{name: "renamed", author: "changed"}),
+      &Sources.delete_source(&1, ctx.unused_source),
       &Taxonomy.create_taxon(&1, %{
         name: unique_taxon_name(),
         level: "subgenus",
@@ -151,6 +155,9 @@ defmodule Oaks.EditorScopeTest do
     assert Repo.get!(Part, ctx.part.id).name == ctx.part.name
     assert Repo.get!(Character, ctx.character.id).label == ctx.character.label
     assert Repo.get(Character, ctx.unused_character.id)
+    assert Sources.get_source(ctx.source.id) == ctx.source
+    assert Sources.get_source(ctx.unused_source.id)
+    refute Enum.any?(Sources.list_sources(), &(&1.name == "new source"))
 
     assert %{author: nil, content: "Leaves lobed. Acorns biennial."} =
              Taxonomy.get_taxon_by_id(ctx.taxon.id)

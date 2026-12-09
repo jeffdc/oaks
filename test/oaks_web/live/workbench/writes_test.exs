@@ -21,7 +21,7 @@ defmodule OaksWeb.Workbench.WritesTest do
   alias Oaks.Claims.{Claim, ClaimValue, ValueTag}
   alias Oaks.Repo
   alias Oaks.Sections.{Section, SectionTag}
-  alias Oaks.Sources.SpeciesSource
+  alias Oaks.Sources.{Source, SpeciesSource}
   alias Oaks.Species.{Name, Species}
   alias Oaks.Taxonomy.Taxon
   alias Oaks.Vocabulary.{Character, Part, Term}
@@ -63,6 +63,13 @@ defmodule OaksWeb.Workbench.WritesTest do
     "new_character" => %{"property_id" => "1", "label" => "x", "key" => "leaf.x"}
   }
 
+  # The sources page's events name their source (`source`), set below.
+  @source_params %{
+    "field" => "name",
+    "value" => "renamed",
+    "source" => %{"name" => "new source", "kind" => "book", "source_type" => "Book"}
+  }
+
   setup do
     oak_compendium_fixture()
     species = species_fixture()
@@ -71,13 +78,21 @@ defmodule OaksWeb.Workbench.WritesTest do
     claim_fixture(species_id: species.id, character_id: character.id)
     species_source_fixture(species, source_fixture(), leaves: "Leaves.", local_names: ["an oak"])
     taxon = taxon_fixture(level: "section", content: "Leaves lobed.")
-    %{taxon: taxon, workspace: Oaks.Workbench.taxon_workspace([taxon.name])}
+    unused = source_fixture()
+
+    %{
+      taxon: taxon,
+      workspace: Oaks.Workbench.taxon_workspace([taxon.name]),
+      unused: unused,
+      sources: Oaks.Workbench.sources()
+    }
   end
 
   test "every writing event is refused without an editor's scope, and changes nothing", ctx do
     before = counts()
 
-    # Forged on no page, and on a taxon page, whose events are its own.
+    # Forged on no page, on a taxon page and on the sources page, whose
+    # events are their own.
     for scope <- [nil, %Scope{user: nil}],
         page <- [%{}, %{workspace: ctx.workspace}],
         event <- Writes.events() do
@@ -85,9 +100,23 @@ defmodule OaksWeb.Workbench.WritesTest do
       assert socket.assigns.flash["error"] =~ "Log in to edit", event
     end
 
+    # Each of the sources page's events, with the source named both ways
+    # its handlers read it: a source's id, and the new source's form.
+    for scope <- [nil, %Scope{user: nil}],
+        event <- ~w(w:source_field w:source_create w:source_delete),
+        params <- [
+          Map.put(@source_params, "source", to_string(ctx.unused.id)),
+          @source_params
+        ] do
+      page = %{workspace: ctx.sources, current_scope: scope}
+      assert {:halt, socket} = forge(event, params, page), event
+      assert socket.assigns.flash["error"] =~ "Log in to edit", event
+    end
+
     assert counts() == before
     assert %{name: name, content: "Leaves lobed."} = Oaks.Taxonomy.get_taxon_by_id(ctx.taxon.id)
     assert name == ctx.taxon.name
+    assert Oaks.Sources.get_source(ctx.unused.id) == ctx.unused
   end
 
   test "an event not in the list is halted unhandled; anything else passes on" do
@@ -159,7 +188,8 @@ defmodule OaksWeb.Workbench.WritesTest do
           Name,
           Taxon,
           Part,
-          Character
+          Character,
+          Source
         ],
         into: %{},
         do: {schema, Repo.aggregate(schema, :count)}

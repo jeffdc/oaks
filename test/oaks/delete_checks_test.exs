@@ -12,6 +12,7 @@ defmodule Oaks.DeleteChecksTest do
   """
   use Oaks.DataCase
 
+  import Oaks.AccountsFixtures, only: [editor_scope_fixture: 0]
   import Oaks.ClaimsFixtures
   import Oaks.MaterialsFixtures
   import Oaks.SectionsFixtures
@@ -103,8 +104,11 @@ defmodule Oaks.DeleteChecksTest do
         source
       end,
       {"sections", "source_id", "sources"} => fn ->
-        section_fixture()
-        oak_compendium_fixture()
+        # Oak Compendium, whose sections they are, is refused anyway as the
+        # site's own: a section moved to another source shows the check.
+        source = source_fixture()
+        section_fixture() |> Ecto.Changeset.change(source_id: source.id) |> Repo.update!()
+        source
       end
     }
   end
@@ -152,5 +156,6 @@ defmodule Oaks.DeleteChecksTest do
     usage.species + usage.children > 0 or usage.material or usage.sections
   end
 
-  defp refused?("sources", source), do: match?({:error, _}, Sources.delete_source(source))
+  defp refused?("sources", source),
+    do: match?({:error, _}, Sources.delete_source(editor_scope_fixture(), source))
 end
