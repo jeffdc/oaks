@@ -49,13 +49,13 @@ A new navigator entry under Names & status, "Source text", with the number of so
 
 - **Its source's label** (`Components.source_label/1`), linked to the source's page.
 - **The ten text fields,** each a textarea labelled as the workbench labels it (`Fields.label/1`), saved on edit with the same debounce. Each save sends only its own field, so two tabs on different fields don't overwrite each other.
-- **URL,** saved on edit; **preferred,** a checkbox saved on change.
+- **URL,** saved on edit; **preferred,** a checkbox saved on change: setting it clears the species' other preferred rows (decision 6).
 - **Common names:** the one text field, as the form had it, with a Save button (it replaces the source's list, and the first is the public page's title).
 - **Delete <source> data:** an inline confirm naming its fields with text and its common names, which go with it. Its claims stay: they belong to the source and the species, not the row.
 
 Below the rows, **Add a source's data:** a select of the sources this species has no row from (`Sources.available_sources_for_species/1`), and Add, which makes an empty row and opens it.
 
-**Oak Compendium's row is read-only:** its fields show as they do in the descriptions, with "Oak Compendium's text is written as sections (w)". It has no field inputs, no delete and isn't offered by Add (section 3). Whether its common names, URL and preferred flag stay editable is open question 1.
+**Oak Compendium's row is read-only:** its fields show as they do in the descriptions, with "Oak Compendium's text is written as sections (w)". It has no field inputs, no delete and isn't offered by Add (section 3). Its common names, URL and preferred flag stay editable (decision 1).
 
 **Links in.** Each description card (`Components.descriptions/1`) of a source other than Oak Compendium gains "edit" to `?e=text&src=<id>`, focused on that field (an anchor `#text-<source id>-<field>`). The overview's Sources list links each source's name there too.
 
@@ -63,7 +63,7 @@ Below the rows, **Add a source's data:** a select of the sources this species ha
 
 As the trait editor saves: lone fields on edit (text debounced and flushed on blur; selects and checkboxes at once), and a form with a Save button where fields change together or a whole list is replaced (name and parentage, synonyms, external links, common names). An invalid value shows "not saved: <reason>" under its field and saves nothing; LiveView doesn't overwrite a focused field, so typed text stays. `SpeciesSource.changeset/2` trims, so a saved field loses trailing spaces on its next render after blur; that is today's behaviour and stays.
 
-A source row has no edit lock (sections have one): two tabs editing the same field of the same row write last one wins. Acceptable for one editor; open question 4 if not.
+A source row has no edit lock (sections have one): two tabs editing the same field of the same row write last one wins. Acceptable for one editor (decision 4).
 
 ## 2. Contexts: the scope check
 
@@ -89,7 +89,7 @@ Callers: the two retired LiveViews go; `SpeciesDetailLive`'s delete handlers go 
 Oak Compendium's prose is written as sections (step 2 of the v1 plan); its `species_sources` text stays only until the public page switches to sections (v1 step 5). So it can't be created or edited outside them, in the context as well as the page:
 
 - `Sources.create_species_source/2` refuses an Oak Compendium row: a changeset error on `source_id`, "is Oak Compendium, whose text is written as sections".
-- `Sources.update_species_source/3` refuses a change to an Oak Compendium row's text fields with the same error on the field (the rest is open question 1).
+- `Sources.update_species_source/3` refuses a change to an Oak Compendium row's text fields with the same error on the field (its common names, URL and preferred flag stay editable: decision 1).
 - `Sources.delete_species_source/2` refuses an Oak Compendium row: its text is the public page's until the switch, and its common names go with it.
 - `available_sources_for_species/1` leaves out Oak Compendium.
 - Oak Compendium is found by kind (`Sources.get_source_by_kind("oak_compendium")`), never by the id 3.
@@ -104,7 +104,7 @@ The import keeps writing Oak Compendium rows (the plan's loads need it).
 
 ## 5. The public species page
 
-The header's Edit menu keeps **Open in workbench** and the two photo items (Add photos from iNaturalist…, Manage photos…), since photos stay on the public site. Edit species, Add source data and Delete species go. The source tab's Edit menu goes whole: its items move into the workbench, and Open in workbench is in the header. The two delete modals go, with their handlers (`request_delete`, `cancel_delete`, `confirm_delete`, `request_delete_source`, `cancel_delete_source`, `confirm_delete_source`), their assigns and `can_add_source`; the moduledoc says editing is the workbench's. Whether Open in workbench should open the selected source's text (`?e=text&src=<id>`) is open question 3.
+The header's Edit menu keeps **Open in workbench** and the two photo items (Add photos from iNaturalist…, Manage photos…), since photos stay on the public site. Edit species, Add source data and Delete species go. The source tab's Edit menu goes whole: its items move into the workbench, and Open in workbench is in the header. The two delete modals go, with their handlers (`request_delete`, `cancel_delete`, `confirm_delete`, `request_delete_source`, `cancel_delete_source`, `confirm_delete_source`), their assigns and `can_add_source`; the moduledoc says editing is the workbench's. Whether Open in workbench should open the selected source's text (`?e=text&src=<id>`) is decision 3.
 
 ## 6. The workbench's writes
 
@@ -119,7 +119,7 @@ The inline confirms are `wb:confirm` (what `species_delete` or `text_delete`), a
 
 **After a write**, the page refreshes what changed with a new kind, `:record`: `Oaks.Workbench.reload/2` rebuilds the species-level parts of the workspace (the species with its parents and names, placement, common names, synonyms, source rows, shown source, descriptions, markers, hybrids) and keeps material, claims, sections and citations as loaded; `SpeciesLive.refresh/2` recomputes the header's references. The broadcast on the species' topic does the same in another tab, which follows a rename (patching to the new name's path) and, after a delete, goes to the workbench index with a flash. A rename is the one write whose path changes, so `refresh(:record)` compares the name.
 
-**Two rules the parentage form must keep** (both today's, now in one place): a rename adds the old name as a synonym (`update_species/3`), and a hybrid's relative claim values name its parents (`Oaks.Claims`). Changing or clearing a parent that a relative value names, or unchecking hybrid while it has relative values, is refused with a message naming the characters ("2 of its claims' values are relative to alba: change them first"). Today's form allows it and leaves the values naming a species that is no longer a parent; open question 5.
+**Two rules the parentage form must keep** (both today's, now in one place): a rename adds the old name as a synonym (`update_species/3`), and a hybrid's relative claim values name its parents (`Oaks.Claims`). Changing or clearing a parent that a relative value names, or unchecking hybrid while it has relative values, is refused with a message naming the characters ("2 of its claims' values are relative to alba: change them first"). Today's form allows it and leaves the values naming a species that is no longer a parent; it is refused (decision 5).
 
 ## 7. Retirements, routes and links
 
@@ -156,14 +156,14 @@ Fixtures pass an editor scope (section 2). No test reads seed rows.
 
 `make done-checks` passes and the reuse review records a pass; on a fresh production copy in the preview, Jeff has renamed a species and changed a hybrid's parents, added external links, edited a source's field and common names, added and deleted a source's data, made and deleted a species, and seen Oak Compendium's row refuse editing; and the public species page shows only Open in workbench and the photo items.
 
-## Open questions for Jeff
+## Decided (Jeff, 2026-12-09)
 
-1. **Oak Compendium's common names, URL and preferred flag.** Its text is frozen (sections replace it), but its 62 common names, its URL and its preferred flag (on 120 rows) aren't prose. Recommended: keep them editable in the Source text panel; only the ten text fields are frozen.
-2. **Which sources "Add a source's data" offers.** Today every unlinked source. Recommended: all but Oak Compendium. Should Jeff's research source (kind `jeff_research`, whose facts are claims) be left out too?
-3. **Open in workbench** on the public page: the species (recommended, one link), or the selected source's text?
-4. **Two tabs on one field** of a source row write last one wins. Recommended: accept it (sections' edit lock is for long prose); say if a lock is wanted.
-5. **Parents and relative values:** refuse a parent change while a relative value names that parent (recommended, section 6), or allow it and leave the values for the problems list (v1 step 5)?
-6. **Preferred:** two species have two preferred rows. Port as is (a checkbox per row, recommended), or make preferred one per species, clearing the others when one is set?
+1. **Oak Compendium's site text is read-only** outside its sections: the ten text fields are frozen, since sections replace them (v1 step 2), and the public page shows them until v1 step 5, which stays where the plan has it. Its common names, URL and preferred flag stay editable in the Source text panel.
+2. **"Add a source's data"** offers every unlinked source but Oak Compendium.
+3. **Open in workbench** on the public page opens the species.
+4. **Two tabs on one field** of a source row: last write wins; no edit lock.
+5. **Parents and relative values:** a parent change is refused while a relative value names that parent, naming the values (section 6).
+6. **Preferred is one per species:** setting a source preferred clears the species' others, in the context. The two species with two preferred rows today (× *joorii* and × *walteriana*) keep Oak Compendium preferred; their Oaks of the World rows are cleared by an import, dry run first, before anything enforces the rule in the database.
 
 ## Not in this step
 
