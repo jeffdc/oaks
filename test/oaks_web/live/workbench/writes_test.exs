@@ -13,6 +13,7 @@ defmodule OaksWeb.Workbench.WritesTest do
   import Oaks.ClaimsFixtures
   import Oaks.SourcesFixtures
   import Oaks.SpeciesFixtures
+  import Oaks.TaxonomyFixtures
   import Oaks.VocabularyFixtures
 
   alias Oaks.Accounts.Scope
@@ -22,6 +23,7 @@ defmodule OaksWeb.Workbench.WritesTest do
   alias Oaks.Sections.{Section, SectionTag}
   alias Oaks.Sources.SpeciesSource
   alias Oaks.Species.{Name, Species}
+  alias Oaks.Taxonomy.Taxon
   alias Oaks.Vocabulary.Term
   alias OaksWeb.Workbench.{Keys, Writes}
 
@@ -52,7 +54,10 @@ defmodule OaksWeb.Workbench.WritesTest do
     "field" => "author",
     "synonyms" => "a, b",
     "links" => %{"0" => %{"name" => "x", "url" => "https://example.com"}},
-    "names" => "an oak"
+    "names" => "an oak",
+    "taxon" => %{"name" => "Renamed", "parent_id" => "1", "level" => "complex"},
+    "content" => "changed",
+    "passage" => "Leaves"
   }
 
   setup do
@@ -62,18 +67,24 @@ defmodule OaksWeb.Workbench.WritesTest do
     conclusion_fixture(species_id: species.id, character_id: character.id)
     claim_fixture(species_id: species.id, character_id: character.id)
     species_source_fixture(species, source_fixture(), leaves: "Leaves.", local_names: ["an oak"])
-    :ok
+    taxon = taxon_fixture(level: "section", content: "Leaves lobed.")
+    %{taxon: taxon, workspace: Oaks.Workbench.taxon_workspace([taxon.name])}
   end
 
-  test "every writing event is refused without an editor's scope, and changes nothing" do
+  test "every writing event is refused without an editor's scope, and changes nothing", ctx do
     before = counts()
 
-    for scope <- [nil, %Scope{user: nil}], event <- Writes.events() do
-      assert {:halt, socket} = forge(event, @params, %{current_scope: scope}), event
+    # Forged on no page, and on a taxon page, whose events are its own.
+    for scope <- [nil, %Scope{user: nil}],
+        page <- [%{}, %{workspace: ctx.workspace}],
+        event <- Writes.events() do
+      assert {:halt, socket} = forge(event, @params, Map.put(page, :current_scope, scope)), event
       assert socket.assigns.flash["error"] =~ "Log in to edit", event
     end
 
     assert counts() == before
+    assert %{name: name, content: "Leaves lobed."} = Oaks.Taxonomy.get_taxon_by_id(ctx.taxon.id)
+    assert name == ctx.taxon.name
   end
 
   test "an event not in the list is halted unhandled; anything else passes on" do
@@ -142,7 +153,8 @@ defmodule OaksWeb.Workbench.WritesTest do
           SectionTag,
           Species,
           SpeciesSource,
-          Name
+          Name,
+          Taxon
         ],
         into: %{},
         do: {schema, Repo.aggregate(schema, :count)}

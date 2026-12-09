@@ -49,7 +49,7 @@ defmodule OaksWeb.Workbench.SpeciesEditor do
     do: update(socket, %{"synonyms" => text})
 
   def handle_write("w:links", params, socket),
-    do: update(socket, %{"external_links" => links(params["links"] || %{})})
+    do: update(socket, %{"external_links" => Components.links_params(params["links"])})
 
   def handle_write("w:species_delete", _params, socket) do
     socket = Phoenix.Component.assign(socket, confirm: nil, warning: nil)
@@ -81,42 +81,14 @@ defmodule OaksWeb.Workbench.SpeciesEditor do
     socket.assigns.current_scope
     |> Species.update_species(socket.assigns.workspace.species, attrs)
     |> case do
-      {:ok, _species} -> {:ok, socket}
-      {:error, %Ecto.Changeset{} = changeset} -> link_errors(changeset)
-      error -> Writes.errors(error)
-    end
-  end
+      {:ok, _species} ->
+        {:ok, socket}
 
-  # The links form's rows, in order: those marked remove, and empty ones,
-  # are left out.
-  defp links(rows) when is_map(rows) do
-    rows
-    |> Enum.sort_by(fn {i, _row} -> OaksWeb.Params.int(i) || 0 end)
-    |> Enum.map(fn {_i, row} -> row end)
-    |> Enum.reject(&(&1["remove"] == "true" or blank_link?(&1)))
-    |> Enum.map(&Map.take(&1, ~w(name url source)))
-  end
+      {:error, %Ecto.Changeset{} = changeset} ->
+        Components.link_errors(changeset, :external_links)
 
-  defp links(_rows), do: []
-
-  defp blank_link?(row), do: Enum.all?(~w(name url source), &(String.trim(row[&1] || "") == ""))
-
-  # A link's errors are on its row, inside the embed: named by its place in
-  # the list (the links it replaces are left out). Any other error is the
-  # changeset's own.
-  defp link_errors(changeset) do
-    rows =
-      for row <- Ecto.Changeset.get_change(changeset, :external_links, []),
-          row.action != :replace,
-          do: row
-
-    case changeset.errors == [] and Enum.find_index(rows, &(not &1.valid?)) do
-      i when is_integer(i) ->
-        {:error, _field, message} = Writes.errors({:error, Enum.at(rows, i)})
-        {:error, :external_links, "link #{i + 1}: #{message}"}
-
-      _ ->
-        Writes.errors({:error, changeset})
+      error ->
+        Writes.errors(error)
     end
   end
 
@@ -180,13 +152,7 @@ defmodule OaksWeb.Workbench.SpeciesEditor do
   attr :warning, :map, default: nil
 
   def record(assigns) do
-    species = assigns.workspace.species
-
-    assigns =
-      assign(assigns,
-        species: species,
-        links: Enum.with_index((species.external_links || []) ++ [%Oaks.Links{}])
-      )
+    assigns = assign(assigns, :species, assigns.workspace.species)
 
     ~H"""
     <div id="species-record">
@@ -261,56 +227,13 @@ defmodule OaksWeb.Workbench.SpeciesEditor do
       </form>
 
       <Components.heading title="External links" />
-      <form id="species-links" phx-submit="w:links">
-        <table class="w-full">
-          <thead class="text-left text-xs text-ink-3">
-            <tr>
-              <th class="font-normal">Name</th>
-              <th class="font-normal">URL</th>
-              <th class="font-normal">Source</th>
-              <th class="font-normal">Remove</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr :for={{link, i} <- @links} data-link={i}>
-              <td>
-                <input
-                  name={"links[#{i}][name]"}
-                  value={link.name}
-                  class="w-full border border-ink-3/50 bg-white px-1"
-                />
-              </td>
-              <td>
-                <input
-                  name={"links[#{i}][url]"}
-                  value={link.url}
-                  class="w-full border border-ink-3/50 bg-white px-1"
-                />
-              </td>
-              <td>
-                <input
-                  name={"links[#{i}][source]"}
-                  value={link.source}
-                  class="w-24 border border-ink-3/50 bg-white px-1"
-                />
-              </td>
-              <td class="text-center">
-                <input
-                  :if={link.url}
-                  type="checkbox"
-                  name={"links[#{i}][remove]"}
-                  value="true"
-                  aria-label={"Remove #{link.name}"}
-                />
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <p class="text-xs text-ink-3">
-          The last row adds a link. <button type="submit" class="ml-1 text-pencil">Save links</button>
-        </p>
-        <TraitEditor.field_error save_error={@save_error} field={:external_links} />
-      </form>
+      <Components.links_form
+        id="species-links"
+        event="w:links"
+        links={@species.external_links}
+        field={:external_links}
+        save_error={@save_error}
+      />
 
       <Components.heading title="Common names" />
       <dl class="grid grid-cols-[9rem_minmax(0,1fr)] gap-x-3 gap-y-1">

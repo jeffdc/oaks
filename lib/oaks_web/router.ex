@@ -56,8 +56,6 @@ defmodule OaksWeb.Router do
       live "/species/:name", SpeciesDetailLive
       live "/species/:name/compare", SpeciesCompareLive
       live "/taxonomy", TaxonomyLive
-      live "/taxonomy/new", TaxonFormLive, :new
-      live "/taxonomy/:id/edit", TaxonFormLive, :edit
       live "/taxonomy/*path", TaxonomyLive
       live "/articles", ArticlesLive
       live "/articles/new", ArticleFormLive, :new

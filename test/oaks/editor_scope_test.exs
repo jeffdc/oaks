@@ -13,6 +13,7 @@ defmodule Oaks.EditorScopeTest do
   import Oaks.SectionsFixtures
   import Oaks.SourcesFixtures
   import Oaks.SpeciesFixtures
+  import Oaks.TaxonomyFixtures
   import Oaks.VocabularyFixtures
 
   alias Oaks.Accounts.Scope
@@ -28,6 +29,8 @@ defmodule Oaks.EditorScopeTest do
   alias Oaks.Species
   alias Oaks.Species.Name
   alias Oaks.Species.Species, as: SpeciesSchema
+  alias Oaks.Taxonomy
+  alias Oaks.Taxonomy.Taxon
   alias Oaks.Vocabulary
   alias Oaks.Vocabulary.Term
   alias Oaks.Workbench.Editing
@@ -47,6 +50,7 @@ defmodule Oaks.EditorScopeTest do
     citation = citation_fixture(claim_id: conclusion.id, material_id: material.id)
     source = source_fixture()
     species_source = species_source_fixture(species, source, leaves: "Leaves.")
+    taxon = taxon_fixture(content: "Leaves lobed. Acorns biennial.")
 
     %{
       species: species,
@@ -61,7 +65,8 @@ defmodule Oaks.EditorScopeTest do
       material: material,
       citation: citation,
       source: source,
-      species_source: species_source
+      species_source: species_source,
+      taxon: taxon
     }
   end
 
@@ -111,7 +116,15 @@ defmodule Oaks.EditorScopeTest do
         source_id: source_fixture().id
       }),
       &Sources.update_species_source(&1, ctx.species_source, %{leaves: "changed"}),
-      &Sources.delete_species_source(&1, ctx.species_source)
+      &Sources.delete_species_source(&1, ctx.species_source),
+      &Taxonomy.create_taxon(&1, %{
+        name: unique_taxon_name(),
+        level: "subgenus",
+        parent_id: genus_id()
+      }),
+      &Taxonomy.update_taxon(&1, ctx.taxon, %{author: "changed", content: "changed"}),
+      &Taxonomy.delete_taxon(&1, ctx.taxon),
+      &Editing.section_from_content(&1, ctx.taxon.id, "Leaves lobed.", content: "changed")
     ]
 
     before = counts()
@@ -125,6 +138,9 @@ defmodule Oaks.EditorScopeTest do
     assert Claims.get_claim(ctx.source_claim.id).checked_at == ctx.source_claim.checked_at
     assert Oaks.Repo.get!(SpeciesSource, ctx.species_source.id).leaves == "Leaves."
     assert Species.get_species(ctx.species.id).author == ctx.species.author
+
+    assert %{author: nil, content: "Leaves lobed. Acorns biennial."} =
+             Taxonomy.get_taxon_by_id(ctx.taxon.id)
   end
 
   defp counts do
@@ -138,7 +154,8 @@ defmodule Oaks.EditorScopeTest do
           SectionTag,
           SpeciesSchema,
           SpeciesSource,
-          Name
+          Name,
+          Taxon
         ],
         into: %{},
         do: {schema, Repo.aggregate(schema, :count)}

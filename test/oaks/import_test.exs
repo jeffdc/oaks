@@ -339,7 +339,7 @@ defmodule Oaks.ImportTest do
       species = species!(%{scientific_name: "norename"})
 
       {:ok, taxon} =
-        Taxonomy.create_taxon(%{
+        Taxonomy.create_taxon(editor_scope_fixture(), %{
           name: "Norenamesection",
           level: "section",
           parent_id: Taxonomy.get_genus().id
@@ -361,7 +361,7 @@ defmodule Oaks.ImportTest do
 
     test "changing a taxon's content stamps content_updated_at, as the app does" do
       {:ok, taxon} =
-        Taxonomy.create_taxon(%{
+        Taxonomy.create_taxon(editor_scope_fixture(), %{
           name: "Stampsection",
           level: "section",
           parent_id: Taxonomy.get_genus().id,
