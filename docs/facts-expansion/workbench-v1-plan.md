@@ -7,6 +7,7 @@ The plan for the first version of Jeff's [species workbench](workbench.md), on t
 - **In the app, editor-only,** under its own routes (`/workbench/…`), behind the login like every editing page. Its UI is simple and plain, as in the wireframes (`compendium-notes/workbench-session/wireframes.html`, local); it does not follow the public site's design system or component library (Jeff, 2026-12-02: function over form). Its own few components live with it.
 - **Built against today's tables** (Claude's call, delegated by Jeff 2026-12-02; reasoning below).
 - **Architecture groundwork's PR 6** (dropping the old columns) goes first (done: #60, 2026-12-02); the rule triage can run beside v1.
+- **Built on an integration branch, deployed at the end of step 2** (Jeff, 2026-12-07): every piece is built on its own branch from `workbench` and merged back after its reuse review and `make done-checks`; `workbench` takes main in by merge, never rebase, and Jeff previews it locally (`make dev BRANCH=workbench PORT=4460` on a fresh production copy). One PR to main once Jeff can read and write, at the end of step 2: until then anything entered in the local preview is not real work. Each load is rehearsed locally as its piece lands and runs against production after the deploy, dry-run first as always.
 - **Keyboard first:** outside a text field single keys are commands (S searches, as in gallformers), `Esc` leaves a field, `?` lists the keys. The full scheme is worked out in step 1 and grows with each step.
 - **Every load is an import,** dry run first, and Jeff reads the report before it applies. Schema changes are migrations.
 - **Material is private:** no public route or API returns it, and a test walks the router to prove it.
@@ -52,13 +53,27 @@ The workspace, read-only, on real data: frames A (navigator, context panel) and 
 
 Frames A (the trait editor) and F (writing).
 
+Decided (Jeff, 2026-12-08):
+
+- **Save on edit:** every change is stored as it is made; there is no save button, change set or publish step.
+- **Prose is Markdown,** rendered with the site's existing sanitized Markdown.
+- **Citations belong to the section** (or the claim), not to a spot in a sentence: a field guide lists its references at the back rather than citing every statement as an academic book does.
+- **Vocabulary grows in the trait editor:** a value that isn't a term yet can be added there and then.
+- **Certainty** is sure, probable, tentative or unconfirmed.
+- **Every source is facts, cited from Oak Compendium only** (Jeff, 2026-12-08): entering a source means extracting its facts into claims, which are editable in the workbench; Jeff's prose is the only prose, and it and his conclusions cite other sources' claims, his material or observations, never the reverse. Sources' existing prose (`species_sources`) is input to extract from. Its bulk extraction (Oaks of the World, Sibley, Sargent: agents propose claims through the import, Jeff checks samples) is a phase after the deploy, still to be planned with Jeff; whether the original text is kept once extracted is open. The public site keeps showing it until a species' facts replace it.
+- **Editing moves to the workbench:** Oak Compendium's prose is edited only there once its sections load, and in general all editing moves there over time; the public site's edit forms retire as the workbench covers them.
+
 - Oak Compendium claims are created and edited in the trait editor: values, tags, note, how sure, citations. "Use" copies a source's value in; "cite" adds a citation.
 - `citations`: one table, each row citing from exactly one claim, distinction or section to exactly one claim, material passage (with its span) or observation, enforced by CHECKs.
-- `sections` (source, species or taxon, text, provenance) and `section_tags`; the writing view with the fact sheet, `@` to cite, and pinning.
+- `sections` (source, species or taxon, Markdown text, provenance) and `section_tags`; the writing view with the fact sheet, `@` to add a citation to the section, and pinning.
 - **Load:** today's Oak Compendium text (`species_sources`, source 3, and the 12 higher taxa's `content`) as Oak Compendium sections, one per field, tagged with the field's name, provenance "site text, 2026-11", shown as drafts. Jeff's × *fontana* edit (Laughlin's description) is marked as his, not agent text. The site keeps showing them as today.
 - Jeff's view over time: his research source's dated claims and material for the character, beside the conclusion.
 
+Build spec: [workbench-v1-step2.md](workbench-v1-step2.md) (draft, 2026-12-08).
+
 **Done when** Jeff has written *nigra*'s traits and a section with citations, and they survive a reload.
+
+**Then a usability round, before the deploy.** Step 1 is of little use to Jeff without editing, so step 2 is where he first works in the workbench, in the local preview on a fresh production copy. He expects changes once he does: a round of usability fixes on `workbench`, as many small PRs as it takes, until he is ready to work in it daily. Only then does `workbench` go to main as one PR. Anything entered in the preview during the round is practice, not real work. After the deploy the production loads run, each dry-run first for Jeff to read: material, the spreadsheet and the Oak Compendium drafts.
 
 ## Step 3: comparisons
 
@@ -92,3 +107,4 @@ Approved with the plan (Jeff, 2026-12-02), and reflected in the [README](README.
 
 - The keyboard scheme in full (step 1).
 - Whether the daily sync also brings in Jeff's observations' photos as candidate exemplars (step 4).
+- A larger design pass on the workbench index page (Jeff, 2026-12-07); step 1 ships a stopgap: recently opened, then the species he has worked on (Oak Compendium text, claims of his own sources, or material about it), with a toggle for all.

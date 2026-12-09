@@ -6,6 +6,8 @@ defmodule OaksWeb.TaxonomyLiveTest do
 
   import Phoenix.LiveViewTest
   import Oaks.AccountsFixtures
+  import Oaks.MaterialsFixtures
+  import Oaks.SectionsFixtures
   import Oaks.SpeciesFixtures
   import Oaks.TaxonomyFixtures
 
@@ -241,6 +243,34 @@ defmodule OaksWeb.TaxonomyLiveTest do
       assert has_element?(view, "#delete-taxon-modal-cancel", "Close")
       refute has_element?(view, "#confirm-delete-taxon-btn")
       assert Oaks.Taxonomy.get_taxon_by_id(ctx.section_q.id)
+    end
+
+    test "says when material in the workbench still uses the taxon", %{conn: conn} = ctx do
+      taxon = taxon_fixture(level: "complex", parent_id: ctx.subsection.id)
+      material_link_fixture(taxon_id: taxon.id)
+
+      {:ok, view, _html} = live(conn, ~p"/taxonomy/#{ctx.q}/#{ctx.q}/#{ctx.st}")
+      html = render_click(view, "request_delete_taxon", %{"id" => to_string(taxon.id)})
+
+      assert html =~ "Material in the workbench still uses the complex"
+      refute has_element?(view, "#confirm-delete-taxon-btn")
+    end
+
+    test "says when sections in the workbench and material still use the taxon",
+         %{conn: conn} = ctx do
+      taxon = taxon_fixture(level: "complex", parent_id: ctx.subsection.id)
+      section_fixture(taxon_id: taxon.id)
+
+      {:ok, view, _html} = live(conn, ~p"/taxonomy/#{ctx.q}/#{ctx.q}/#{ctx.st}")
+      html = render_click(view, "request_delete_taxon", %{"id" => to_string(taxon.id)})
+      assert html =~ "Sections in the workbench still use the complex"
+
+      material_link_fixture(taxon_id: taxon.id)
+      html = render_click(view, "request_delete_taxon", %{"id" => to_string(taxon.id)})
+
+      assert html =~ "Material and sections in the workbench still use the complex"
+
+      refute has_element?(view, "#confirm-delete-taxon-btn")
     end
 
     test "deletes an unused taxon", %{conn: conn} = ctx do

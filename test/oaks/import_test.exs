@@ -1,12 +1,22 @@
 defmodule Oaks.ImportTest do
   use Oaks.DataCase
 
+  import Oaks.ClaimsFixtures
+  import Oaks.MaterialsFixtures
+  import Oaks.SourcesFixtures
+  import Oaks.SpeciesFixtures
   import Oaks.TaxonomyFixtures
   import Oaks.VocabularyFixtures
 
+  alias Oaks.Claims
+  alias Oaks.Claims.{Claim, ClaimValue, ValueTag}
   alias Oaks.Import
   alias Oaks.Import.AppliedImport
+  alias Oaks.Materials
+  alias Oaks.Materials.{Link, Material}
   alias Oaks.Repo
+  alias Oaks.Sections
+  alias Oaks.Sections.Section
   alias Oaks.Sources
   alias Oaks.Sources.Source
   alias Oaks.Sources.SpeciesSource
@@ -966,6 +976,564 @@ defmodule Oaks.ImportTest do
                }
              ] =
                errors(body)
+    end
+  end
+
+  describe "material" do
+    setup do
+      %{
+        species: species_fixture(),
+        section: taxon_fixture(level: "section"),
+        character: character_fixture(),
+        part: part_fixture()
+      }
+    end
+
+    defp material_body(n, ctx) do
+      %{
+        "import_id" => "material-#{n}",
+        "materials" => [
+          %{
+            "$ref" => "m:c#{n}",
+            "kind" => "inat_comment",
+            "text" => "  Bristle tips make this a red oak.\n",
+            "written_on" => "2026-02-07",
+            "url" => "https://www.inaturalist.org/observations/#{n}",
+            "inat_observation_id" => n,
+            "location" => "Monroe Lake, Bloomington, IN, US",
+            "jeff_id_as_written" => "Quercus",
+            "community_id_as_written" => "Quercus prinoides",
+            "authorship" => "jeff",
+            "triage_state" => "unreviewed",
+            "external_key" => "c#{n}"
+          },
+          %{
+            "$ref" => "m:s#{n}",
+            "kind" => "manuscript",
+            "text" => "A copy of the comment.",
+            "location" => "Manuscript / Learning The Oaks",
+            "authorship" => "cited",
+            "set_aside" => true,
+            "set_aside_by" => "rule",
+            "duplicate_of_id" => %{"$ref" => "m:c#{n}"},
+            "triage_state" => "triaged",
+            "external_key" => "s#{n}"
+          }
+        ],
+        "material_links" => [
+          %{
+            "material_id" => %{"$ref" => "m:c#{n}"},
+            "species_id" => %{"$find" => %{"scientific_name" => ctx.species.scientific_name}},
+            "role" => "about",
+            "part_id" => %{"$find" => %{"key" => ctx.part.key}}
+          },
+          %{
+            "material_id" => %{"$ref" => "m:c#{n}"},
+            "species_id" => %{"$find" => %{"scientific_name" => ctx.species.scientific_name}},
+            "role" => "about",
+            "character_id" => %{"$find" => %{"key" => ctx.character.key}}
+          },
+          %{
+            "material_id" => %{"$ref" => "m:s#{n}"},
+            "taxon_id" => %{"$find" => %{"level" => "section", "name" => ctx.section.name}},
+            "role" => "about"
+          },
+          %{
+            "material_id" => %{"$ref" => "m:s#{n}"},
+            "species_id" => ctx.species.id,
+            "role" => "mentions"
+          }
+        ]
+      }
+    end
+
+    test "materials and their links create together, refs across them, text as sent", ctx do
+      n = System.unique_integer([:positive])
+      body = material_body(n, ctx)
+
+      {report, _digest} = dry_run!(body)
+
+      assert report.summary == %{
+               "materials" => %{create: 2, update: 0, unchanged: 0},
+               "material_links" => %{create: 4, update: 0, unchanged: 0}
+             }
+
+      refute Materials.linked?({:species, ctx.species.id})
+
+      apply!(body)
+
+      comment = Repo.get_by!(Material, external_key: "c#{n}")
+      assert comment.text == "  Bristle tips make this a red oak.\n"
+      assert comment.written_on == ~D[2026-02-07]
+      assert comment.triage_state == "unreviewed"
+
+      copy = Repo.get_by!(Material, external_key: "s#{n}")
+      assert copy.duplicate_of_id == comment.id
+      assert copy.set_aside_by == "rule"
+
+      assert [_, _] = Repo.all(from(l in Link, where: l.material_id == ^comment.id))
+      assert Materials.linked?({:taxon, ctx.section.id})
+
+      assert {:already_applied, _} = Import.dry_run(body, hash(body))
+    end
+
+    test "a material's text and key can't change; other fields update by $find", ctx do
+      n = System.unique_integer([:positive])
+      apply!(material_body(n, ctx))
+
+      assert [%{table: "materials", field: "text"}] =
+               errors(%{
+                 "materials" => [%{"$find" => %{"external_key" => "c#{n}"}, "text" => "Fixed."}]
+               })
+               |> Enum.uniq_by(&{&1.table, &1.field})
+
+      assert [%{table: "materials", field: "external_key"}] =
+               errors(%{
+                 "materials" => [
+                   %{"$find" => %{"external_key" => "c#{n}"}, "external_key" => "x"}
+                 ]
+               })
+
+      apply!(%{
+        "materials" => [%{"$find" => %{"external_key" => "c#{n}"}, "triage_state" => "triaged"}]
+      })
+
+      assert Repo.get_by!(Material, external_key: "c#{n}").triage_state == "triaged"
+    end
+
+    test "a link is found by all its key columns", ctx do
+      n = System.unique_integer([:positive])
+      apply!(material_body(n, ctx))
+
+      find = %{
+        "material_id" => %{"$find" => %{"external_key" => "s#{n}"}},
+        "species_id" => ctx.species.id,
+        "taxon_id" => nil,
+        "role" => "mentions",
+        "character_id" => nil,
+        "part_id" => nil
+      }
+
+      {report, _} = dry_run!(%{"material_links" => [%{"$find" => find, "role" => "about"}]})
+
+      assert [%{action: "update", changes: %{"role" => %{"to" => "about"} = change}}] =
+               report.records
+
+      refute Map.has_key?(change, "from")
+    end
+
+    test "an update reports material's new values only, never its stored ones" do
+      m = material_fixture(location: "Stored place", jeff_id_as_written: "Quercus stored")
+
+      body = %{
+        "materials" => [
+          %{"id" => m.id, "location" => "New place", "jeff_id_as_written" => "Q. new"}
+        ]
+      }
+
+      {report, _} = dry_run!(body)
+
+      assert [%{action: "update", changes: changes}] = report.records
+
+      assert changes == %{
+               "location" => %{"to" => "New place"},
+               "jeff_id_as_written" => %{"to" => "Q. new"}
+             }
+
+      refute inspect(report) =~ "Stored place"
+    end
+
+    test "a duplicate of a duplicate is refused (the prepare hook)" do
+      original = material_fixture()
+      duplicate = material_fixture(duplicate_of_id: original.id)
+
+      body = %{
+        "materials" => [
+          %{
+            "kind" => "id_remark",
+            "text" => "A third copy.",
+            "authorship" => "jeff",
+            "duplicate_of_id" => duplicate.id
+          }
+        ]
+      }
+
+      assert [%{table: "materials", field: "duplicate_of_id", message: "is itself a duplicate"}] =
+               errors(body)
+    end
+
+    test "a material that has duplicates, or itself, can't become a duplicate" do
+      original = material_fixture()
+      material_fixture(duplicate_of_id: original.id)
+      other = material_fixture()
+
+      assert [%{field: "duplicate_of_id", message: "has duplicates of its own"}] =
+               errors(%{"materials" => [%{"id" => original.id, "duplicate_of_id" => other.id}]})
+
+      assert [%{field: "duplicate_of_id", message: "can't be the material itself"}] =
+               errors(%{"materials" => [%{"id" => other.id, "duplicate_of_id" => other.id}]})
+    end
+
+    test "a link's rules and the table's unique key are record errors", ctx do
+      m = material_fixture()
+
+      body = %{
+        "material_links" => [
+          %{"material_id" => m.id, "role" => "about"},
+          %{
+            "material_id" => m.id,
+            "role" => "about",
+            "species_id" => ctx.species.id,
+            "character_id" => ctx.character.id,
+            "part_id" => ctx.part.id
+          },
+          %{"material_id" => m.id, "role" => "about", "species_id" => ctx.species.id},
+          %{"material_id" => m.id, "role" => "about", "species_id" => ctx.species.id}
+        ]
+      }
+
+      assert [
+               %{index: 0, field: "species_id", message: "needs a species or a taxon"},
+               %{index: 1, field: "part_id", message: "can't be set with a character"},
+               %{index: 3, field: "material_id", message: "already has this link"}
+             ] = errors(body)
+    end
+  end
+
+  describe "claims" do
+    setup do
+      presence = property_fixture(kind: "presence")
+      length = property_fixture(kind: "measure", unit: "cm")
+
+      %{
+        species: species_fixture(),
+        domatia: character_fixture(property_id: presence.id),
+        present: term_fixture(property_id: presence.id, name: "present"),
+        bud_length: character_fixture(property_id: length.id, unit: "mm")
+      }
+    end
+
+    defp claims_body(n, ctx) do
+      species = %{"$find" => %{"scientific_name" => ctx.species.scientific_name}}
+
+      %{
+        "import_id" => "claims-#{n}",
+        "sources" => [
+          %{"$ref" => "flora", "source_type" => "Book", "kind" => "flora", "name" => "Flora #{n}"}
+        ],
+        "claims" => [
+          %{
+            "$ref" => "c:domatia",
+            "source_id" => %{"$ref" => "flora"},
+            "species_id" => species,
+            "kind" => "trait",
+            "character_id" => %{"$find" => %{"key" => ctx.domatia.key}},
+            "value_as_written" => "yes"
+          },
+          %{
+            "$ref" => "c:bud",
+            "source_id" => %{"$ref" => "flora"},
+            "species_id" => species,
+            "kind" => "trait",
+            "character_id" => %{"$find" => %{"key" => ctx.bud_length.key}},
+            "value_as_written" => "(2)3-4(5)",
+            "note" => "need more data"
+          }
+        ],
+        "claim_values" => [
+          %{
+            "$ref" => "v:domatia",
+            "claim_id" => %{"$ref" => "c:domatia"},
+            "position" => 0,
+            "kind" => "term",
+            "term_id" => %{
+              "$find" => %{"property_id" => ctx.present.property_id, "name" => "present"}
+            }
+          },
+          %{
+            "claim_id" => %{"$ref" => "c:bud"},
+            "position" => 0,
+            "kind" => "measure",
+            "abs_min" => 2,
+            "min" => 3,
+            "max" => 4,
+            "abs_max" => 5,
+            "unit" => "mm"
+          }
+        ],
+        "value_tags" => [
+          %{"claim_value_id" => %{"$ref" => "v:domatia"}, "tag" => "mature leaves"}
+        ]
+      }
+    end
+
+    test "claims, values and tags create together, refs across them", ctx do
+      n = System.unique_integer([:positive])
+      body = claims_body(n, ctx)
+
+      {report, _digest} = dry_run!(body)
+
+      assert report.summary == %{
+               "sources" => %{create: 1, update: 0, unchanged: 0},
+               "claims" => %{create: 2, update: 0, unchanged: 0},
+               "claim_values" => %{create: 2, update: 0, unchanged: 0},
+               "value_tags" => %{create: 1, update: 0, unchanged: 0}
+             }
+
+      refute Claims.about_species?(ctx.species.id)
+
+      apply!(body)
+
+      assert [domatia, bud] = Claims.list_for_species(ctx.species.id)
+      assert [%ClaimValue{kind: "term", tags: [%ValueTag{tag: "mature leaves"}]}] = domatia.values
+
+      assert [%ClaimValue{abs_min: 2.0, min: 3.0, max: 4.0, abs_max: 5.0, unit: "mm"}] =
+               bud.values
+
+      assert bud.note == "need more data"
+
+      assert {:already_applied, _} = Import.dry_run(body, hash(body))
+    end
+
+    test "a claim updates by $find on its source, species and character; a value by claim and position",
+         ctx do
+      n = System.unique_integer([:positive])
+      apply!(claims_body(n, ctx))
+
+      find = %{
+        "source_id" => %{"$find" => %{"name" => "Flora #{n}"}},
+        "species_id" => ctx.species.id,
+        "character_id" => %{"$find" => %{"key" => ctx.bud_length.key}}
+      }
+
+      body = %{
+        "claims" => [%{"$ref" => "bud", "$find" => find, "page" => "112"}],
+        "claim_values" => [
+          %{"$find" => %{"claim_id" => %{"$ref" => "bud"}, "position" => 0}, "abs_max" => 6}
+        ]
+      }
+
+      {report, _} = dry_run!(body)
+
+      assert [
+               %{action: "update", changes: %{"page" => %{"from" => nil, "to" => "112"}}},
+               %{action: "update", changes: %{"abs_max" => %{"from" => 5.0, "to" => 6.0}}}
+             ] = report.records
+
+      assert [%{table: "claim_values", field: "claim_id"}] =
+               errors(%{
+                 "claim_values" => [
+                   %{
+                     "$find" => %{"claim_id" => %{"$find" => find}, "position" => 0},
+                     "claim_id" => claim_fixture().id
+                   }
+                 ]
+               })
+    end
+
+    test "a claim's character can't change once stored", ctx do
+      n = System.unique_integer([:positive])
+      apply!(claims_body(n, ctx))
+
+      find = %{
+        "source_id" => %{"$find" => %{"name" => "Flora #{n}"}},
+        "species_id" => ctx.species.id,
+        "character_id" => %{"$find" => %{"key" => ctx.bud_length.key}}
+      }
+
+      assert [%{table: "claims", field: "character_id", message: "can't be changed once stored"}] =
+               errors(%{"claims" => [%{"$find" => find, "character_id" => ctx.domatia.id}]})
+    end
+
+    test "a value must fit its claim's character (the prepare hook)", ctx do
+      claim = claim_fixture(species_id: ctx.species.id, character_id: ctx.bud_length.id)
+      domatia = claim_fixture(species_id: ctx.species.id, character_id: ctx.domatia.id)
+
+      body = %{
+        "claim_values" => [
+          %{"claim_id" => claim.id, "position" => 0, "kind" => "measure", "min" => 3},
+          %{
+            "claim_id" => domatia.id,
+            "position" => 0,
+            "kind" => "term",
+            "term_id" => term_fixture().id
+          }
+        ]
+      }
+
+      assert [
+               %{index: 0, field: "unit", message: "is required for a measure"},
+               %{index: 1, field: "term_id", message: "is a term of another property"}
+             ] = errors(body)
+    end
+
+    test "a claim's and a value's rules are record errors", ctx do
+      claim = claim_fixture(species_id: ctx.species.id, character_id: ctx.bud_length.id)
+
+      body = %{
+        "claims" => [
+          %{
+            "source_id" => claim.source_id,
+            "species_id" => ctx.species.id,
+            "kind" => "trait",
+            "value_as_written" => "x"
+          }
+        ],
+        "claim_values" => [
+          %{
+            "claim_id" => claim.id,
+            "position" => 0,
+            "kind" => "measure",
+            "min" => 4,
+            "max" => 3,
+            "unit" => "mm"
+          },
+          %{
+            "claim_id" => claim.id,
+            "position" => 0,
+            "kind" => "measure",
+            "min" => 3,
+            "unit" => "mm"
+          },
+          %{
+            "claim_id" => claim.id,
+            "position" => 0,
+            "kind" => "measure",
+            "min" => 3,
+            "unit" => "mm"
+          }
+        ]
+      }
+
+      assert [
+               %{table: "claim_values", index: 0, field: "min"},
+               %{table: "claim_values", index: 2, field: "kind"},
+               %{table: "claims", index: 0, field: "character_id"}
+             ] = errors(body) |> Enum.sort_by(&{&1.table, &1.index, &1.field})
+
+      assert Repo.aggregate(from(c in Claim, where: c.species_id == ^ctx.species.id), :count) == 1
+    end
+  end
+
+  describe "sections" do
+    setup do
+      %{
+        oak_compendium: oak_compendium_fixture(),
+        species: species_fixture(),
+        taxon: taxon_fixture()
+      }
+    end
+
+    defp sections_body(n, ctx) do
+      %{
+        "import_id" => "sections-#{n}",
+        "sections" => [
+          %{
+            "$ref" => "s:leaves",
+            "source_id" => %{"$find" => %{"kind" => "oak_compendium"}},
+            "species_id" => %{"$find" => %{"scientific_name" => ctx.species.scientific_name}},
+            "text" => "Leaves 8–15 cm, lobes 5–7.\r\nSinuses deep.",
+            "position" => 2,
+            "provenance" => "site_text_2026_11",
+            "agent_text" => true,
+            "external_key" => "site-2026-11:species:#{n}:leaves"
+          },
+          %{
+            "$ref" => "s:overview",
+            "source_id" => ctx.oak_compendium.id,
+            "taxon_id" => %{"$find" => %{"level" => "subgenus", "name" => ctx.taxon.name}},
+            "text" => "An overview.",
+            "position" => 0,
+            "provenance" => "site_text_2026_11",
+            "external_key" => "site-2026-11:taxon:#{n}"
+          }
+        ],
+        "section_tags" => [
+          %{"section_id" => %{"$ref" => "s:leaves"}, "tag" => "leaves"},
+          %{"section_id" => %{"$ref" => "s:overview"}, "tag" => "overview"}
+        ]
+      }
+    end
+
+    test "sections and their tags create together, and are already applied when re-sent", ctx do
+      n = System.unique_integer([:positive])
+      body = sections_body(n, ctx)
+      {report, _digest} = dry_run!(body)
+
+      assert report.summary == %{
+               "sections" => %{create: 2, update: 0, unchanged: 0},
+               "section_tags" => %{create: 2, update: 0, unchanged: 0}
+             }
+
+      refute Sections.about?({:species, ctx.species.id})
+      apply!(body)
+
+      assert [%Section{text: "Leaves 8–15 cm, lobes 5–7.\nSinuses deep.", agent_text: true} = s] =
+               Sections.list_for({:species, ctx.species.id})
+
+      assert [%{tag: "leaves"}] = s.tags
+      assert [%Section{tags: [%{tag: "overview"}]}] = Sections.list_for({:taxon, ctx.taxon.id})
+      assert {:already_applied, _} = Import.dry_run(body, hash(body))
+    end
+
+    test "update by $find on their natural keys; the subject and key can't change", ctx do
+      n = System.unique_integer([:positive])
+      apply!(sections_body(n, ctx))
+      key = "site-2026-11:species:#{n}:leaves"
+
+      body = %{
+        "sections" => [%{"$find" => %{"external_key" => key}, "agent_text" => false}],
+        "section_tags" => [
+          %{
+            "$find" => %{
+              "section_id" => %{"$find" => %{"external_key" => key}},
+              "tag" => "leaves"
+            },
+            "tag" => "leaf"
+          }
+        ]
+      }
+
+      apply!(body)
+
+      assert [%Section{agent_text: false, tags: [%{tag: "leaf"}]}] =
+               Sections.list_for({:species, ctx.species.id})
+
+      assert [%{table: "sections", field: "species_id"}, %{field: "species_id"}] =
+               errors(%{
+                 "sections" => [
+                   %{"$find" => %{"external_key" => key}, "species_id" => species_fixture().id}
+                 ]
+               })
+    end
+
+    test "a section's rules are record errors: one subject, Oak Compendium's only", ctx do
+      body = %{
+        "sections" => [
+          %{
+            "source_id" => ctx.oak_compendium.id,
+            "species_id" => ctx.species.id,
+            "taxon_id" => ctx.taxon.id,
+            "position" => 0,
+            "provenance" => "typed"
+          },
+          %{
+            "source_id" => source_fixture().id,
+            "species_id" => ctx.species.id,
+            "position" => 0,
+            "provenance" => "typed"
+          }
+        ]
+      }
+
+      assert [
+               %{table: "sections", index: 0, field: "species_id"},
+               %{table: "sections", index: 1, field: "source_id"}
+             ] = errors(body) |> Enum.sort_by(&{&1.index, &1.field})
+
+      # The lock is the workbench's: an import can't set it.
+      locked = put_in(body, ["sections", Access.at(0), "lock_version"], 5)
+      assert [%{field: "lock_version", message: "is not a field of sections"}] = errors(locked)
     end
   end
 end

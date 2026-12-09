@@ -322,23 +322,45 @@ defmodule OaksWeb.TaxonomyLive do
 
   # -- Helpers --
 
-  defp in_use?(%{species: species, children: children}), do: species + children > 0
+  defp in_use?(%{species: species, children: children, material: material, sections: sections}),
+    do: species + children > 0 or material or sections
+
   defp in_use?(_usage), do: false
 
-  defp usage_text(%{species: species, children: children}) do
-    [
-      species > 0 && "#{species} species",
-      children > 0 && "#{children} child #{if children == 1, do: "taxon", else: "taxa"}"
-    ]
-    |> Enum.filter(& &1)
+  defp usage_text(usage) do
+    usage
+    |> usage_items()
     |> Enum.join(" and ")
+    |> then(fn text -> String.upcase(String.first(text)) <> String.slice(text, 1..-1//1) end)
   end
 
-  # "1 species still uses", "2 species still use", "1 species and 1 child taxon still use"
-  defp still_use(%{species: species, children: children}) when species + children == 1,
-    do: "still uses"
+  defp usage_items(%{species: species, children: children} = usage) do
+    Enum.filter(
+      [
+        species > 0 && "#{species} species",
+        children > 0 && "#{children} child #{if children == 1, do: "taxon", else: "taxa"}",
+        workbench_usage(usage)
+      ],
+      & &1
+    )
+  end
 
-  defp still_use(_usage), do: "still use"
+  defp workbench_usage(%{material: true, sections: true}),
+    do: "material and sections in the workbench"
+
+  defp workbench_usage(%{material: true}), do: "material in the workbench"
+  defp workbench_usage(%{sections: true}), do: "sections in the workbench"
+  defp workbench_usage(_usage), do: false
+
+  # "1 species still uses", "2 species still use", "1 species and 1 child
+  # taxon still use", "Material in the workbench still uses", "Sections in
+  # the workbench still use"
+  defp still_use(%{species: species, children: children, sections: sections} = usage) do
+    case usage_items(usage) do
+      [_one] when species + children <= 1 and not sections -> "still uses"
+      _items -> "still use"
+    end
+  end
 
   defp level_label(nil), do: nil
   defp level_label(level), do: String.capitalize(level)

@@ -19,7 +19,11 @@ defmodule OaksWeb.SpeciesDetailLive do
   Editors add photos from iNaturalist and manage them in two dialogs
   (`OaksWeb.SpeciesPhotos.AddPhotos` and `OaksWeb.SpeciesPhotos.ManagePhotos`),
   opened from the Edit menu; while a page is open to an editor it follows
-  the species' photo changes (`Oaks.Images.subscribe/1`).
+  the species' photo changes (`Oaks.Images.subscribe/1`). The open source's
+  data is edited from the quiet Edit menu beside the tabs, except Oak
+  Compendium's: its text is edited in the workbench from the sections load
+  on, so the menu links there instead (docs/facts-expansion/
+  workbench-v1-step2.md, section 10, point 5).
   """
 
   use OaksWeb, :live_view
@@ -132,11 +136,11 @@ defmodule OaksWeb.SpeciesDetailLive do
            |> put_flash(:info, "Species deleted.")
            |> push_navigate(to: ~p"/species")}
 
-        {:error, _changeset} ->
+        {:error, changeset} ->
           {:noreply,
            socket
            |> assign(show_delete_confirm: false)
-           |> put_flash(:error, "Failed to delete species.")}
+           |> put_flash(:error, delete_error(changeset))}
       end
     else
       {:noreply, socket}
@@ -249,12 +253,20 @@ defmodule OaksWeb.SpeciesDetailLive do
                 aria_label={"Edit the data from #{@selected_source.source.name}"}
               >
                 <:item
+                  :if={@selected_source.source.kind != "oak_compendium"}
                   navigate={
                     ~p"/species/#{@species.scientific_name}/sources/#{@selected_source.source.id}/edit"
                   }
                   id="edit-source-data-btn"
                 >
                   Edit {@selected_source.source.name} data
+                </:item>
+                <:item
+                  :if={@selected_source.source.kind == "oak_compendium"}
+                  navigate={~p"/workbench/#{@species.scientific_name}?#{[v: "write"]}"}
+                  id="edit-in-workbench-btn"
+                >
+                  Edit {@selected_source.source.name}'s text in the workbench
                 </:item>
                 <:item
                   click="request_delete_source"
@@ -565,6 +577,15 @@ defmodule OaksWeb.SpeciesDetailLive do
 
   defp photos_note(n),
     do: "Its #{n} photos go with it, and their files are removed from storage."
+
+  # Why a delete was refused, from the changeset's base errors
+  # (`Species.delete_changeset/1`).
+  defp delete_error(changeset) do
+    case for {:base, {message, _opts}} <- changeset.errors, do: message do
+      [] -> "Failed to delete species."
+      reasons -> "Can't delete this species: it " <> Enum.join(reasons, ", and it ") <> "."
+    end
+  end
 
   defp references_lead(1), do: "1 hybrid names it as a parent:"
   defp references_lead(n), do: "#{n} hybrids name it as a parent:"

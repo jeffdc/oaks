@@ -32,4 +32,17 @@ defmodule Oaks.Accounts.Scope do
   end
 
   def for_user(nil), do: nil
+
+  @doc """
+  Whether the scope is an editor's: a scope with a user. Every logged-in
+  user can edit, so this is the one check the context write functions
+  make first, refusing `{:error, :unauthorized}` without it.
+  """
+  @spec editor?(t() | nil) :: boolean()
+  def editor?(%__MODULE__{user: %User{}}), do: true
+  def editor?(_scope), do: false
+
+  @doc "`editor?/1` as a `with` step: `:ok`, or `{:error, :unauthorized}`."
+  @spec require_editor(t() | nil) :: :ok | {:error, :unauthorized}
+  def require_editor(scope), do: if(editor?(scope), do: :ok, else: {:error, :unauthorized})
 end

@@ -1,0 +1,131 @@
+defmodule OaksWeb.Workbench.WritesTest do
+  @moduledoc """
+  W1 for the workbench's writing gate (docs/facts-expansion/
+  workbench-v1-step2.md, section 7): every writing event, forged with no
+  editor's scope, is refused and changes nothing; no `w:` event is handled
+  outside `Writes.events/0`; and the keys' list names the editors' and the
+  writing view's keys.
+  """
+  use OaksWeb.ConnCase
+
+  import Phoenix.LiveViewTest
+  import OaksWeb.WorkbenchWrites
+  import Oaks.ClaimsFixtures
+  import Oaks.SourcesFixtures
+  import Oaks.SpeciesFixtures
+  import Oaks.VocabularyFixtures
+
+  alias Oaks.Accounts.Scope
+  alias Oaks.Citations.Citation
+  alias Oaks.Claims.{Claim, ClaimValue, ValueTag}
+  alias Oaks.Repo
+  alias Oaks.Sections.{Section, SectionTag}
+  alias Oaks.Vocabulary.Term
+  alias OaksWeb.Workbench.{Keys, Writes}
+
+  @params %{
+    "target" => "character:leaf.anything",
+    "term" => "hairy",
+    "name" => "hairy",
+    "term_id" => "1",
+    "text" => "3–4",
+    "relation" => "intermediate",
+    "value" => "1",
+    "value_id" => "1",
+    "tag" => "1",
+    "note" => "a note",
+    "certainty" => "3",
+    "cited" => "observation:5",
+    "citation" => "1",
+    "claim" => "1",
+    "claim_form" => %{"value_as_written" => "x"},
+    "character" => "leaf.anything",
+    "source" => "1",
+    "words" => "some words",
+    "section" => "1",
+    "direction" => "up",
+    "agent_text" => "false",
+    "material" => "1"
+  }
+
+  setup do
+    oak_compendium_fixture()
+    species = species_fixture()
+    character = character_fixture()
+    conclusion_fixture(species_id: species.id, character_id: character.id)
+    claim_fixture(species_id: species.id, character_id: character.id)
+    :ok
+  end
+
+  test "every writing event is refused without an editor's scope, and changes nothing" do
+    before = counts()
+
+    for scope <- [nil, %Scope{user: nil}], event <- Writes.events() do
+      assert {:halt, socket} = forge(event, @params, %{current_scope: scope}), event
+      assert socket.assigns.flash["error"] =~ "Log in to edit", event
+    end
+
+    assert counts() == before
+  end
+
+  test "an event not in the list is halted unhandled; anything else passes on" do
+    scope = %Scope{user: %Oaks.Accounts.User{id: 1, email: "editor@example.com"}}
+    before = counts()
+
+    ExUnit.CaptureLog.capture_log(fn ->
+      assert {:halt, socket} = forge("w:drop_everything", @params, %{current_scope: scope})
+      refute socket.assigns.flash["error"]
+    end)
+
+    assert {:cont, _socket} = forge("wb:escape", %{}, %{current_scope: nil})
+    assert counts() == before
+  end
+
+  test "no w: event is sent or handled outside the gate's list" do
+    sent =
+      for path <-
+            Path.wildcard("lib/oaks_web/**/*.ex") ++ ["assets/js/app.js"],
+          [_, name] <- Regex.scan(~r/"(w:[a-z_]+)"/, File.read!(path)),
+          uniq: true,
+          do: name
+
+    assert sent != []
+    assert sent -- Writes.events() == []
+
+    handlers =
+      for path <- Path.wildcard("lib/oaks_web/**/*.ex"),
+          path != "lib/oaks_web/live/workbench/writes.ex",
+          File.read!(path) =~ ~r/handle_event\("w:/,
+          do: path
+
+    assert handlers == []
+  end
+
+  describe "the keys" do
+    setup :register_and_log_in_user
+
+    test "the ? list shows the editors' and the writing view's keys", %{conn: conn} do
+      for key <- ~w(c u e # @ w p),
+          do: assert(Enum.any?(Keys.listed(:page), &(key in &1.keys)), key)
+
+      {:ok, view, _html} = live(conn, ~p"/workbench")
+      render_hook(view, "wb:keys", %{})
+
+      for does <- [
+            "Cite the selected passage",
+            "use the focused source claim",
+            "Open the cite picker",
+            "the writing view",
+            "pin or unpin the focused item"
+          ] do
+        assert has_element?(view, "#key-list", does)
+      end
+    end
+  end
+
+  defp counts do
+    for schema <- [Claim, ClaimValue, ValueTag, Term, Citation, Section, SectionTag],
+        into: %{},
+        do: {schema, Repo.aggregate(schema, :count)}
+  end
+end

@@ -1,6 +1,7 @@
 defmodule Oaks.VocabularyTest do
   use Oaks.DataCase
 
+  import Oaks.AccountsFixtures
   import Oaks.VocabularyFixtures
 
   alias Oaks.Repo
@@ -262,6 +263,23 @@ defmodule Oaks.VocabularyTest do
                  wording: "yes",
                  term_id: other_present.id
                })
+    end
+  end
+
+  describe "adding terms from the workbench" do
+    test "add_term/3 adds to the property, after its others, and finds a case variant" do
+      property = property_fixture()
+      term_fixture(property_id: property.id, name: "glabrous", position: 4)
+      scope = editor_scope_fixture()
+
+      assert {:ok, %{name: "sparse", position: 5} = sparse} =
+               Vocabulary.add_term(scope, property.id, " sparse ")
+
+      assert {:ok, %{id: id}} = Vocabulary.add_term(scope, property.id, "Sparse")
+      assert id == sparse.id
+      assert ["glabrous", "sparse"] == Enum.map(Vocabulary.list_terms(property.id), & &1.name)
+
+      assert {:error, :unauthorized} = Vocabulary.add_term(nil, property.id, "hairy")
     end
   end
 

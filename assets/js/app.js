@@ -145,6 +145,222 @@ const Hooks = {
       this.focusId = null
     }
   },
+  // The workbench's keys (OaksWeb.Workbench.Keys, whose table arrives in
+  // data-keys and is the same one the ? list shows). On the page, outside a
+  // text field and with no Cmd, Ctrl or Alt: S opens the palette, ? the key
+  // list, Down/Up and j/k select the navigator's next or previous row,
+  // Enter selects the focused row, f shows the next traits filter (on a
+  // page with a navigator), Esc closes what is open or clears the
+  // selection (the server decides).
+  // In the palette's field: Down/Up move, Enter goes (a command is a link,
+  // clicked here so its tab opens from the key press), Shift+Enter shows
+  // the item in the context panel, Esc closes. In any other field, Esc
+  // leaves it.
+  // With the trait editor open (its root carries data-cite-target): c cites
+  // the passage selected in a material's text (data-material-text), else
+  // the focused claim or material (data-cite); u uses the focused source
+  // claim (data-use); e goes to the editor's first field; # to the focused
+  // value's tag field; @ opens the cite picker, where Enter cites the first
+  // result. A cite button (data-cite-button) and an extract button
+  // (data-extract-button) send their event from here, so they can read the
+  // selection. A passage's start is the codepoint length of the text
+  // before it, which the server locates exactly (Oaks.Citations.locate/3).
+  // The same keys act in the writing view, whose section editor carries
+  // data-cite-target too; w toggles the writing view on a species page. In
+  // a section's text (data-at-cites), @ opens the cite picker instead of
+  // typing, and @ typed into the picker's empty field closes it and types
+  // a literal @ at the text's caret.
+  // It also keeps the species recently opened in this browser
+  // (localStorage, most recent first): a species page names its species in
+  // data-opened, and the index (data-wants-recent) is sent the list. And
+  // the writing view's pins, per species or taxon (data-pins names the
+  // localStorage key, at most 50 refs such as claim:12): p or a pin button
+  // (data-pin-button) pins or unpins the focused item (data-pin), and the
+  // list is sent as wb:pins on mount and after each change; the server
+  // resolves the refs against what it has loaded.
+  WorkbenchKeys: {
+    mounted() {
+      this.keys = JSON.parse(this.el.dataset.keys)
+      this.onKey = e => this.key(e)
+      window.addEventListener("keydown", this.onKey)
+      this.onClick = e => this.click(e)
+      this.el.addEventListener("click", this.onClick)
+      this.remember()
+      if (this.el.hasAttribute("data-wants-recent")) this.pushEvent("wb:recent", {names: this.recent()})
+      if (this.el.dataset.pins) this.pushEvent("wb:pins", {refs: this.pins()})
+    },
+    updated() { this.remember() },
+    recent() {
+      try { return JSON.parse(localStorage.getItem("workbench:recent")) || [] } catch (_e) { return [] }
+    },
+    remember() {
+      const name = this.el.dataset.opened
+      if (!name) return
+      const names = [name, ...this.recent().filter(n => n !== name)].slice(0, 10)
+      try { localStorage.setItem("workbench:recent", JSON.stringify(names)) } catch (_e) { /* storage off */ }
+    },
+    pins() {
+      try { return JSON.parse(localStorage.getItem(this.el.dataset.pins)) || [] } catch (_e) { return [] }
+    },
+    // Pins or unpins a ref (the newest first, at most 50), and sends the list.
+    pin(ref) {
+      const key = this.el.dataset.pins
+      if (!key || !ref) return false
+      const pins = this.pins()
+      const next = pins.includes(ref) ? pins.filter(p => p !== ref) : [ref, ...pins].slice(0, 50)
+      try { localStorage.setItem(key, JSON.stringify(next)) } catch (_e) { /* storage off */ }
+      this.pushEvent("wb:pins", {refs: next})
+      return true
+    },
+    destroyed() {
+      window.removeEventListener("keydown", this.onKey)
+      this.el.removeEventListener("click", this.onClick)
+    },
+    key(e) {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || e.isComposing) return
+      const target = e.target
+      if (target.closest?.("[data-palette-input]")) return this.palette(e)
+      if (target.closest?.("[data-cite-picker-input]")) {
+        if (e.key === "Enter") { e.preventDefault(); document.querySelector("[data-cite-result]")?.click() }
+        else if (e.key === "Escape") { e.preventDefault(); this.pushEvent("wb:escape", {}) }
+        else if (e.key === "@" && target.value === "" && this.atText) {
+          e.preventDefault()
+          this.pushEvent("wb:escape", {})
+          this.typeAt(this.atText, "@")
+        }
+        return
+      }
+      if (target.closest?.("[data-at-cites]") && e.key === "@") {
+        if (this.target()) {
+          e.preventDefault()
+          this.atText = target.closest("[data-at-cites]")
+          this.atCaret = [this.atText.selectionStart, this.atText.selectionEnd]
+          this.pushEvent("wb:cite_picker", {})
+        }
+        return
+      }
+      if (target.closest?.("input, textarea, select, [contenteditable]")) {
+        if (e.key === "Escape") target.blur()
+        return
+      }
+      const action = this.keys.page[e.key]
+      if (!action) return
+      if (action === "palette") { e.preventDefault(); this.pushEvent("wb:palette", {}) }
+      else if (action === "keys") { e.preventDefault(); this.pushEvent("wb:keys", {}) }
+      else if (action === "escape") { this.pushEvent("wb:escape", {}) }
+      else if (action === "filter") {
+        // The rows change, so j/k start again from the selected row.
+        if (document.getElementById("navigator")) {
+          e.preventDefault()
+          document.activeElement?.closest("[data-nav-row]")?.blur()
+          this.pushEvent("wb:filter", {})
+        }
+      }
+      else if (action === "next" || action === "prev") { this.move(e, action === "next" ? 1 : -1) }
+      else if (action === "select") {
+        const row = document.activeElement?.closest("[data-nav-row]")
+        if (row) { e.preventDefault(); row.click() }
+      }
+      else if (action === "cite") { if (this.cite(document.activeElement?.closest("[data-cite]")?.dataset.cite)) e.preventDefault() }
+      else if (action === "use") {
+        const claim = document.activeElement?.closest("[data-use]")?.dataset.use
+        if (claim && this.target()) { e.preventDefault(); this.pushEvent("w:use", {claim}) }
+      }
+      else if (action === "edit") {
+        const first = document.querySelector("#trait-editor [data-editor-first], #section-editor [data-editor-first]")
+        if (first) { e.preventDefault(); first.focus() }
+      }
+      else if (action === "tag") {
+        const input = document.activeElement?.closest("[data-value]")?.querySelector("[data-tag-input]") ||
+          document.querySelector("#section-editor [data-tag-input]")
+        if (input) { e.preventDefault(); input.focus() }
+      }
+      else if (action === "cite_picker") {
+        if (this.target()) { e.preventDefault(); this.atText = null; this.pushEvent("wb:cite_picker", {}) }
+      }
+      else if (action === "write") {
+        if (document.getElementById("navigator") || document.getElementById("writing-view")) {
+          e.preventDefault()
+          this.pushEvent("wb:write", {})
+        }
+      }
+      else if (action === "pin") {
+        if (document.getElementById("pinboard") && this.pin(document.activeElement?.closest("[data-pin]")?.dataset.pin)) e.preventDefault()
+      }
+    },
+    // Types `text` at the caret the section's text had when the picker
+    // opened, and lets LiveView see the change.
+    typeAt(textarea, text) {
+      const [start, end] = this.atCaret || [textarea.value.length, textarea.value.length]
+      textarea.focus()
+      textarea.setRangeText(text, start, end, "end")
+      textarea.dispatchEvent(new Event("input", {bubbles: true}))
+      this.atText = null
+    },
+    // The open editor's citation target (claim:<id> or character:<key>).
+    target() { return document.querySelector("[data-cite-target]")?.dataset.citeTarget },
+    // Cites into the open editor: the passage selected in a material's
+    // text when there is one (within `scope`, when given), else `cited`.
+    cite(cited, scope) {
+      const target = this.target()
+      if (!target) return false
+      const passage = this.passage(scope)
+      if (passage) this.pushEvent("w:cite", {target, ...passage})
+      else if (cited) this.pushEvent("w:cite", {target, cited})
+      else return false
+      return true
+    },
+    passage(scope) {
+      const sel = window.getSelection()
+      if (!sel || sel.isCollapsed || !sel.rangeCount) return null
+      const range = sel.getRangeAt(0)
+      const text = range.startContainer.parentElement?.closest("[data-material-text]")
+      if (!text || (scope && !scope.contains(text)) || !text.contains(range.endContainer)) return null
+      const before = document.createRange()
+      before.setStart(text, 0)
+      before.setEnd(range.startContainer, range.startOffset)
+      return {cited: "material:" + text.dataset.materialText, quote: range.toString(), hint: Array.from(before.toString()).length}
+    },
+    click(e) {
+      const pin = e.target.closest?.("[data-pin-button]")
+      if (pin) { e.preventDefault(); return this.pin(pin.dataset.pinRef) }
+      const cite = e.target.closest?.("[data-cite-button]")
+      if (cite) { e.preventDefault(); return this.cite(cite.dataset.cited, cite.closest("[data-material]")) }
+      const extract = e.target.closest?.("[data-extract-button]")
+      if (extract) {
+        e.preventDefault()
+        const text = extract.closest("[data-description]")?.querySelector("[data-description-text]")
+        const sel = window.getSelection()
+        const character = document.querySelector("[data-cite-target]")?.dataset.character
+        if (!text || !character || !sel || sel.isCollapsed || !text.contains(sel.anchorNode)) return
+        this.pushEvent("w:extract", {source: extract.dataset.source, character, words: sel.toString()})
+      }
+    },
+    // Select the next or previous navigator row, starting from the focused
+    // row, else the selected one: focus it and follow its patch link.
+    move(e, by) {
+      const rows = [...document.querySelectorAll("[data-nav-row]")]
+      if (!rows.length) return
+      e.preventDefault()
+      let i = rows.indexOf(document.activeElement?.closest("[data-nav-row]"))
+      if (i < 0) i = rows.findIndex(row => row.hasAttribute("aria-current"))
+      const next = rows[i < 0 ? (by > 0 ? 0 : rows.length - 1) : Math.min(Math.max(i + by, 0), rows.length - 1)]
+      next.focus()
+      next.scrollIntoView({block: "nearest"})
+      if (next !== rows[i]) next.click()
+    },
+    palette(e) {
+      const name = e.shiftKey && e.key === "Enter" ? "Shift+Enter" : e.key
+      const action = this.keys.palette[name]
+      if (!action) return
+      e.preventDefault()
+      if (action === "escape") return this.pushEvent("wb:escape", {})
+      if (action === "down" || action === "up") return this.pushEventTo("#palette", action, {})
+      const selected = document.querySelector("#palette [data-palette-item][aria-selected='true']")
+      if (selected?.hasAttribute("data-external")) return selected.click()
+      this.pushEventTo("#palette", "choose", {peek: action === "peek"})
+    }
+  },
   TagInput: {
     mounted() {
       this.el.addEventListener("keydown", (e) => {
@@ -152,7 +368,9 @@ const Hooks = {
           e.preventDefault()
           const value = this.el.value.trim().replace(/,+$/, "")
           if (value) {
-            this.pushEvent(this.el.dataset.addEvent, {value: value})
+            // data-params (JSON) names what the tag is for, beside its value.
+            const params = this.el.dataset.params ? JSON.parse(this.el.dataset.params) : {}
+            this.pushEvent(this.el.dataset.addEvent, {...params, value: value})
             this.el.value = ""
           }
         }

@@ -1,0 +1,678 @@
+defmodule OaksWeb.Workbench.Components do
+  @moduledoc """
+  The workbench's own few components. The workbench is exempt from the
+  component library and the public design system (AGENTS.md, "The
+  workbench is the exception"): these are plain, as in the wireframes.
+  """
+
+  use OaksWeb, :html
+
+  alias Oaks.Workbench
+  alias Oaks.Workbench.Fields
+  alias OaksWeb.Workbench, as: Paths
+
+  @doc "A species name, italic, with the genus abbreviated (`Q. nigra`)."
+  attr :name, :string, required: true
+
+  def sci(assigns) do
+    ~H"""
+    <i>Q. {@name}</i>
+    """
+  end
+
+  @doc "A higher taxon's rank, abbreviated, and its name (`sect. Lobatae`)."
+  attr :taxon, :map, required: true
+
+  def taxon_name(assigns) do
+    ~H"""
+    <span>{rank(@taxon.level)} <i>{@taxon.name}</i></span>
+    """
+  end
+
+  defp rank("genus"), do: "genus"
+  defp rank("subgenus"), do: "subg."
+  defp rank("section"), do: "sect."
+  defp rank("subsection"), do: "subsect."
+  defp rank("complex"), do: "cplx."
+  defp rank(level), do: level
+
+  @doc """
+  A source's name as the workbench labels it: Oak Compendium's site text
+  is marked as a draft (docs/facts-expansion/workbench-v1-step1.md,
+  section 4).
+  """
+  @spec source_label(%{kind: String.t() | nil, name: String.t()}) :: String.t()
+  def source_label(%{kind: "oak_compendium", name: name}), do: name <> " (site text, draft)"
+  def source_label(%{name: name}), do: name
+
+  @doc "A small uppercase section heading, with an optional note on the right."
+  attr :title, :string, required: true
+  attr :class, :any, default: nil
+  slot :note
+
+  def heading(assigns) do
+    ~H"""
+    <h4 class={[
+      "mt-3 mb-1 flex justify-between gap-2 text-[11px] uppercase tracking-wider text-ink-3 first:mt-0",
+      @class
+    ]}>
+      <span>{@title}</span>
+      <span :if={@note != []} class="normal-case tracking-normal">{render_slot(@note)}</span>
+    </h4>
+    """
+  end
+
+  @doc "A placeholder for what a later step fills."
+  slot :inner_block, required: true
+
+  def none_yet(assigns) do
+    ~H"""
+    <p class="text-ink-3">{render_slot(@inner_block)}</p>
+    """
+  end
+
+  @doc """
+  Sources' descriptions, each whole and verbatim, labelled with its
+  source (linked to the source row's URL when it has one) and field.
+  """
+  attr :descriptions, :list, required: true
+  attr :species, :string, default: nil, doc: "a species name to show with each, for a peek"
+
+  attr :extract, :boolean,
+    default: false,
+    doc: "offer to extract selected words into the source's claim on the selected character"
+
+  def descriptions(assigns) do
+    ~H"""
+    <p :if={@descriptions == []} class="text-ink-3">No source describes this.</p>
+    <article
+      :for={d <- @descriptions}
+      class="mb-1.5 border border-rule bg-white px-2 py-1.5"
+      data-description={"#{d.source.id}:#{d.field}"}
+    >
+      <p class="text-xs text-ink-3">
+        <span :if={@species}><.sci name={@species} /> ·</span>
+        <a
+          :if={d.row.url}
+          href={d.row.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-pencil"
+        >
+          {source_label(d.source)}
+        </a>
+        <span :if={!d.row.url} class="text-ink-2">{source_label(d.source)}</span>
+        · {Fields.label(d.field)}
+        <button
+          :if={@extract and d.source.kind != "oak_compendium"}
+          type="button"
+          data-extract-button
+          data-source={d.source.id}
+          class="ml-1 text-pencil"
+          title="Select words in the text first"
+        >
+          extract selection
+        </button>
+      </p>
+      <p class="mt-0.5 whitespace-pre-line" data-description-text>{d.text}</p>
+    </article>
+    """
+  end
+
+  # -- Claims --
+
+  @doc """
+  Claims grouped by value (`Oaks.Workbench.group_claims/1`): one row per
+  distinct value shown, with the first source and how many more say the
+  same, folded; each claim in full on expand.
+  """
+  attr :groups, :list, required: true
+  attr :empty, :string, default: nil
+  slot :actions, doc: "under each claim, given the claim item (the trait editor's buttons)"
+
+  def claim_groups(assigns) do
+    ~H"""
+    <p :if={@groups == [] and @empty} class="text-ink-3">{@empty}</p>
+    <details
+      :for={group <- @groups}
+      class="mb-1 border border-rule bg-white px-2 py-1"
+      data-claim-group={group.value}
+    >
+      <summary class="cursor-pointer" data-cite={"claim:#{hd(group.claims).claim.id}"}>
+        <span class="whitespace-pre-line">{group.value}</span>
+        <span class="text-ink-2">· {source_label(hd(group.claims).source)}</span>
+        <span :if={length(group.claims) > 1} class="text-ink-3">
+          and {length(group.claims) - 1} more say the same
+        </span>
+      </summary>
+      <.claim :for={item <- group.claims} item={item}>
+        <:actions :if={@actions != []}>{render_slot(@actions, item)}</:actions>
+      </.claim>
+    </details>
+    """
+  end
+
+  @doc """
+  One claim in full: its source (linked to its URL when it has one), its
+  value, the source's words when they say more than the value, page,
+  quote, stated date, note and how sure.
+  """
+  attr :item, :map, required: true
+  attr :label, :string, default: nil, doc: "the character, for a claim shown on its own"
+  slot :actions, doc: "below the claim (the trait editor's buttons)"
+
+  def claim(assigns) do
+    ~H"""
+    <div
+      class="mt-1 border-l border-rule pl-2 focus:bg-pencil/10 focus:outline-none"
+      data-claim={@item.claim.id}
+      tabindex="0"
+      data-cite={"claim:#{@item.claim.id}"}
+      data-use={
+        @item.claim.values != [] && @item.source.kind != "oak_compendium" && "#{@item.claim.id}"
+      }
+    >
+      <p class="text-xs text-ink-3">
+        <a
+          :if={@item.claim.url}
+          href={@item.claim.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-pencil"
+        >
+          {source_label(@item.source)}
+        </a>
+        <span :if={!@item.claim.url} class="text-ink-2">{source_label(@item.source)}</span>
+        <span :if={@label}>· {@label}</span>
+        <span :if={@item.claim.page}>· p. {@item.claim.page}</span>
+        <span :if={@item.claim.stated_date}>
+          · stated {Oaks.PartialDate.format(@item.claim.stated_date, @item.claim.stated_precision)}
+        </span>
+        <span :if={@item.claim.certainty}>
+          · {Oaks.Claims.Claim.certainty_label(@item.claim.certainty)}
+        </span>
+      </p>
+      <p class="whitespace-pre-line">{@item.shown}</p>
+      <p :if={@item.as_written} class="whitespace-pre-line text-ink-2">
+        as written: {@item.as_written}
+      </p>
+      <blockquote :if={@item.claim.quote} class="whitespace-pre-line text-ink-2">
+        “{@item.claim.quote}”
+      </blockquote>
+      <p :if={@item.claim.note} class="whitespace-pre-line text-ink-2">
+        Note: {@item.claim.note}
+      </p>
+      {render_slot(@actions)}
+    </div>
+    """
+  end
+
+  @doc """
+  Several characters' claims (`Oaks.Workbench.character_claims/0`), each
+  under its label, linked to it: Oak Compendium's (`which` `:oak_compendium`)
+  or the other sources' (`:sources`).
+  """
+  attr :entries, :list, required: true
+  attr :which, :atom, required: true
+  attr :species, :string, required: true
+
+  def character_claims(assigns) do
+    ~H"""
+    <%= for entry <- @entries, groups = Map.fetch!(entry, @which), groups != [] do %>
+      <p class="mt-1.5 text-ink-2">
+        <.link patch={Paths.species_path(@species, {:character, entry.row.key})}>
+          {entry.row.label}
+        </.link>
+      </p>
+      <.claim_groups groups={groups} />
+    <% end %>
+    """
+  end
+
+  @doc "How many claims, as a count for a heading."
+  @spec claim_count([Workbench.character_claims()], :oak_compendium | :sources) ::
+          non_neg_integer()
+  def claim_count(entries, which) do
+    for entry <- entries, group <- Map.fetch!(entry, which), reduce: 0 do
+      n -> n + length(group.claims)
+    end
+  end
+
+  # -- Citations --
+
+  @doc """
+  Citations as chips (`Oaks.Workbench.Traits.citation_chips/2`): a claim's
+  source and value, a material's key, date and quote, an observation's
+  number linked to iNat, each with a remove button that names the citer
+  (`target`); with none, "no citation".
+  """
+  attr :chips, :list, required: true
+  attr :target, :string, required: true, doc: "the citer: `claim:<id>` or `section:<id>`"
+
+  def citation_chips(assigns) do
+    ~H"""
+    <p :if={@chips == []} class="text-ink-3" id="no-citation">no citation</p>
+    <ul>
+      <li :for={chip <- @chips} class="py-0.5" data-citation={chip.id}>
+        <a
+          :if={chip.url}
+          href={chip.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-pencil"
+        >
+          {chip.label}
+        </a>
+        <span :if={!chip.url} class="text-ink-2">{chip.label}</span>
+        <span :if={chip.text} class="whitespace-pre-line">
+          {if chip.kind == :material, do: "“#{chip.text}”", else: chip.text}
+        </span>
+        <span :if={chip.kind == :material and !chip.text} class="text-ink-3">(whole)</span>
+        <button
+          type="button"
+          phx-click="w:uncite"
+          phx-value-citation={chip.id}
+          phx-value-target={@target}
+          class="ml-1 text-ink-3"
+          aria-label="Remove this citation"
+        >
+          ×
+        </button>
+      </li>
+    </ul>
+    """
+  end
+
+  @doc """
+  The cite picker (the `@` key; `Oaks.Workbench.cite_lookup/3`'s result):
+  an observation, Oak Compendium's traits (into a section), sources'
+  claims and Jeff's material, each a `w:cite` button that cites it whole
+  into the open editor's `target`. Enter clicks the first; `@` typed into
+  its empty field closes it and types `@` in the section's text.
+  """
+  attr :picker, :map, required: true
+  attr :target, :string, required: true
+
+  def cite_picker(assigns) do
+    ~H"""
+    <div
+      id="cite-picker"
+      class="fixed inset-0 z-40 flex items-start justify-center bg-black/20 px-4 pt-[8vh]"
+      phx-click-away={JS.push("wb:escape")}
+    >
+      <div class="w-full max-w-2xl border border-ink-3 bg-white p-3" role="dialog" aria-label="Cite">
+        <form id="cite-picker-form" phx-change="wb:cite_query" phx-submit="wb:cite_query">
+          <input
+            name="q"
+            value={@picker.query}
+            type="search"
+            autocomplete="off"
+            phx-debounce="150"
+            phx-mounted={JS.focus()}
+            data-cite-picker-input
+            placeholder="Cite: words of a trait, claim or material, or an observation's number or URL"
+            class="w-full border border-ink-3/50 px-1.5 py-1"
+          />
+        </form>
+        <ul class="mt-2">
+          <li :if={@picker.result.observation}>
+            <.cite_result target={@target} cited={"observation:#{@picker.result.observation}"}>
+              iNat observation {@picker.result.observation}
+            </.cite_result>
+          </li>
+          <li :for={item <- @picker.result.traits}>
+            <.cite_result target={@target} cited={"claim:#{item.claim.id}"}>
+              <span class="text-ink-2">Oak Compendium · {@picker.titles[item.place]}:</span>
+              {item.shown}
+            </.cite_result>
+          </li>
+          <li :for={item <- @picker.result.claims}>
+            <.cite_result target={@target} cited={"claim:#{item.claim.id}"}>
+              <span class="text-ink-2">{item.source.name}:</span> {item.shown}
+            </.cite_result>
+          </li>
+          <li :for={item <- @picker.result.material}>
+            <.cite_result target={@target} cited={"material:#{item.material.id}"}>
+              <span class="font-mono text-ink-3">
+                {item.material.external_key || "##{item.material.id}"}
+              </span>
+              {String.slice(item.material.text, 0, 120)}
+            </.cite_result>
+          </li>
+        </ul>
+        <p class="mt-1 text-ink-3">Enter cites the first · Esc closes</p>
+      </div>
+    </div>
+    """
+  end
+
+  attr :target, :string, required: true
+  attr :cited, :string, required: true
+  slot :inner_block, required: true
+
+  defp cite_result(assigns) do
+    ~H"""
+    <button
+      type="button"
+      phx-click="w:cite"
+      phx-value-target={@target}
+      phx-value-cited={@cited}
+      data-cite-result
+      class="w-full py-0.5 text-left hover:bg-paper-2 focus:bg-pencil/15 focus:outline-none"
+    >
+      {render_slot(@inner_block)}
+    </button>
+    """
+  end
+
+  # -- Material --
+
+  @doc """
+  The material panels' filters (`Oaks.Workbench.filter_material/2`): role,
+  what to show and keywords. Their state is the Shell's
+  (`"wb:material_filter"`), so it holds across selections.
+  """
+  attr :filter, :map, required: true
+
+  def material_filters(assigns) do
+    ~H"""
+    <form
+      id="material-filters"
+      phx-change="wb:material_filter"
+      phx-submit="wb:material_filter"
+      class="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-2"
+    >
+      <label>
+        Role
+        <select name="role" class="border border-ink-3/50 bg-white">
+          {Phoenix.HTML.Form.options_for_select(
+            [{"any", "all"}, {"about", "about"}, {"mentions", "mentions"}],
+            @filter.role
+          )}
+        </select>
+      </label>
+      <label>
+        Show
+        <select name="show" class="border border-ink-3/50 bg-white">
+          {Phoenix.HTML.Form.options_for_select(
+            [{"all", "all"}, {"never reviewed", "unreviewed"}, {"set aside", "set_aside"}],
+            @filter.show
+          )}
+        </select>
+      </label>
+      <input
+        name="keyword"
+        value={@filter.keyword}
+        type="search"
+        autocomplete="off"
+        placeholder="Keywords or a key"
+        phx-debounce="150"
+        class="w-48 border border-ink-3/50 bg-white px-1.5"
+      />
+    </form>
+    """
+  end
+
+  @doc """
+  A list of material items, filtered (`Oaks.Workbench.filter_material/2`):
+  the first `limit` shown, with a button for more, and, when showing all,
+  the set-aside items apart below, folded. `home` is where the list is (a
+  species or taxon, as `OaksWeb.Workbench.material_path/2` takes it), so a
+  review note's references to items here link to them.
+  """
+  attr :id, :string, required: true
+  attr :items, :list, required: true
+  attr :filter, :map, required: true
+  attr :limit, :integer, required: true
+  attr :home, :any, required: true
+  attr :keys, :any, required: true, doc: "the keys of every material on this page"
+  attr :empty, :string, default: "None."
+  attr :cite, :boolean, default: false, doc: "offer to cite each item (an editor is open)"
+  attr :new_section, :boolean, default: false, doc: "offer a new section from each item"
+  attr :pin, :boolean, default: false, doc: "offer to pin each item (the writing view)"
+
+  def material_list(assigns) do
+    filtered = Workbench.filter_material(assigns.items, assigns.filter)
+
+    {live, apart} =
+      if assigns.filter.show == "all",
+        do: Enum.split_with(filtered, &(not Workbench.set_aside?(&1))),
+        else: {filtered, []}
+
+    assigns = assign(assigns, live: live, apart: apart, shown: Enum.take(live, assigns.limit))
+
+    ~H"""
+    <div id={@id}>
+      <p :if={@live == [] and @apart == []} class="text-ink-3">
+        {if @items == [], do: @empty, else: "None match the filters."}
+      </p>
+      <.material_item
+        :for={item <- @shown}
+        item={item}
+        home={@home}
+        keys={@keys}
+        cite={@cite}
+        new_section={@new_section}
+        pin={@pin}
+      />
+      <button
+        :if={length(@live) > @limit}
+        type="button"
+        phx-click="wb:material_more"
+        class="text-pencil"
+      >
+        Show more ({length(@live) - @limit} left)
+      </button>
+      <details :if={@apart != []} class="mt-2">
+        <summary class="cursor-pointer text-ink-3">Set aside ({length(@apart)})</summary>
+        <.material_item
+          :for={item <- Enum.take(@apart, @limit)}
+          item={item}
+          home={@home}
+          keys={@keys}
+          cite={@cite}
+          new_section={@new_section}
+          pin={@pin}
+        />
+        <button
+          :if={length(@apart) > @limit}
+          type="button"
+          phx-click="wb:material_more"
+          class="text-pencil"
+        >
+          Show more ({length(@apart) - @limit} left)
+        </button>
+      </details>
+    </div>
+    """
+  end
+
+  @doc """
+  One material item: its key, kind, date, observation link, location and
+  Jeff's ID, then its text as written, then its duplicates, folded. A
+  review note's references to material on this page link to it.
+  """
+  attr :item, :map, required: true
+  attr :home, :any, default: nil
+  attr :keys, :any, default: nil
+  attr :cite, :boolean, default: false, doc: "offer to cite it, whole or by a selected passage"
+  attr :new_section, :boolean, default: false, doc: "offer a new section from its text"
+  attr :pin, :boolean, default: false, doc: "offer to pin it (the writing view)"
+
+  def material_item(assigns) do
+    ~H"""
+    <article
+      class={[
+        "mb-1.5 border border-rule px-2 py-1.5 focus:outline-pencil",
+        if(@item.material.set_aside, do: "bg-paper-2", else: "bg-white")
+      ]}
+      data-material={@item.material.external_key || @item.material.id}
+      tabindex={(@cite or @pin) && "0"}
+      data-cite={@cite && "material:#{@item.material.id}"}
+      data-pin={@pin && "material:#{@item.material.id}"}
+    >
+      <.material_head material={@item.material} role={@item.role} places={@item.places} />
+      <p :if={@cite or @new_section or @pin} class="text-xs">
+        <OaksWeb.Workbench.TraitEditor.cite_button
+          :if={@cite}
+          cited={"material:#{@item.material.id}"}
+          label="cite (or the selected passage)"
+        />
+        <OaksWeb.Workbench.TraitEditor.cite_button
+          :if={@cite and @item.material.inat_observation_id}
+          cited={"observation:#{@item.material.inat_observation_id}"}
+          label="cite observation"
+        />
+        <.pin_button :if={@pin} ref={"material:#{@item.material.id}"} />
+        <button
+          :if={@new_section}
+          type="button"
+          phx-click="w:section_from_material"
+          phx-value-material={@item.material.id}
+          class="ml-1 text-pencil"
+        >
+          new section from this
+        </button>
+      </p>
+      <.material_text material={@item.material} home={@home} keys={@keys} />
+      <details :if={@item.duplicates != []} class="mt-1">
+        <summary class="cursor-pointer text-xs text-ink-3">
+          {length(@item.duplicates)} {if length(@item.duplicates) == 1,
+            do: "duplicate",
+            else: "duplicates"}
+        </summary>
+        <div :for={dup <- @item.duplicates} class="mt-1 border-l border-rule pl-2">
+          <.material_head material={dup} />
+          <.material_text material={dup} home={nil} keys={nil} />
+        </div>
+      </details>
+    </article>
+    """
+  end
+
+  attr :material, :map, required: true
+  attr :role, :string, default: nil
+  attr :places, :list, default: []
+
+  defp material_head(assigns) do
+    ~H"""
+    <p class="text-xs text-ink-3">
+      <span class="font-mono">{@material.external_key || "##{@material.id}"}</span>
+      · {kind_label(@material.kind)}
+      <span :if={@material.written_on}>· {@material.written_on}</span>
+      <span :if={@material.url}>
+        ·
+        <a href={@material.url} target="_blank" rel="noopener noreferrer" class="text-pencil">
+          {if @material.inat_observation_id, do: "observation", else: "link"}
+        </a>
+      </span>
+      <span :if={@material.location}>· {@material.location}</span>
+      <span :if={@material.jeff_id_as_written}>· Jeff's ID <i>{@material.jeff_id_as_written}</i></span>
+      <span :if={@material.community_id_as_written}>
+        · community <i>{@material.community_id_as_written}</i>
+      </span>
+      <span :if={@material.authorship != "jeff"}>· {authorship_label(@material.authorship)}</span>
+      <span :if={@role && @role != "about"} class="text-ink-2">· {@role}</span>
+      <span :if={@places != []} class="text-ink-2">
+        · {Enum.map_join(@places, ", ", fn {_type, key} -> key end)}
+      </span>
+      <span :if={@material.set_aside} class="text-ink-2">
+        · set aside{if @material.set_aside_by == "rule", do: " by the keyword filter"}
+      </span>
+      <span :if={@material.triage_state == "unreviewed"} class="text-ink-2">· never reviewed</span>
+      <span :if={@material.triage_state == "new"} class="font-semibold text-ink-2">· new</span>
+    </p>
+    """
+  end
+
+  attr :material, :map, required: true
+  attr :home, :any, required: true
+  attr :keys, :any, required: true
+
+  # The text as written, its whitespace kept (so nothing between the tags
+  # but the text). A review note's references to material on this page are
+  # links.
+  defp material_text(%{material: %{kind: "review_note"}, home: home, keys: %MapSet{}} = assigns)
+       when not is_nil(home) do
+    parts = Regex.split(~r/[\w:.-]+/u, assigns.material.text, include_captures: true, trim: true)
+    assigns = assign(assigns, :parts, Enum.map(parts, &{&1, MapSet.member?(assigns.keys, &1)}))
+
+    ~H"""
+    <p phx-no-format class="mt-0.5 whitespace-pre-wrap" data-material-text={@material.id}><%= for {part, linked} <- @parts do %><.link :if={linked} patch={Paths.material_path(@home, part)} class="text-pencil">{part}</.link><%= if !linked, do: part %><% end %></p>
+    """
+  end
+
+  defp material_text(assigns) do
+    ~H"""
+    <p phx-no-format class="mt-0.5 whitespace-pre-wrap" data-material-text={@material.id}>{@material.text}</p>
+    """
+  end
+
+  defp kind_label("inat_comment"), do: "iNat comment"
+  defp kind_label("id_remark"), do: "ID remark"
+  defp kind_label("manuscript"), do: "manuscript"
+  defp kind_label("review_note"), do: "review note"
+  defp kind_label("workbench_note"), do: "note"
+  defp kind_label(kind), do: kind
+
+  defp authorship_label("cited"), do: "cited"
+  defp authorship_label("not_jeff"), do: "not Jeff's"
+  defp authorship_label(other), do: other
+
+  @doc """
+  A pin button: the `WorkbenchKeys` hook pins or unpins `ref` in this
+  browser's pinboard (as the `p` key does for the focused item).
+  """
+  attr :ref, :string, required: true
+  attr :pinned, :boolean, default: false
+
+  def pin_button(assigns) do
+    ~H"""
+    <button type="button" data-pin-button data-pin-ref={@ref} class="ml-1 text-pencil">
+      {if @pinned, do: "unpin", else: "pin"}
+    </button>
+    """
+  end
+
+  @doc "The keys of every material in `items` and their duplicates: what a review note can link to."
+  @spec material_keys([Workbench.material_item()]) :: MapSet.t()
+  def material_keys(items) do
+    for item <- items,
+        m <- [item.material | item.duplicates],
+        m.external_key,
+        into: MapSet.new() do
+      m.external_key
+    end
+  end
+
+  @doc """
+  The left padding for an outline row at `depth` (as a class, so Tailwind
+  sees each one).
+  """
+  @spec indent(non_neg_integer()) :: String.t()
+  def indent(0), do: "pl-3"
+  def indent(1), do: "pl-6"
+  def indent(2), do: "pl-9"
+  def indent(3), do: "pl-12"
+  def indent(_depth), do: "pl-15"
+
+  @doc """
+  A navigator row's marker: ● when Oak Compendium has a claim here, ◐ when
+  only other sources' claims or descriptions are, ○ when nothing is.
+  """
+  attr :marker, :atom, required: true
+
+  def marker(assigns) do
+    ~H"""
+    <span class="font-mono text-ink-2" title={marker_title(@marker)}>{marker_glyph(@marker)}</span>
+    """
+  end
+
+  defp marker_glyph(:oak_compendium), do: "●"
+  defp marker_glyph(:others), do: "◐"
+  defp marker_glyph(_none), do: "○"
+
+  defp marker_title(:oak_compendium), do: "Oak Compendium has a claim"
+  defp marker_title(:others), do: "Only other sources"
+  defp marker_title(_none), do: "Nothing yet"
+end

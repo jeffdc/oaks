@@ -23,6 +23,7 @@ defmodule Oaks.Import do
   alias Oaks.Import.AppliedImport
   alias Oaks.Import.Body
   alias Oaks.Import.Runner
+  alias Oaks.Import.Tables
 
   @type error :: Body.error()
   @type record_report :: %{
@@ -83,6 +84,17 @@ defmodule Oaks.Import do
   end
 
   @doc """
+  The private tables (`Oaks.Import.Tables.private/0`) that `body` names, in
+  processing order: material, which only a token trusted with it may
+  import.
+  """
+  @spec private_tables(map()) :: [String.t()]
+  def private_tables(body) when is_map(body),
+    do: Enum.filter(Tables.private(), &Map.has_key?(body, &1))
+
+  def private_tables(_body), do: []
+
+  @doc """
   Looks an import up in the ledger: `{:already_applied, entry}` if this body
   was applied (or its `import_id` was, with this body),
   `{:error, :import_id_conflict}` if its `import_id` was applied with another
@@ -116,7 +128,7 @@ defmodule Oaks.Import do
           index: result.index,
           ref: result.ref,
           action: Atom.to_string(result.action),
-          changes: result.changes
+          changes: shown_changes(result)
         }
 
         if result.action == :create and mode == :dry_run,
@@ -126,6 +138,18 @@ defmodule Oaks.Import do
 
     %{summary: summary, records: records}
   end
+
+  # An update to a private table reports only the new values: its stored
+  # ones (`from`) would make a dry run a way to read material. The plan
+  # digest still covers them, so a change since the dry run is caught.
+  defp shown_changes(%{table: table, changes: changes}) do
+    if Tables.private?(table),
+      do: Map.new(changes, fn {field, change} -> {field, without_from(change)} end),
+      else: changes
+  end
+
+  defp without_from(%{"from" => _} = change), do: Map.delete(change, "from")
+  defp without_from(change), do: change
 
   defp log_apply(parsed, body_sha256, report) do
     counts =

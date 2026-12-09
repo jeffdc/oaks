@@ -20,6 +20,12 @@ defmodule Oaks.Import.Tables do
   tables here.
   """
 
+  alias Oaks.Claims
+  alias Oaks.Claims.{Claim, ClaimValue, ValueTag}
+  alias Oaks.Materials
+  alias Oaks.Materials.{Link, Material}
+  alias Oaks.Sections
+  alias Oaks.Sections.{Section, SectionTag}
   alias Oaks.Sources.Source
   alias Oaks.Sources.SpeciesSource
   alias Oaks.Species.Name
@@ -123,6 +129,68 @@ defmodule Oaks.Import.Tables do
         refs: %{property_id: "properties", term_id: "terms"},
         immutable_on_update: [],
         prepare: fn changeset, _action -> Vocabulary.validate_term_mapping(changeset) end
+      },
+      %{
+        name: "claims",
+        schema: Claim,
+        changeset: &Claim.changeset/2,
+        refs: %{source_id: "sources", species_id: "species", character_id: "characters"},
+        immutable_on_update: [],
+        prepare: nil
+      },
+      %{
+        name: "claim_values",
+        schema: ClaimValue,
+        changeset: &ClaimValue.changeset/2,
+        refs: %{claim_id: "claims", term_id: "terms", relative_to_id: "species"},
+        immutable_on_update: [:claim_id],
+        prepare: fn changeset, _action -> Claims.validate_value(changeset) end
+      },
+      %{
+        name: "value_tags",
+        schema: ValueTag,
+        changeset: &ValueTag.changeset/2,
+        refs: %{claim_value_id: "claim_values"},
+        immutable_on_update: [],
+        prepare: nil
+      },
+      %{
+        name: "materials",
+        schema: Material,
+        changeset: &Material.changeset/2,
+        refs: %{duplicate_of_id: "materials"},
+        immutable_on_update: [:external_key, :text],
+        prepare: fn changeset, _action -> Materials.validate_duplicate_of(changeset) end
+      },
+      %{
+        name: "material_links",
+        schema: Link,
+        changeset: &Link.changeset/2,
+        refs: %{
+          material_id: "materials",
+          species_id: "species",
+          taxon_id: "taxa",
+          character_id: "characters",
+          part_id: "parts"
+        },
+        immutable_on_update: [:material_id],
+        prepare: nil
+      },
+      %{
+        name: "sections",
+        schema: Section,
+        changeset: &Section.changeset/2,
+        refs: %{source_id: "sources", species_id: "species", taxon_id: "taxa"},
+        immutable_on_update: [:external_key, :source_id, :species_id, :taxon_id, :provenance],
+        prepare: fn changeset, _action -> Sections.validate_source(changeset) end
+      },
+      %{
+        name: "section_tags",
+        schema: SectionTag,
+        changeset: &SectionTag.changeset/2,
+        refs: %{section_id: "sections"},
+        immutable_on_update: [:section_id],
+        prepare: nil
       }
     ]
   end
@@ -131,11 +199,31 @@ defmodule Oaks.Import.Tables do
   @spec names() :: [String.t()]
   def names, do: Enum.map(all(), & &1.name)
 
+  # Jeff's material is private (docs/facts-expansion/workbench-v1-step1.md,
+  # section 6).
+  @private ~w(materials material_links)
+
   @doc """
-  The fields a record of `table` may set: the schema's fields except `id`.
+  The tables whose rows are private: a body that names one needs the
+  `materials:read` scope as well as `packages:submit`
+  (`OaksWeb.PrivateAPI.ImportController`), and the report never shows
+  their stored values (`Oaks.Import`).
+  """
+  @spec private() :: [String.t()]
+  def private, do: @private
+
+  @doc "Whether the table named `name` is private (`private/0`)."
+  @spec private?(String.t()) :: boolean()
+  def private?(name), do: name in @private
+
+  @doc """
+  The fields a record of `table` may set: the schema's fields except `id`,
+  the timestamps, which the database's writes set, and a section's
+  `lock_version`, which only the workbench's saves move.
   """
   @spec fields(t()) :: [atom()]
-  def fields(table), do: table.schema.__schema__(:query_fields) -- [:id]
+  def fields(table),
+    do: table.schema.__schema__(:query_fields) -- [:id, :inserted_at, :updated_at, :lock_version]
 
   # What Oaks.Taxonomy adds on top of the changeset: the rank rule on create
   # and update, and an update that changes the content stamps

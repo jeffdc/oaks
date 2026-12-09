@@ -7,12 +7,14 @@ defmodule Oaks.Vocabulary do
   `characters`, `terms` and `term_mappings`.
 
   The vocabulary is seeded by import and grows from the workbench as Jeff
-  uses it (docs/facts-expansion/vocabulary-seed.md). The create functions
-  serve the fixtures until the workbench edits it.
+  uses it (docs/facts-expansion/vocabulary-seed.md): the trait editor adds
+  terms (`add_term/3`); parts, properties and characters still come by
+  import, and their create functions serve the fixtures.
   """
 
   import Ecto.Query
 
+  alias Oaks.Accounts.Scope
   alias Oaks.Like
   alias Oaks.Repo
   alias Oaks.Vocabulary.{Character, Part, Property, Term, TermMapping}
@@ -60,6 +62,29 @@ defmodule Oaks.Vocabulary do
     |> Repo.get_by(key: key)
     |> Repo.preload([:part, :property])
   end
+
+  @doc "The character with `id`, its part and property preloaded, or nil."
+  @spec get_character(integer()) :: Character.t() | nil
+  def get_character(id), do: Character |> Repo.get(id) |> Repo.preload([:part, :property])
+
+  @doc "The term with `id`, or nil."
+  @spec get_term(integer() | nil) :: Term.t() | nil
+  def get_term(nil), do: nil
+  def get_term(id), do: Repo.get(Term, id)
+
+  @doc "A property's terms, in order."
+  @spec list_terms(integer()) :: [Term.t()]
+  def list_terms(property_id) do
+    from(t in Term, where: t.property_id == ^property_id, order_by: [asc: t.position, asc: t.id])
+    |> Repo.all()
+  end
+
+  @doc "The terms with these ids, keyed by id."
+  @spec get_terms([integer()]) :: %{integer() => Term.t()}
+  def get_terms([]), do: %{}
+
+  def get_terms(ids),
+    do: from(t in Term, where: t.id in ^ids) |> Repo.all() |> Map.new(&{&1.id, &1})
 
   @doc """
   The characters whose label or key contains every word of `query`,
@@ -139,6 +164,33 @@ defmodule Oaks.Vocabulary do
   @doc "Creates a term."
   @spec create_term(map()) :: {:ok, Term.t()} | {:error, Ecto.Changeset.t()}
   def create_term(attrs), do: %Term{} |> Term.changeset(attrs) |> Repo.insert()
+
+  @doc """
+  Adds a term to a property, after its others, from the workbench: it is
+  then offered on every character of that property. A name equal to an
+  existing term's, ignoring case and surrounding spaces, returns that term
+  instead of a near-duplicate.
+  """
+  @spec add_term(Scope.t() | nil, integer(), String.t()) ::
+          {:ok, Term.t()} | {:error, :unauthorized | Ecto.Changeset.t()}
+  def add_term(scope, property_id, name) do
+    with :ok <- Scope.require_editor(scope),
+         do: Repo.transact(fn -> find_or_add_term(property_id, name) end)
+  end
+
+  defp find_or_add_term(property_id, name) do
+    terms = list_terms(property_id)
+    wanted = name |> to_string() |> String.trim() |> String.downcase()
+
+    case Enum.find(terms, &(String.downcase(&1.name) == wanted)) do
+      nil ->
+        position = terms |> Enum.map(& &1.position) |> Enum.max(fn -> -1 end)
+        create_term(%{property_id: property_id, name: name, position: position + 1})
+
+      term ->
+        {:ok, term}
+    end
+  end
 
   @doc "Creates a term mapping, whose term must belong to its property."
   @spec create_term_mapping(map()) :: {:ok, TermMapping.t()} | {:error, Ecto.Changeset.t()}

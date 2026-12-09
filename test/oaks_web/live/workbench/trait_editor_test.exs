@@ -1,0 +1,411 @@
+defmodule OaksWeb.Workbench.TraitEditorTest do
+  @moduledoc """
+  The trait editor and the context panel's writing (docs/facts-expansion/
+  workbench-v1-step2.md, sections 0, 3 and 7): each change sent as the page
+  sends it, then a fresh mount shows it saved.
+  """
+  use OaksWeb.ConnCase
+
+  import Phoenix.LiveViewTest
+  import Oaks.CitationsFixtures
+  import Oaks.ClaimsFixtures
+  import Oaks.MaterialsFixtures
+  import Oaks.SourcesFixtures
+  import Oaks.SpeciesFixtures
+  import Oaks.VocabularyFixtures
+
+  alias Oaks.Citations
+  alias Oaks.Claims
+  alias Oaks.Vocabulary
+  alias OaksWeb.Workbench
+
+  # An astral character and a combining accent before the passage, so the
+  # browser's offset (UTF-16) and the stored one (codepoints) differ.
+  @text "Leaf 🌳 vs. café: tufts of hair in the vein axils."
+
+  setup :register_and_log_in_user
+
+  setup do
+    oak_compendium_fixture()
+    leaf = part_fixture(key: "leaf", name: "leaf", position: 0)
+    vestiture = property_fixture(name: "vestiture")
+
+    [glabrous, hairy] =
+      for {name, i} <- [{"glabrous", 0}, {"hairy", 1}],
+          do: term_fixture(property_id: vestiture.id, name: name, position: i)
+
+    hairs =
+      character_fixture(
+        key: "leaf.vestiture",
+        label: "vestiture",
+        part_id: leaf.id,
+        property_id: vestiture.id
+      )
+
+    presence = property_fixture(name: "presence", kind: "presence")
+    present = term_fixture(property_id: presence.id, name: "present", position: 0)
+    term_fixture(property_id: presence.id, name: "absent", position: 1)
+
+    domatia =
+      character_fixture(
+        key: "leaf.domatia",
+        label: "domatia",
+        part_id: leaf.id,
+        property_id: presence.id
+      )
+
+    length =
+      character_fixture(
+        key: "leaf.length",
+        label: "length",
+        part_id: leaf.id,
+        property_id: property_fixture(name: "length", kind: "measure", unit: "cm").id
+      )
+
+    species = species_fixture()
+    flora = source_fixture(name: "Flora #{System.unique_integer([:positive])}", kind: "flora")
+    species_source_fixture(species, flora, leaves: "Leaves glabrous above, tufted below.")
+
+    flora_claim =
+      claim_fixture(
+        source_id: flora.id,
+        species_id: species.id,
+        character_id: hairs.id,
+        value_as_written: "hairy"
+      )
+
+    claim_value_fixture(claim_id: flora_claim.id, kind: "term", term_id: hairy.id)
+
+    material = material_fixture(text: @text, inat_observation_id: 4242)
+
+    material_link_fixture(
+      material_id: material.id,
+      species_id: species.id,
+      character_id: hairs.id
+    )
+
+    %{
+      species: species,
+      hairs: hairs,
+      domatia: domatia,
+      length: length,
+      glabrous: glabrous,
+      hairy: hairy,
+      present: present,
+      vestiture: vestiture,
+      flora: flora,
+      flora_claim: flora_claim,
+      material: material
+    }
+  end
+
+  defp open(ctx, key),
+    do: live(ctx.conn, Workbench.species_path(ctx.species.scientific_name, {:character, key}))
+
+  defp conclusion(ctx, character), do: Claims.get_conclusion(ctx.species.id, character.id)
+
+  describe "the editor" do
+    test "opens for a character, with nothing yet, and not for a part", ctx do
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+
+      assert has_element?(view, ~s|#trait-editor[data-cite-target="character:leaf.vestiture"]|)
+      assert has_element?(view, "#saved-state", "nothing yet")
+      assert has_element?(view, "#no-citation")
+
+      {:ok, part, _html} =
+        live(ctx.conn, Workbench.species_path(ctx.species.scientific_name, {:part, "leaf"}))
+
+      refute has_element?(part, "#trait-editor")
+    end
+
+    test "a note and how sure save, and the first makes the conclusion", ctx do
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+
+      view
+      |> form("#conclusion-note", %{"note" => "Checked on 12 trees."})
+      |> render_change(%{"target" => "character:leaf.vestiture"})
+
+      assert %{note: "Checked on 12 trees."} = claim = conclusion(ctx, ctx.hairs)
+      assert has_element?(view, "#saved-state", "saved")
+      assert has_element?(view, ~s|#trait-editor[data-cite-target="claim:#{claim.id}"]|)
+
+      view
+      |> form("#conclusion-certainty", %{"certainty" => "2"})
+      |> render_change(%{"target" => "claim:#{claim.id}"})
+
+      {:ok, fresh, _html} = open(ctx, "leaf.vestiture")
+      assert render(fresh) =~ "Checked on 12 trees."
+      assert has_element?(fresh, ~s|#conclusion-certainty option[selected][value="2"]|)
+    end
+
+    test "a term picked, and a new one added to the property's terms", ctx do
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+
+      view |> form(~s|form[phx-submit="w:term"]|, %{"term" => "Glabrous"}) |> render_submit()
+      assert [%{term_id: id}] = conclusion(ctx, ctx.hairs).values
+      assert id == ctx.glabrous.id
+
+      view |> form(~s|form[phx-submit="w:term"]|, %{"term" => "sparse"}) |> render_submit()
+      assert has_element?(view, "#term-offer", "Add 'sparse' to vestiture's terms")
+      view |> element("#term-offer button", "Add 'sparse'") |> render_click()
+
+      assert "sparse" in Enum.map(Vocabulary.list_terms(ctx.vestiture.id), & &1.name)
+      {:ok, fresh, _html} = open(ctx, "leaf.vestiture")
+      assert has_element?(fresh, "#trait-editor [data-value]", "glabrous")
+      assert has_element?(fresh, "#trait-editor [data-value]", "sparse")
+    end
+
+    test "a presence's terms are buttons, one chosen", ctx do
+      {:ok, view, _html} = open(ctx, "leaf.domatia")
+
+      view
+      |> element(~s|#trait-editor button[phx-value-term_id="#{ctx.present.id}"]|)
+      |> render_click()
+
+      assert [%{term_id: id}] = conclusion(ctx, ctx.domatia).values
+      assert id == ctx.present.id
+      assert has_element?(view, ~s|button[aria-pressed="true"]|, "present")
+    end
+
+    test "a measure saves in the character's unit, an invalid one shows why and saves nothing",
+         ctx do
+      {:ok, view, _html} = open(ctx, "leaf.length")
+
+      view
+      |> form(~s|form[phx-change="w:measure"]|, %{"text" => "3–"})
+      |> render_change(%{"target" => "character:leaf.length"})
+
+      assert has_element?(view, ~s|[data-field-error="measure"]|, "isn't a measure")
+      assert conclusion(ctx, ctx.length) == nil
+
+      view
+      |> form(~s|form[phx-change="w:measure"]|, %{"text" => "(2)3–4(5)"})
+      |> render_change(%{"target" => "character:leaf.length"})
+
+      assert [%{abs_min: 2.0, min: 3.0, max: 4.0, abs_max: 5.0, unit: "cm"}] =
+               conclusion(ctx, ctx.length).values
+
+      assert has_element?(view, "[data-measure-parse]", "abs min 2 · 3–4 · abs max 5 cm")
+      # The first write makes the conclusion; the field keeps its id (and
+      # so the browser keeps its focus).
+      assert has_element?(view, ~s|form[id="measure-conclusion-leaf.length"]|)
+      refute has_element?(view, ~s|[data-field-error="measure"]|)
+    end
+
+    test "a value's tags are added normalized and removed", ctx do
+      claim = conclusion_fixture(species_id: ctx.species.id, character_id: ctx.hairs.id)
+      value = claim_value_fixture(claim_id: claim.id, kind: "term", term_id: ctx.glabrous.id)
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+
+      render_hook(view, "w:tag_add", %{"value_id" => value.id, "value" => "Young  Leaves"})
+      assert has_element?(view, "#trait-editor [data-tag]", "young leaves")
+
+      [tag] = hd(conclusion(ctx, ctx.hairs).values).tags
+      view |> element(~s|button[phx-value-tag="#{tag.id}"]|) |> render_click()
+      refute has_element?(view, "#trait-editor [data-tag]")
+    end
+
+    test "a hybrid's value relative to its parents, and back to stated after a confirm", ctx do
+      [p1, p2] = [species_fixture(), species_fixture()]
+      hybrid = hybrid_fixture(parent1_id: p1.id, parent2_id: p2.id)
+
+      {:ok, view, _html} =
+        live(
+          ctx.conn,
+          Workbench.species_path(hybrid.scientific_name, {:character, "leaf.length"})
+        )
+
+      view
+      |> element("[data-relative-choice] button", "like Q. #{p1.scientific_name}")
+      |> render_click()
+
+      assert [%{relation: "like_parent", relative_to_id: id}] =
+               Claims.get_conclusion(hybrid.id, ctx.length.id).values
+
+      assert id == p1.id
+      refute has_element?(view, ~s|form[phx-change="w:measure"]|)
+
+      view |> element("[data-relative-choice] button", "state it") |> render_click()
+      view |> element("#confirm-stated button", "Remove") |> render_click()
+      assert Claims.get_conclusion(hybrid.id, ctx.length.id).values == []
+      assert has_element?(view, ~s|form[phx-change="w:measure"]|)
+    end
+  end
+
+  describe "citing" do
+    test "a passage selected with c is stored in codepoints, whatever the browser's offset",
+         ctx do
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+      quote = "tufts of hair"
+      [before, _] = String.split(@text, quote, parts: 2)
+      codepoints = length(String.codepoints(before))
+
+      # The browser counts UTF-16 units: the tree counts twice.
+      render_hook(view, "w:cite", %{
+        "target" => "character:leaf.vestiture",
+        "cited" => "material:#{ctx.material.id}",
+        "quote" => quote,
+        "hint" => codepoints + 1
+      })
+
+      claim = conclusion(ctx, ctx.hairs)
+
+      assert [%{span_start: ^codepoints, quote: ^quote}] =
+               Citations.list_for(%{claims: [claim.id], sections: []})[{:claim, claim.id}]
+
+      assert has_element?(view, "#trait-editor [data-citation]", "“tufts of hair”")
+    end
+
+    test "the material card's text is exactly the material's text", ctx do
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+
+      html =
+        view |> element(~s|#material-here [data-material-text="#{ctx.material.id}"]|) |> render()
+
+      [_, inner] = Regex.run(~r/^<p[^>]*>(.*)<\/p>$/s, html)
+      assert Phoenix.HTML.html_escape(@text) |> Phoenix.HTML.safe_to_string() == inner
+    end
+
+    test "from the cite picker: a claim, a material and an observation; a chip removes it", ctx do
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+      render_hook(view, "wb:cite_picker", %{})
+      view |> form("#cite-picker form", %{"q" => "hairy"}) |> render_change()
+      view |> element("#cite-picker [data-cite-result]", "hairy") |> render_click()
+      refute has_element?(view, "#cite-picker")
+
+      render_hook(view, "wb:cite_picker", %{})
+
+      view
+      |> form("#cite-picker form", %{"q" => "https://www.inaturalist.org/observations/987"})
+      |> render_change()
+
+      view |> element("#cite-picker [data-cite-result]", "observation 987") |> render_click()
+
+      assert has_element?(view, "#trait-editor [data-citation]", "observation 987")
+      assert has_element?(view, "#trait-editor [data-citation]", ctx.flora.name)
+
+      [first | _] =
+        Citations.list_for(%{claims: [conclusion(ctx, ctx.hairs).id], sections: []})
+        |> Map.values()
+        |> hd()
+
+      view |> element(~s|button[phx-value-citation="#{first.id}"]|) |> render_click()
+      refute has_element?(view, ~s|[data-citation="#{first.id}"]|)
+    end
+
+    test "use copies a source claim's values into the conclusion and cites it", ctx do
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+
+      view
+      |> element(~s|button[phx-click="w:use"][phx-value-claim="#{ctx.flora_claim.id}"]|)
+      |> render_click()
+
+      assert [%{term_id: id}] = conclusion(ctx, ctx.hairs).values
+      assert id == ctx.hairy.id
+      assert Citations.cited?({:claim, ctx.flora_claim.id})
+      assert has_element?(view, "#trait-editor [data-value]", "hairy")
+    end
+  end
+
+  describe "deleting" do
+    test "asks inline, naming what cites the conclusion; Keep keeps it", ctx do
+      claim = conclusion_fixture(species_id: ctx.species.id, character_id: ctx.hairs.id)
+      claim_value_fixture(claim_id: claim.id, kind: "term", term_id: ctx.glabrous.id)
+      citer = conclusion_fixture(species_id: ctx.species.id, character_id: ctx.domatia.id)
+      citation_fixture(claim_id: citer.id, cited_claim_id: claim.id)
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+
+      view |> element("#trait-editor button", "Delete this conclusion") |> render_click()
+      assert has_element?(view, "#confirm-delete", "1 values and")
+      assert has_element?(view, "#confirm-delete", "the conclusion on domatia")
+
+      view |> element("#confirm-delete button", "Keep") |> render_click()
+      refute has_element?(view, "#confirm-delete")
+
+      view |> element("#trait-editor button", "Delete this conclusion") |> render_click()
+      view |> element("#confirm-delete button", "Delete") |> render_click()
+      assert conclusion(ctx, ctx.hairs) == nil
+      refute Citations.cited?({:claim, claim.id})
+    end
+  end
+
+  describe "sources' claims" do
+    test "are edited in place: words, stated date and values; a bad date says why", ctx do
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+
+      view
+      |> element(~s|button[phx-click="wb:edit_claim"][phx-value-claim="#{ctx.flora_claim.id}"]|)
+      |> render_click()
+
+      view
+      |> form("#claim-fields-#{ctx.flora_claim.id}", %{
+        "claim_form" => %{"value_as_written" => "hairy below", "stated" => "1897-05"}
+      })
+      |> render_change()
+
+      assert %{value_as_written: "hairy below", stated_precision: :month} =
+               Claims.get_claim(ctx.flora_claim.id)
+
+      view
+      |> form("#claim-fields-#{ctx.flora_claim.id}", %{"claim_form" => %{"stated" => "May 1897"}})
+      |> render_change()
+
+      assert has_element?(view, ~s|[data-field-error="stated"]|)
+
+      view
+      |> form("#claim-form-#{ctx.flora_claim.id} form[phx-submit=\"w:term\"]", %{
+        "term" => "glabrous"
+      })
+      |> render_submit()
+
+      assert [_, _] = Claims.get_claim(ctx.flora_claim.id).values
+    end
+
+    test "a new one is added for the character; extract makes or extends one", ctx do
+      other = source_fixture(name: "Sibley #{System.unique_integer([:positive])}", kind: "book")
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+
+      view
+      |> form("#new-claim-form", %{"source" => other.id, "words" => "pubescent"})
+      |> render_submit()
+
+      assert %{value_as_written: "pubescent"} =
+               Claims.get_source_claim(other.id, ctx.species.id, ctx.hairs.id)
+
+      render_hook(view, "w:extract", %{
+        "source" => ctx.flora.id,
+        "character" => "leaf.vestiture",
+        "words" => " tufted below "
+      })
+
+      assert %{value_as_written: "hairy; tufted below"} = Claims.get_claim(ctx.flora_claim.id)
+      assert has_element?(view, "#claim-form-#{ctx.flora_claim.id}")
+    end
+  end
+
+  describe "the target" do
+    test "is checked to be this species': another's claim or value isn't written", ctx do
+      elsewhere = conclusion_fixture(character_id: ctx.hairs.id)
+      value = claim_value_fixture(claim_id: elsewhere.id, kind: "term", term_id: ctx.glabrous.id)
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+
+      render_hook(view, "w:note", %{"target" => "claim:#{elsewhere.id}", "note" => "not here"})
+      render_hook(view, "w:value_remove", %{"value" => value.id})
+
+      assert has_element?(view, "#saved-state", "not saved")
+      assert %{note: nil, values: [_]} = Claims.get_claim(elsewhere.id)
+    end
+  end
+
+  describe "two tabs" do
+    test "a write in one reloads the other, keeping its panel", ctx do
+      {:ok, one, _html} = open(ctx, "leaf.vestiture")
+      {:ok, two, _html} = open(ctx, "leaf.vestiture")
+
+      one |> form(~s|form[phx-submit="w:term"]|, %{"term" => "glabrous"}) |> render_submit()
+
+      assert has_element?(two, "#trait-editor [data-value]", "glabrous")
+      assert has_element?(two, "#material-here")
+    end
+  end
+end

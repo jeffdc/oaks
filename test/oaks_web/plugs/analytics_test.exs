@@ -69,6 +69,13 @@ defmodule OaksWeb.Plugs.AnalyticsTest do
       end
     end
 
+    test "returns false for /workbench paths, even one that errored" do
+      for path <- ["/workbench", "/workbench/nigra", "/workbench/taxa/Lobatae"] do
+        conn = %{new_conn(:get, path) | status: 404}
+        refute Analytics.should_track?(conn, browser_ua()), "expected #{path} to be skipped"
+      end
+    end
+
     test "returns false for /favicon.ico" do
       conn = new_conn(:get, "/favicon.ico")
       refute Analytics.should_track?(conn, browser_ua())

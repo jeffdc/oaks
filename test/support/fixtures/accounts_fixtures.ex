@@ -10,7 +10,7 @@ defmodule Oaks.AccountsFixtures do
   import Ecto.Query
 
   alias Oaks.Accounts
-  alias Oaks.Accounts.{ApiToken, SecretBox, UserToken}
+  alias Oaks.Accounts.{ApiToken, Scope, SecretBox, UserToken}
 
   def unique_user_email, do: "user#{System.unique_integer([:positive])}@example.com"
   def valid_user_password, do: "a long enough password"
@@ -32,6 +32,23 @@ defmodule Oaks.AccountsFixtures do
 
     Process.put({__MODULE__, :recovery_codes, user.id}, codes)
     user
+  end
+
+  @doc """
+  An editor's scope, as a logged-in page has: the one the context write
+  functions require. One user per test, made on the first call.
+  """
+  @spec editor_scope_fixture() :: Scope.t()
+  def editor_scope_fixture do
+    case Process.get({__MODULE__, :editor_scope}) do
+      nil ->
+        scope = Scope.for_user(user_fixture())
+        Process.put({__MODULE__, :editor_scope}, scope)
+        scope
+
+      scope ->
+        scope
+    end
   end
 
   @doc "A user created from a setup link who hasn't finished setup, with the link's token."

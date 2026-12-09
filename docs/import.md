@@ -12,7 +12,7 @@ The server enforces this: an apply without a token from a dry run of the exact s
 
 ## Access
 
-You need an agent token with the `packages:submit` scope, which Jeff issues at `/users/settings/api-tokens`. Send it as `Authorization: Bearer oak_...`. The private API's usual limits apply: 120 requests a minute per token, and bodies up to 8 MB.
+You need an agent token with the `packages:submit` scope, which Jeff issues at `/users/settings/api-tokens`. A body that names `materials` or `material_links` (Jeff's material, which is private) also needs `materials:read`: a token that may load material is one trusted to see it. Send it as `Authorization: Bearer oak_...`. The private API's usual limits apply: 120 requests a minute per token, and bodies up to 8 MB.
 
 ## Send the file byte for byte
 
@@ -55,7 +55,7 @@ A JSON object with one key per table, each a list of records, and an optional `i
 }
 ```
 
-Tables are processed in this order, whatever order the keys are in, and the records of each table in array order: `sources`, `taxa`, `species`, `species_sources`, `names`, `parts`, `properties`, `characters`, `terms`, `term_mappings`. A taxon's parent, a species' taxon, parents and names, a part's parent and a term's broader term must therefore appear before the record that points at them, in the same table or an earlier one. Field names and types are exactly those of the Ecto schemas named below; unknown tables, unknown fields and unknown `$` keys are errors.
+Tables are processed in this order, whatever order the keys are in, and the records of each table in array order: `sources`, `taxa`, `species`, `species_sources`, `names`, `parts`, `properties`, `characters`, `terms`, `term_mappings`, `claims`, `claim_values`, `value_tags`, `materials`, `material_links`, `sections`, `section_tags`. A taxon's parent, a species' taxon, parents and names, a part's parent, a term's broader term, a claim's values and their tags, a duplicate material's original and a section's tags must therefore appear before the record that points at them, in the same table or an earlier one. Field names and types are exactly those of the Ecto schemas named below; unknown tables, unknown fields and unknown `$` keys are errors.
 
 ### Tables and fields
 
@@ -69,6 +69,13 @@ Tables are processed in this order, whatever order the keys are in, and the reco
 - `characters` (`Oaks.Vocabulary.Character`): `key` (required, unique, a slug as for parts: `leaf.lower-surface.domatia`), `part_id` and `property_id` (required), `label` (required; unique on its part), `position` (required; its place among its part's characters, from 0), `unit` (overrides the property's; only when the property is a measure).
 - `terms` (`Oaks.Vocabulary.Term`): `property_id` (required), `name` (required; unique within its property), `definition`, `broader_id` (a broader term), `position` (required; its place in the property's list, from 0).
 - `term_mappings` (`Oaks.Vocabulary.TermMapping`): `property_id`, `wording` and `term_id` (required). A wording maps once per property, whatever its case, and the term must belong to the property, or it is a record error.
+- `claims` (`Oaks.Claims.Claim`; what one source says about one species): `source_id`, `species_id`, `kind` and `value_as_written` (required; kind is trait, range or status, and the value as written is the source's words), `character_id` (required for a trait, and only a trait has one), `quote`, `page`, `url`, `stated_date` and `stated_precision` (a partial date, set together, as for sources' authored date), `note`, `certainty` (1 to 4). One claim per source, species and character: a source's several statements on a character are several values of one claim. Oak Compendium's own claims, Jeff's conclusions, are made in the workbench, not by import.
+- `claim_values` (`Oaks.Claims.ClaimValue`; a claim's parsed values, only when its words parse): `claim_id`, `position` (from 0; unique on its claim) and `kind` (required: term, measure or relative). A term value has `term_id` and nothing else. A measure has `min` or `max`, optionally `abs_min` and `abs_max` (in order: abs min ≤ min ≤ max ≤ abs max), and `unit`: "(2)3–4(5)" is abs min 2, min 3, max 4, abs max 5; "9" is min and max 9; "to 5" is max 5 alone. A relative value (a hybrid's against its parents) has `relation` (intermediate, like_parent or beyond_parents) and `relative_to_id`, the parent, exactly when it is like_parent. The value must fit the claim's character, or it is a record error: a term of the character's property, on a categorical or presence character; a measure on a measure character, with a unit (mm, cm, m, in, ft or fraction; the character's own unit, else its property's, unless the source wrote another), or on a count character, in whole numbers with no unit. A claim holds several terms (each once), or one measure, or one relative value, checked over the claim's values written so far.
+- `value_tags` (`Oaks.Claims.ValueTag`): `claim_value_id` and `tag` (required; trimmed, inner spaces collapsed and lowercased, at most 40 characters; unique per value).
+- `materials` (`Oaks.Materials.Material`; Jeff's material, private to the workbench): `kind` (required: inat_comment, id_remark, manuscript, review_note or workbench_note), `text` (required; stored exactly as sent, untrimmed, and never changed), `written_on` (a date), `url`, `inat_observation_id` (integer), `location` (an iNat place or a manuscript's binder path), `jeff_id_as_written`, `community_id_as_written`, `authorship` (required: jeff, cited or not_jeff), `set_aside` (boolean, default false) and `set_aside_by` (jeff or rule, given exactly when set aside), `duplicate_of_id` (the group's original, which must not itself be a duplicate; a material can't be its own duplicate, nor become one while others point at it), `triage_state` (new, unreviewed or triaged; default new, which is what the inbox shows), `external_key` (its id where it came from; unique).
+- `material_links` (`Oaks.Materials.Link`): `material_id` and `role` (required; role is about, mentions or compares), exactly one of `species_id` and `taxon_id`, and at most one of `character_id` and `part_id`. A link is unique over all six columns, empty ones included.
+- `sections` (`Oaks.Sections.Section`; Oak Compendium's prose, Markdown): `source_id` (required; must be Oak Compendium, which a body finds with `{"$find": {"kind": "oak_compendium"}}`), exactly one of `species_id` and `taxon_id`, `text` (stored as sent, untrimmed, with `\r\n` made `\n`; at most 20,000 characters; empty allowed), `position` (required; its place among its subject's sections, from 0; ties are allowed), `provenance` (required: typed, from_material, imported, site_text_2026_11 or agent_assembled), `agent_text` (boolean, default false: the text still holds agent-written words), `external_key` (the import's natural key; unique). Its edit lock (`lock_version`) is the workbench's and isn't a field an import can send.
+- `section_tags` (`Oaks.Sections.SectionTag`): `section_id` and `tag` (required; normalized as value tags are; unique per section).
 
 Names are rows, not list fields: send one record per synonym or common name, in the order they should show (`position`).
 
@@ -80,14 +87,14 @@ Names are rows, not list fields: send one record per synonym or common name, in 
 
 An update changes only the fields you give. If they already have those values, the record is reported as `unchanged` and nothing is written. There is no upsert and no delete.
 
-Renames are refused: an update can't change a species' `scientific_name`, a taxon's `name` or `level`, a part's or character's `key`, a property's `kind`, or a character's or term's `property_id`. Rename species and taxa in the app; a part's or character's key never changes once set.
+Renames are refused: an update can't change a species' `scientific_name`, a taxon's `name` or `level`, a part's or character's `key`, a property's `kind`, a character's or term's `property_id`, a material's `text` or `external_key`, a claim's `character_id` (its values were checked against it; make the claim again on the right character), a claim value's `claim_id`, a link's `material_id`, a section's `external_key`, `source_id`, `species_id`, `taxon_id` or `provenance`, or a section tag's `section_id`. Rename species and taxa in the app; a part's or character's key never changes once set, and nor does a material's text.
 
-Each table's natural key for `$find`: sources by `name`, taxa by `level` and `name`, species by `scientific_name`, parts and characters by `key`, properties by `name`, terms by `property_id` and `name`, term mappings by `property_id` and `wording`.
+Each table's natural key for `$find`: sources by `name`, taxa by `level` and `name`, species by `scientific_name`, parts and characters by `key`, properties by `name`, terms by `property_id` and `name`, term mappings by `property_id` and `wording`, claims by `source_id`, `species_id` and `character_id` (a spreadsheet makes one claim per cell, so they are unique in practice), claim values by `claim_id` and `position`, value tags by `claim_value_id` and `tag`, materials by `external_key`, material links by all six of their columns (`null` for the empty ones), sections by `external_key`, section tags by `section_id` and `tag`.
 
 ### Refs between records
 
 - `"$ref": "name"` names a record so later records can point at it. Names are unique across the body. Updates (`id` or `$find`) can have a `$ref` too.
-- A foreign key (`taxa.parent_id`, `species.taxon_id`, `species.parent1_id`, `species.parent2_id`, `species_sources.species_id`, `species_sources.source_id`, `names.species_id`, `names.source_id`, `parts.parent_id`, `characters.part_id`, `characters.property_id`, `terms.property_id`, `terms.broader_id`, `term_mappings.property_id`, `term_mappings.term_id`) takes an integer id, `{"$ref": "name"}` or `{"$find": {...}}` on the key's table. A `$find` can itself use refs or `$find`s for its own foreign keys, as in the example.
+- A foreign key (`taxa.parent_id`, `species.taxon_id`, `species.parent1_id`, `species.parent2_id`, `species_sources.species_id`, `species_sources.source_id`, `names.species_id`, `names.source_id`, `parts.parent_id`, `characters.part_id`, `characters.property_id`, `terms.property_id`, `terms.broader_id`, `term_mappings.property_id`, `term_mappings.term_id`, `claims`' `source_id`, `species_id` and `character_id`, `claim_values`' `claim_id`, `term_id` and `relative_to_id`, `value_tags.claim_value_id`, `materials.duplicate_of_id`, `material_links`' `material_id`, `species_id`, `taxon_id`, `character_id` and `part_id`, `sections`' `source_id`, `species_id` and `taxon_id`, and `section_tags.section_id`) takes an integer id, `{"$ref": "name"}` or `{"$find": {...}}` on the key's table. A `$find` can itself use refs or `$find`s for its own foreign keys, as in the example.
 - A `$ref` must name a record of the key's table that comes earlier in processing order. Refs never point forward.
 - If a record has errors, records that refer to it get the error "refers to <name>, which has errors".
 
@@ -109,14 +116,14 @@ A dry run (200):
 }
 ```
 
-Creates list the fields they set; a foreign key to a record in the body shows as `{"$ref": "name"}`. Updates list each changed field's `from` and `to`. An apply (200) returns the same report with `"status": "applied"` and the `id` of every created row.
+Creates list the fields they set; a foreign key to a record in the body shows as `{"$ref": "name"}`. Updates list each changed field's `from` and `to`, except in `materials` and `material_links`, whose updates list only `to`: the report never shows material's stored values. An apply (200) returns the same report with `"status": "applied"` and the `id` of every created row.
 
 Errors (422) list every problem found, one entry per message, and nothing is written:
 
 ```json
 {"errors": [
   {"table": "species", "index": 1, "ref": null, "field": "conservation_status", "message": "is invalid"},
-  {"table": null, "index": null, "ref": null, "field": null, "message": "\"articles\" is not a table the import accepts (sources, taxa, species, species_sources, names, parts, properties, characters, terms, term_mappings)"}
+  {"table": null, "index": null, "ref": null, "field": null, "message": "\"articles\" is not a table the import accepts (sources, taxa, species, species_sources, names, parts, properties, characters, terms, term_mappings, claims, claim_values, value_tags, materials, material_links, sections, section_tags)"}
 ]}
 ```
 
@@ -126,7 +133,7 @@ Errors (422) list every problem found, one entry per message, and nothing is wri
 
 - 200: a dry run, an apply, or an import that was already applied (`"status": "already_applied"`, with `applied_at`).
 - 400: the body isn't valid JSON, or `dry_run` has a value other than `true`.
-- 401: no valid agent token. 403: the token lacks `packages:submit`. 429: too many requests.
+- 401: no valid agent token. 403: the token lacks `packages:submit`, or `materials:read` for a body naming `materials` or `material_links`. 429: too many requests.
 - 413: the body is over 8 MB.
 - 415: the body isn't `application/json`.
 - 422: records with errors (see above).
