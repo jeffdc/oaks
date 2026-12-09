@@ -17,6 +17,8 @@ Entering a source means extracting its facts into claims ([species model](specie
 - **Not extracted for now:** range text (it waits for the place scheme, [Ranges and maps](ranges-and-maps.md)); Oaks of the World's miscellaneous field, apart from an occasional trait-like clause (placement and synonymy come from iNat, and hybrid parentage waits for [Taxonomy](taxonomy.md)'s parentage); Jeff's own prose as Oak Compendium conclusions (those are made in the workbench).
 - **The spreadsheet's 236 claims with words but no values** go through the pilot: values for each claim's own character, and new claims of the same work for the other characters a cell describes, each quoting the cell. The existing claims' words don't change.
 - **Oaks of the World's bark, twigs and buds** are restored to the site's text, then extracted like the rest (below).
+- **Existing claims count as checked:** the spreadsheet's (Jeff transcribed them) and every claim made in the workbench. A claim the extraction gives new values (the 236) is unchecked until he checks it again.
+- **The tool lives in the repo** at `tools/extract/`.
 - **The vocabulary and existing claims** are read from a fresh production copy restored with litestream into a scratch path, as the step 1 and 2 loads did.
 
 ## The sources today
@@ -50,8 +52,35 @@ A run, for one source:
 
 ## In the app: the checked mark (one PR)
 
-- A migration gives `claims` how it was made (typed in the workbench, imported, parsed by code, proposed by an agent) and when Jeff checked it. The import accepts both.
-- The workbench marks unchecked claims; a key checks one, another checks all of a species' claims from a source, and an edit checks a claim. The problems list ([step 5](workbench-v1-plan.md#step-5-show-it)) counts the unchecked.
+Build spec, drafted 2026-12-09 against the code on main.
+
+**Schema.** A migration adds two columns to `claims`:
+
+- `made_by`, text, not null, one of `jeff` (typed in the workbench, or transcribed by him, as the spreadsheet was), `code` (parsed by the tool's scripts) or `agent` (mapped by an agent), enforced by a CHECK named `claims_made_by`.
+- `checked_at`, a UTC datetime, null while unchecked.
+
+Every existing claim is Jeff's (typed in the workbench, or the spreadsheet he transcribed): the migration sets `made_by` to `jeff` and `checked_at` to its `inserted_at` (Jeff, 2026-12-09). This moves no data into a new meaning, so it belongs in the migration.
+
+**`Oaks.Claims`.**
+
+- `Claim.changeset/2` casts both and requires `made_by`; `conclusion_changeset/2` doesn't take them from attrs.
+- Claims made in the app are Jeff's and checked when made: `create_claim/2` and `ensure_conclusion/3` put `made_by: "jeff"` and `checked_at` now, whatever the attrs say. `update_claim/3` never takes either from attrs.
+- An edit checks a claim: `update_claim/3`, and every value or tag write (`add_value`, `update_value`, `remove_value`, `replace_values`, `add_tag`, `remove_tag`, all through `touch/1`), set `checked_at` to now. `touch/1` does it with `updated_at`, so no write path is missed.
+- `check_claim(scope, claim_id)` and `uncheck_claim(scope, claim_id)`: set or clear `checked_at` (an editor's mistake is undone by unchecking). `check_source_claims(scope, species_id, source_id)`: checks every unchecked claim of that source on that species, in one update, returning how many.
+- `count_unchecked/1` for a species, by source, for the workbench's headings.
+
+**The import.** The `claims` table accepts `made_by` (required) and `checked_at`. A package that adds values to an existing claim sets its `checked_at` to null to uncheck it (the spreadsheet's 236, Jeff 2026-12-09). docs/import.md says so under `claims`.
+
+**The workbench** (`lib/oaks_web/live/workbench/`, its own plain UI):
+
+- A source's claim that is unchecked shows "unchecked" and who made it (code or agent) in its header line (`Components.claim/1`); a value group (`claim_groups/1`) whose claims include an unchecked one says so in its summary, so a folded group doesn't hide it.
+- Under a source's claim, beside use, cite and edit: "check" or "uncheck".
+- Keys (`OaksWeb.Workbench.Keys`): `v` checks or unchecks the focused claim; `V` checks all of the focused claim's source's unchecked claims on this species. The `?` list shows both.
+- The "Sources' claims" heading's note gives the unchecked count when there are any.
+
+**Tests.** The migration's backfill; `made_by` and the CHECK; app-made claims checked and Jeff's; each edit path checking a claim; check, uncheck and check all; the import taking both fields and unchecking a claim; the workbench showing the mark and the keys acting.
+
+Not in this PR: the problems list's count of unchecked claims ([step 5](workbench-v1-plan.md#step-5-show-it)), and any listing of unchecked claims across species.
 
 ## Steps
 
@@ -65,4 +94,3 @@ A run, for one source:
 ## Open
 
 - **Whether a source's original text is kept** once its facts are extracted: decided per source when its extraction is done (Jeff wants more discussion).
-- **Existing claims and the mark:** proposed, that the spreadsheet's claims count as checked (Jeff transcribed them), and that a claim given new values by the extraction (the 236) is unchecked until he checks it again.
