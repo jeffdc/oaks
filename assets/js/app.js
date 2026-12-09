@@ -165,9 +165,19 @@ const Hooks = {
   // (data-extract-button) send their event from here, so they can read the
   // selection. A passage's start is the codepoint length of the text
   // before it, which the server locates exactly (Oaks.Citations.locate/3).
+  // The same keys act in the writing view, whose section editor carries
+  // data-cite-target too; w toggles the writing view on a species page. In
+  // a section's text (data-at-cites), @ opens the cite picker instead of
+  // typing, and @ typed into the picker's empty field closes it and types
+  // a literal @ at the text's caret.
   // It also keeps the species recently opened in this browser
   // (localStorage, most recent first): a species page names its species in
-  // data-opened, and the index (data-wants-recent) is sent the list.
+  // data-opened, and the index (data-wants-recent) is sent the list. And
+  // the writing view's pins, per species or taxon (data-pins names the
+  // localStorage key, at most 50 refs such as claim:12): p or a pin button
+  // (data-pin-button) pins or unpins the focused item (data-pin), and the
+  // list is sent as wb:pins on mount and after each change; the server
+  // resolves the refs against what it has loaded.
   WorkbenchKeys: {
     mounted() {
       this.keys = JSON.parse(this.el.dataset.keys)
@@ -177,6 +187,7 @@ const Hooks = {
       this.el.addEventListener("click", this.onClick)
       this.remember()
       if (this.el.hasAttribute("data-wants-recent")) this.pushEvent("wb:recent", {names: this.recent()})
+      if (this.el.dataset.pins) this.pushEvent("wb:pins", {refs: this.pins()})
     },
     updated() { this.remember() },
     recent() {
@@ -187,6 +198,19 @@ const Hooks = {
       if (!name) return
       const names = [name, ...this.recent().filter(n => n !== name)].slice(0, 10)
       try { localStorage.setItem("workbench:recent", JSON.stringify(names)) } catch (_e) { /* storage off */ }
+    },
+    pins() {
+      try { return JSON.parse(localStorage.getItem(this.el.dataset.pins)) || [] } catch (_e) { return [] }
+    },
+    // Pins or unpins a ref (the newest first, at most 50), and sends the list.
+    pin(ref) {
+      const key = this.el.dataset.pins
+      if (!key || !ref) return false
+      const pins = this.pins()
+      const next = pins.includes(ref) ? pins.filter(p => p !== ref) : [ref, ...pins].slice(0, 50)
+      try { localStorage.setItem(key, JSON.stringify(next)) } catch (_e) { /* storage off */ }
+      this.pushEvent("wb:pins", {refs: next})
+      return true
     },
     destroyed() {
       window.removeEventListener("keydown", this.onKey)
@@ -199,6 +223,20 @@ const Hooks = {
       if (target.closest?.("[data-cite-picker-input]")) {
         if (e.key === "Enter") { e.preventDefault(); document.querySelector("[data-cite-result]")?.click() }
         else if (e.key === "Escape") { e.preventDefault(); this.pushEvent("wb:escape", {}) }
+        else if (e.key === "@" && target.value === "" && this.atText) {
+          e.preventDefault()
+          this.pushEvent("wb:escape", {})
+          this.typeAt(this.atText, "@")
+        }
+        return
+      }
+      if (target.closest?.("[data-at-cites]") && e.key === "@") {
+        if (this.target()) {
+          e.preventDefault()
+          this.atText = target.closest("[data-at-cites]")
+          this.atCaret = [this.atText.selectionStart, this.atText.selectionEnd]
+          this.pushEvent("wb:cite_picker", {})
+        }
         return
       }
       if (target.closest?.("input, textarea, select, [contenteditable]")) {
@@ -229,16 +267,35 @@ const Hooks = {
         if (claim && this.target()) { e.preventDefault(); this.pushEvent("w:use", {claim}) }
       }
       else if (action === "edit") {
-        const first = document.querySelector("#trait-editor [data-editor-first]")
+        const first = document.querySelector("#trait-editor [data-editor-first], #section-editor [data-editor-first]")
         if (first) { e.preventDefault(); first.focus() }
       }
       else if (action === "tag") {
-        const input = document.activeElement?.closest("[data-value]")?.querySelector("[data-tag-input]")
+        const input = document.activeElement?.closest("[data-value]")?.querySelector("[data-tag-input]") ||
+          document.querySelector("#section-editor [data-tag-input]")
         if (input) { e.preventDefault(); input.focus() }
       }
       else if (action === "cite_picker") {
-        if (this.target()) { e.preventDefault(); this.pushEvent("wb:cite_picker", {}) }
+        if (this.target()) { e.preventDefault(); this.atText = null; this.pushEvent("wb:cite_picker", {}) }
       }
+      else if (action === "write") {
+        if (document.getElementById("navigator") || document.getElementById("writing-view")) {
+          e.preventDefault()
+          this.pushEvent("wb:write", {})
+        }
+      }
+      else if (action === "pin") {
+        if (document.getElementById("pinboard") && this.pin(document.activeElement?.closest("[data-pin]")?.dataset.pin)) e.preventDefault()
+      }
+    },
+    // Types `text` at the caret the section's text had when the picker
+    // opened, and lets LiveView see the change.
+    typeAt(textarea, text) {
+      const [start, end] = this.atCaret || [textarea.value.length, textarea.value.length]
+      textarea.focus()
+      textarea.setRangeText(text, start, end, "end")
+      textarea.dispatchEvent(new Event("input", {bubbles: true}))
+      this.atText = null
     },
     // The open editor's citation target (claim:<id> or character:<key>).
     target() { return document.querySelector("[data-cite-target]")?.dataset.citeTarget },
@@ -265,6 +322,8 @@ const Hooks = {
       return {cited: "material:" + text.dataset.materialText, quote: range.toString(), hint: Array.from(before.toString()).length}
     },
     click(e) {
+      const pin = e.target.closest?.("[data-pin-button]")
+      if (pin) { e.preventDefault(); return this.pin(pin.dataset.pinRef) }
       const cite = e.target.closest?.("[data-cite-button]")
       if (cite) { e.preventDefault(); return this.cite(cite.dataset.cited, cite.closest("[data-material]")) }
       const extract = e.target.closest?.("[data-extract-button]")

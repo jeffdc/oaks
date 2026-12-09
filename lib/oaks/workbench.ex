@@ -12,8 +12,13 @@ defmodule Oaks.Workbench do
       its material.
     * `context/2`: what the context panel shows for a selection.
     * `filter_material/2`: the material panels' filters.
-    * `lookup/2`: the palette's query; `cite_lookup/2`, the cite picker's.
-    * `reload/2`: a workspace's claims and citations again, after a write.
+    * `lookup/2`: the palette's query; `cite_lookup/3`, the cite picker's.
+    * `reload/2`: a workspace's claims and their citations, or its
+      sections and theirs, again after a write.
+
+  The writing view's read models (the sections list, the fact sheet and
+  the pinboard) are `Oaks.Workbench.Writing`'s, and the trait editor's
+  `Oaks.Workbench.Traits`'.
 
   Sources' descriptions are read in place from `species_sources`, each
   field shown whole and verbatim where `Oaks.Workbench.Fields` places it
@@ -34,6 +39,7 @@ defmodule Oaks.Workbench do
   alias Oaks.Like
   alias Oaks.Materials
   alias Oaks.Materials.Material
+  alias Oaks.Sections
   alias Oaks.Sources
   alias Oaks.Sources.SpeciesSource
   alias Oaks.Species
@@ -141,12 +147,13 @@ defmodule Oaks.Workbench do
 
   @doc """
   Every species, by name, with how many sources describe it, how many
-  claims sources make about it, how much of Jeff's material is about it
+  claims sources make about it, how many sections Oak Compendium has on
+  it, how much of Jeff's material is about it
   (`Materials.count_by_species/0`), and whether he has worked on it
   (`mine`: Oak Compendium describes it, his own sources make claims about
   it, or material is about it); and every higher taxon in tree order, with its path below the
-  genus (as `taxon_workspace/1` takes it), its depth, its species count and
-  its material counts.
+  genus (as `taxon_workspace/1` takes it), its depth, its species count,
+  its section count and its material counts.
   """
   @spec index() :: %{species: [map()], taxa: [map()]}
   def index do
@@ -154,6 +161,7 @@ defmodule Oaks.Workbench do
     mine = Sources.species_ids_described_by("oak_compendium")
     material = Materials.count_by_species()
     claims = Claims.count_by_species()
+    sections = Sections.count_by_species()
     own = for s <- Sources.list_sources(), own_source?(s), into: MapSet.new(), do: s.id
 
     species =
@@ -166,6 +174,7 @@ defmodule Oaks.Workbench do
           hybrid: sp.is_hybrid,
           descriptions: Map.get(counts, sp.id, 0),
           claims: by_source |> Map.values() |> Enum.sum(),
+          sections: Map.get(sections, sp.id, 0),
           material: material,
           mine:
             MapSet.member?(mine, sp.id) or material.about > 0 or
@@ -175,11 +184,13 @@ defmodule Oaks.Workbench do
 
     counts = Map.new(Taxonomy.list_taxa_with_counts(), &{&1.id, &1.species_count})
     material = Materials.count_by_taxon()
+    sections = Sections.count_by_taxon()
 
     taxa =
       Enum.map(taxa_rows(), fn row ->
         Map.merge(row, %{
           species_count: Map.get(counts, row.taxon.id, 0),
+          sections: Map.get(sections, row.taxon.id, 0),
           material: Map.get(material, row.taxon.id, @no_material)
         })
       end)
@@ -206,7 +217,8 @@ defmodule Oaks.Workbench do
   one its public page opens on, its descriptions, sources' claims about it
   (`claim_item/0`s), the traits outline with each row's marker, Jeff's
   material on it (`material_item/0`s) and the outline rows it is placed at
-  or under, its hybrids and its photo count.
+  or under, its hybrids, its photo count, and Oak Compendium's sections on
+  it with their citations (`subject` is what they are about).
   """
   @spec species_workspace(String.t()) :: map() | nil
   def species_workspace(name) do
@@ -221,7 +233,10 @@ defmodule Oaks.Workbench do
       material =
         material_items(Materials.list_for_species(species.id), {:species, species.id}, tree)
 
+      sections = Sections.list_for({:species, species.id})
+
       %{
+        subject: {:species, species.id},
         species: species,
         placement: Species.placement(species),
         common_names: common_names,
@@ -238,17 +253,25 @@ defmodule Oaks.Workbench do
         material: material,
         material_places: material_places(material, outline),
         hybrids: Species.hybrids_with_other_parent(species),
-        photo_count: species |> Images.count_by_status() |> Map.get("ready", 0)
+        photo_count: species |> Images.count_by_status() |> Map.get("ready", 0),
+        sections: sections,
+        section_citations: section_citations(sections)
       }
     end
   end
 
   @doc """
-  Refreshes what a write changes in a species workspace: its claims (with
-  the markers they set) and the citations of Oak Compendium's conclusions.
-  Everything else, the material above all, stays as loaded.
+  Refreshes what a write changes in a workspace: a species' claims (with
+  the markers they set) and the citations of Oak Compendium's conclusions
+  (`:claims`), or a species' or taxon's sections and their citations
+  (`:sections`). Everything else, the material above all, stays as loaded.
   """
-  @spec reload(map(), :claims) :: map()
+  @spec reload(map(), :claims | :sections) :: map()
+  def reload(%{subject: subject} = workspace, :sections) do
+    sections = Sections.list_for(subject)
+    %{workspace | sections: sections, section_citations: section_citations(sections)}
+  end
+
   def reload(%{species: species, tree: tree} = workspace, :claims) do
     claims = claim_items(Claims.list_for_species(species.id), species, tree)
 
@@ -267,6 +290,13 @@ defmodule Oaks.Workbench do
     %{claims: ids, sections: []}
     |> Citations.list_for()
     |> Map.new(fn {{:claim, id}, citations} -> {id, citations} end)
+  end
+
+  # The citations of sections, keyed by section id.
+  defp section_citations(sections) do
+    %{claims: [], sections: Enum.map(sections, & &1.id)}
+    |> Citations.list_for()
+    |> Map.new(fn {{:section, id}, citations} -> {id, citations} end)
   end
 
   defp descriptions(rows) do
@@ -303,6 +333,16 @@ defmodule Oaks.Workbench do
       Enum.map(characters, &character_row(&1, chain, depth + 1)) ++
       Enum.flat_map(children, &outline_part(&1, chain, depth + 1))
   end
+
+  @doc """
+  An outline row's title: a part's path, or a character's label (which
+  names its part) after the parts above its own.
+  """
+  @spec row_title(outline_row()) :: String.t()
+  def row_title(%{type: :part, chain: chain}), do: Enum.map_join(chain, " › ", & &1.name)
+
+  def row_title(%{type: :character, chain: chain, label: label}),
+    do: chain |> Enum.drop(-1) |> Enum.map(& &1.name) |> Enum.concat([label]) |> Enum.join(" › ")
 
   defp character_row(character, chain, depth) do
     %{
@@ -810,8 +850,9 @@ defmodule Oaks.Workbench do
   Loads a higher taxon's workspace from its path of names below the genus
   (`[]` for the genus), or nil for a path that names no taxon: the taxon,
   the taxa above it (the genus first), its child taxa with their species
-  counts, the species placed directly in it, and the material linked to it
-  (`material_item/0`s; not its species' material, which is on theirs).
+  counts, the species placed directly in it, the material linked to it
+  (`material_item/0`s; not its species' material, which is on theirs), and
+  Oak Compendium's sections on it with their citations.
   """
   @spec taxon_workspace([String.t()]) :: map() | nil
   def taxon_workspace(path) do
@@ -819,15 +860,19 @@ defmodule Oaks.Workbench do
          %Taxon{} = genus <- Taxonomy.get_genus() do
       [taxon | above] = Enum.reverse([genus | taxa])
       materials = Materials.list_for_taxon(taxon.id)
+      sections = Sections.list_for({:taxon, taxon.id})
 
       %{
+        subject: {:taxon, taxon.id},
         taxon: taxon,
         path: path,
         ancestors: Enum.reverse(above),
         children:
           taxon |> Taxonomy.get_children() |> Enum.map(&%{taxon: &1, path: path ++ [&1.name]}),
         species: Taxonomy.get_species_in_taxon(path),
-        material: material_items(materials, {:taxon, taxon.id}, Vocabulary.tree())
+        material: material_items(materials, {:taxon, taxon.id}, Vocabulary.tree()),
+        sections: sections,
+        section_citations: section_citations(sections)
       }
     else
       _ -> nil
@@ -855,6 +900,9 @@ defmodule Oaks.Workbench do
     * `go_to`: taxa and species whose name matches, and the scoped
       species' parts and characters whose path, label or key matches (the
       scope itself when there are no other words);
+    * `sections`: Oak Compendium's sections within the scope (about the
+      scoped species, or the scoped taxon, its taxa or its species) whose
+      text contains every word, each with what it is about;
     * `sources_say`: sources' claims within the scope whose value as
       written contains every word, then description fields that do;
     * `material`: Jeff's material within the scope (linked to the scoped
@@ -867,6 +915,7 @@ defmodule Oaks.Workbench do
           scope: {:species, SpeciesSchema.t()} | {:taxon, Taxon.t()} | :all,
           words: [String.t()],
           go_to: %{items: [map()], total: non_neg_integer()},
+          sections: %{items: [map()], total: non_neg_integer()},
           sources_say: %{items: [map()], total: non_neg_integer()},
           material: %{items: [map()], total: non_neg_integer()}
         }
@@ -884,6 +933,7 @@ defmodule Oaks.Workbench do
       scope: scope,
       words: words,
       go_to: group(go_to(scope, words, species, taxa, outline)),
+      sections: group(section_hits(scope, words, species, taxa)),
       sources_say: group(sources_say(scope, words, species, outline)),
       material: group(material_hits(scope, words, species, taxa))
     }
@@ -1084,16 +1134,49 @@ defmodule Oaks.Workbench do
     paths = Map.new(taxa, &{&1.taxon.id, &1.path})
 
     words
-    |> Materials.search(material_scope(scope, species))
+    |> Materials.search(subjects_scope(scope, species))
     |> Enum.map(fn m ->
       %{type: :material, material: m, home: material_home(m, scope, names, paths)}
     end)
   end
 
-  defp material_scope(:all, _species), do: :all
-  defp material_scope({:species, sp}, _species), do: %{species: [sp.id], taxa: []}
+  defp section_hits(_scope, [], _species, _taxa), do: []
 
-  defp material_scope({:taxon, taxon}, species),
+  defp section_hits(scope, words, species, taxa) do
+    names = Map.new(species, &{&1.id, &1.scientific_name})
+    paths = Map.new(taxa, &{&1.taxon.id, &1})
+
+    for section <- Sections.search(words, subjects_scope(scope, species)) do
+      about =
+        case section do
+          %{species_id: nil, taxon_id: id} -> %{species: nil, taxon: paths[id]}
+          %{species_id: id} -> %{species: names[id], taxon: nil}
+        end
+
+      %{
+        type: :section,
+        section: section,
+        species: about.species,
+        taxon: about.taxon && about.taxon.taxon,
+        path: about.taxon && about.taxon.path,
+        label: section_label(section),
+        text: section.text
+      }
+    end
+  end
+
+  @doc "A section's label: its first tag, or \"untagged\"."
+  @spec section_label(Oaks.Sections.Section.t()) :: String.t()
+  def section_label(%{tags: [tag | _]}), do: tag.tag
+  def section_label(_section), do: "untagged"
+
+  # The species and taxa a scope covers, as material and section searches
+  # take them: everything, a species, or a taxon with its taxa and their
+  # species.
+  defp subjects_scope(:all, _species), do: :all
+  defp subjects_scope({:species, sp}, _species), do: %{species: [sp.id], taxa: []}
+
+  defp subjects_scope({:taxon, taxon}, species),
     do: %{species: scope_species_ids({:taxon, taxon}, species), taxa: Taxonomy.subtree_ids(taxon)}
 
   # Where a palette hit opens: the scoped species, else what it is about,
@@ -1121,26 +1204,39 @@ defmodule Oaks.Workbench do
   # -- The cite picker --
 
   @doc """
-  The cite picker's query in a species workspace, in memory: an iNat
-  observation (the query as its number or its URL), then the sources'
-  claims (not Oak Compendium's) whose value, words or source name hold
-  every word, then Jeff's material whose text does. Each list shows its
-  first #{@max_shown}. Claims and material cite whole; a passage is cited
-  by selecting it on its card.
+  The cite picker's query in a workspace, in memory: an iNat observation
+  (the query as its number or its URL), then, into a section (`:section`),
+  Oak Compendium's conclusions whose character or value holds every word,
+  then the sources' claims whose character, value, words or source name
+  do, then
+  Jeff's material whose text does. Each list shows its first
+  #{@max_shown}. A taxon's workspace has material only. Claims and
+  material cite whole; a passage is cited by selecting it on its card.
   """
-  @spec cite_lookup(map(), String.t()) :: %{
+  @spec cite_lookup(map(), String.t(), :conclusion | :section) :: %{
           observation: pos_integer() | nil,
+          traits: [claim_item()],
           claims: [claim_item()],
           material: [material_item()]
         }
-  def cite_lookup(workspace, query) do
+  def cite_lookup(workspace, query, into \\ :conclusion) do
     words = String.split(query)
+    {own, others} = workspace |> Map.get(:claims, []) |> Enum.split_with(&oak_compendium?/1)
+    titles = Map.new(Map.get(workspace, :outline, []), &{{&1.type, &1.key}, row_title(&1)})
 
     %{
       observation: observation_id(query),
+      traits:
+        if(into == :section,
+          do:
+            own
+            |> Enum.filter(&claim_says?(&1, [titles[&1.place] || ""], words))
+            |> Enum.take(@max_shown),
+          else: []
+        ),
       claims:
-        workspace.claims
-        |> Enum.filter(&(&1.source.kind != "oak_compendium" and claim_says?(&1, words)))
+        others
+        |> Enum.filter(&claim_says?(&1, [titles[&1.place] || ""], words))
         |> Enum.take(@max_shown),
       material:
         workspace.material
@@ -1149,12 +1245,14 @@ defmodule Oaks.Workbench do
     }
   end
 
-  defp claim_says?(_item, []), do: false
+  defp oak_compendium?(item), do: item.source.kind == "oak_compendium"
 
-  defp claim_says?(item, words),
+  defp claim_says?(_item, _also, []), do: false
+
+  defp claim_says?(item, also, words),
     do:
       Like.contains_all?(
-        Enum.join([item.shown, item.as_written || "", item.source.name], " "),
+        Enum.join([item.shown, item.as_written || "", item.source.name | also], " "),
         words
       )
 

@@ -31,7 +31,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
   alias Oaks.Workbench.Editing
   alias Oaks.Workbench.Traits
   alias OaksWeb.Params
-  alias OaksWeb.Workbench.Components
+  alias OaksWeb.Workbench.{Components, Writes}
 
   @typedoc "What a handler returns: the socket, or the field and why nothing was saved."
   @type result :: {:ok, Phoenix.LiveView.Socket.t()} | {:error, atom(), String.t()}
@@ -152,7 +152,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
 
   def handle_write("w:cite", %{"target" => target} = params, socket) do
     with {:ok, _row} <- target_row(socket, target),
-         {:ok, cited} <- cited(socket, params) do
+         {:ok, cited} <- Writes.cited(socket, params) do
       socket = assign(socket, :cite_picker, nil)
       done(socket, Editing.cite(scope(socket), editing_target(socket, target), cited))
     end
@@ -282,43 +282,6 @@ defmodule OaksWeb.Workbench.TraitEditor do
   defp found(nil, field), do: {:error, field, "isn't on this species"}
   defp found(row, _field), do: {:ok, row}
 
-  # What a citation cites: a claim of this species, a material on it (whole,
-  # or a passage given by its quote and where the browser thought it
-  # starts) or an observation.
-  defp cited(socket, %{"cited" => "claim:" <> id}) do
-    with {:ok, item} <- claim_here(socket, id), do: {:ok, {:claim, item.claim.id}}
-  end
-
-  defp cited(socket, %{"cited" => "material:" <> id} = params) do
-    with {:ok, material} <- material_here(socket, id) do
-      case params do
-        %{"quote" => quote} when is_binary(quote) and quote != "" ->
-          {:ok, {:passage, material.id, quote, hint(params["hint"])}}
-
-        _ ->
-          {:ok, {:material, material.id}}
-      end
-    end
-  end
-
-  defp cited(_socket, %{"cited" => "observation:" <> n}) do
-    case Oaks.Workbench.observation_id(n) do
-      nil -> {:error, :cite, "isn't an iNat observation"}
-      id -> {:ok, {:observation, id}}
-    end
-  end
-
-  defp cited(_socket, _params), do: {:error, :cite, "names nothing to cite"}
-
-  defp material_here(socket, id) do
-    socket.assigns.workspace.material
-    |> Enum.flat_map(&[&1.material | &1.duplicates])
-    |> Enum.find(&(to_string(&1.id) == to_string(id)))
-    |> found(:cite)
-  end
-
-  defp hint(n), do: Params.int(n) || 0
-
   defp editing_target(socket, "character:" <> key) do
     {:ok, row} = row_here(socket, key)
     {:character, socket.assigns.workspace.species.id, row.item.id}
@@ -332,23 +295,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
   defp done(socket, {:ok, _}), do: {:ok, socket}
   defp done(_socket, error), do: errors(error)
 
-  # Why nothing was saved, as a field and a message for under it.
-  defp errors({:ok, _} = ok), do: ok
-  defp errors({:error, field, message}) when is_atom(field), do: {:error, field, message}
-
-  defp errors({:error, %Ecto.Changeset{} = changeset}) do
-    case changeset.errors do
-      [{field, error} | _] -> {:error, field, "#{field} #{translate_error(error)}"}
-      [] -> {:error, :save, "couldn't be saved"}
-    end
-  end
-
-  defp errors({:error, :not_oak_compendium}),
-    do: {:error, :cite, "only Oak Compendium's conclusions and sections cite"}
-
-  defp errors({:error, :no_values}), do: {:error, :use, "the claim has no parsed values: cite it"}
-  defp errors({:error, :unauthorized}), do: {:error, :save, "log in to edit"}
-  defp errors({:error, reason}), do: {:error, :save, "couldn't be saved (#{inspect(reason)})"}
+  defp errors(result), do: Writes.errors(result)
 
   defp term_value(term), do: %{kind: "term", term_id: term.id}
 
@@ -488,7 +435,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
           </button>
         </:note>
       </Components.heading>
-      <.chips chips={@editor.citations} />
+      <Components.citation_chips chips={@editor.citations} target={@editor.target} />
       <.field_error save_error={@save_error} field={:cite} />
       <.field_error save_error={@save_error} field={:use} />
 
@@ -836,41 +783,6 @@ defmodule OaksWeb.Workbench.TraitEditor do
       </button>
       <button type="button" phx-click="wb:keep" class="ml-1 underline">Keep</button>
     </p>
-    """
-  end
-
-  attr :chips, :list, required: true
-
-  defp chips(assigns) do
-    ~H"""
-    <p :if={@chips == []} class="text-ink-3" id="no-citation">no citation</p>
-    <ul>
-      <li :for={chip <- @chips} class="py-0.5" data-citation={chip.id}>
-        <a
-          :if={chip.url}
-          href={chip.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          class="text-pencil"
-        >
-          {chip.label}
-        </a>
-        <span :if={!chip.url} class="text-ink-2">{chip.label}</span>
-        <span :if={chip.text} class="whitespace-pre-line">
-          {if chip.kind == :material, do: "“#{chip.text}”", else: chip.text}
-        </span>
-        <span :if={chip.kind == :material and !chip.text} class="text-ink-3">(whole)</span>
-        <button
-          type="button"
-          phx-click="w:uncite"
-          phx-value-citation={chip.id}
-          class="ml-1 text-ink-3"
-          aria-label="Remove this citation"
-        >
-          ×
-        </button>
-      </li>
-    </ul>
     """
   end
 

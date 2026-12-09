@@ -133,14 +133,19 @@ defmodule Oaks.Workbench.Traits do
   @spec chips(map(), Workbench.claim_item() | nil) :: [chip()]
   def chips(_workspace, nil), do: []
 
-  def chips(workspace, conclusion) do
-    workspace.citations
-    |> Map.get(conclusion.claim.id, [])
-    |> Enum.map(&chip(workspace, &1))
-  end
+  def chips(workspace, conclusion),
+    do: citation_chips(workspace, Map.get(workspace.citations, conclusion.claim.id, []))
+
+  @doc """
+  Citations as chips, from what the workspace has loaded: a conclusion's
+  or a section's (a taxon's workspace has no claims, so a claim it cites
+  is named by id).
+  """
+  @spec citation_chips(map(), [Citation.t()]) :: [chip()]
+  def citation_chips(workspace, citations), do: Enum.map(citations, &chip(workspace, &1))
 
   defp chip(workspace, %Citation{cited_claim_id: id} = c) when not is_nil(id) do
-    case Enum.find(workspace.claims, &(&1.claim.id == id)) do
+    case Enum.find(Map.get(workspace, :claims, []), &(&1.claim.id == id)) do
       nil -> %{id: c.id, kind: :claim, label: "claim ##{id}", text: nil, url: nil}
       item -> %{id: c.id, kind: :claim, label: item.source.name, text: item.shown, url: nil}
     end
@@ -180,7 +185,7 @@ defmodule Oaks.Workbench.Traits do
   What deleting a claim would take with it, for its inline warning: how
   many values and citations of its own it has, and what cites it (each
   citer as a line: a conclusion by its character's label, a section by
-  its first tag).
+  its label, `Oaks.Workbench.section_label/1`).
   """
   @spec delete_warning(map(), integer()) :: %{
           values: non_neg_integer(),
@@ -201,8 +206,12 @@ defmodule Oaks.Workbench.Traits do
     }
   end
 
-  defp citer_label(_workspace, %Citation{claim_id: nil, section_id: id}, _labels),
-    do: "a section (##{id})"
+  defp citer_label(workspace, %Citation{claim_id: nil, section_id: id}, _labels) do
+    case Enum.find(workspace.sections, &(&1.id == id)) do
+      nil -> "a section (##{id})"
+      section -> "the section “#{Workbench.section_label(section)}”"
+    end
+  end
 
   defp citer_label(workspace, %Citation{claim_id: id}, labels) do
     case Enum.find(workspace.claims, &(&1.claim.id == id)) do

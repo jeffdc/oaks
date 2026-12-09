@@ -8,7 +8,8 @@ defmodule OaksWeb.Workbench.Keys do
   browser keeps ⌘K); palette keys act in the palette's field. Letter keys
   match lowercase only, so their shifted forms stay free for later
   commands; `S` keeps both cases. The server decides whether a key applies:
-  with no editor open, the trait editor's keys do nothing. `match`
+  with no editor open, the editors' keys do nothing. In a section's text
+  (`data-at-cites`), `@` opens the cite picker instead of typing. `match`
   holds the `KeyboardEvent.key` values (`Shift+Enter` for Enter with
   Shift) and `action` what the hook does.
   """
@@ -52,11 +53,18 @@ defmodule OaksWeb.Workbench.Keys do
     },
     %{
       in: :page,
+      keys: ["w"],
+      match: ["w"],
+      action: "write",
+      does: "Species page: the writing view (sections), or back to the traits"
+    },
+    %{
+      in: :page,
       keys: ["c"],
       match: ["c"],
       action: "cite",
       does:
-        "Trait editor: cite the selected passage, else the focused claim or material, into the conclusion"
+        "Cite the selected passage, else the focused claim or material, into the open conclusion or section"
     },
     %{
       in: :page,
@@ -70,21 +78,28 @@ defmodule OaksWeb.Workbench.Keys do
       keys: ["e"],
       match: ["e"],
       action: "edit",
-      does: "Trait editor: go to its first field (the value)"
+      does: "Go to the open editor's first field (the value, or the section's text)"
     },
     %{
       in: :page,
       keys: ["#"],
       match: ["#"],
       action: "tag",
-      does: "Trait editor: go to the tag field of the focused value"
+      does: "Go to the tag field of the focused value, else of the open section"
     },
     %{
       in: :page,
       keys: ["@"],
       match: ["@"],
       action: "cite_picker",
-      does: "Trait editor: open the cite picker"
+      does: "Open the cite picker (also typed in a section's text; @ in its empty field types @)"
+    },
+    %{
+      in: :page,
+      keys: ["p"],
+      match: ["p"],
+      action: "pin",
+      does: "Writing view: pin or unpin the focused item"
     },
     %{
       in: :page,

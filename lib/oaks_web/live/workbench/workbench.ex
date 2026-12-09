@@ -7,7 +7,10 @@ defmodule OaksWeb.Workbench do
   `?p=<part key>`, `?e=<entry>`), so reload and back work and the palette
   can link anywhere (docs/facts-expansion/workbench-v1-step1.md, section
   5). `?m=<key>` on a species' material entry or a taxon's page finds one
-  material by its key.
+  material by its key. The writing view is `?v=write` on a species page,
+  with the selection kept so `w` returns to it, and the open section is
+  `?s=<id>` on a species or taxon page (docs/facts-expansion/
+  workbench-v1-step2.md, section 4).
   """
 
   use OaksWeb, :verified_routes
@@ -20,17 +23,56 @@ defmodule OaksWeb.Workbench do
 
   # -- Paths and the selection --
 
-  @doc "A species workspace's path, with the selection (if any) in its query."
-  @spec species_path(String.t(), Workbench.selection()) :: String.t()
-  def species_path(name, nil), do: ~p"/workbench/#{name}"
-  def species_path(name, {:character, key}), do: ~p"/workbench/#{name}?#{[c: key]}"
-  def species_path(name, {:part, key}), do: ~p"/workbench/#{name}?#{[p: key]}"
-  def species_path(name, {:entry, entry}), do: ~p"/workbench/#{name}?#{[e: entry]}"
+  @doc """
+  A species workspace's path, with the selection (if any) in its query,
+  and in the writing view (`write: true`) with its open section
+  (`section: id`).
 
-  @doc "A taxon workspace's path from its names below the genus (`[]`: the genus)."
-  @spec taxon_path([String.t()]) :: String.t()
-  def taxon_path([]), do: ~p"/workbench/taxa"
-  def taxon_path(path), do: ~p"/workbench/taxa/#{path}"
+      iex> OaksWeb.Workbench.species_path("nigra", {:character, "leaf.shape"}, write: true, section: 7)
+      "/workbench/nigra?c=leaf.shape&s=7&v=write"
+  """
+  @spec species_path(String.t(), Workbench.selection(), keyword()) :: String.t()
+  def species_path(name, selection, opts \\ []) do
+    case selection_query(selection) ++ writing_query(opts) do
+      [] -> ~p"/workbench/#{name}"
+      query -> ~p"/workbench/#{name}?#{query}"
+    end
+  end
+
+  defp selection_query(nil), do: []
+  defp selection_query({:character, key}), do: [c: key]
+  defp selection_query({:part, key}), do: [p: key]
+  defp selection_query({:entry, entry}), do: [e: entry]
+
+  defp writing_query(opts) do
+    if(opts[:write], do: [v: "write"], else: []) ++
+      if opts[:section], do: [s: opts[:section]], else: []
+  end
+
+  @doc """
+  A taxon workspace's path from its names below the genus (`[]`: the
+  genus), with its open section (`section: id`).
+  """
+  @spec taxon_path([String.t()], keyword()) :: String.t()
+  def taxon_path(path, opts \\ [])
+  def taxon_path([], opts), do: with_query(~p"/workbench/taxa", writing_query(opts))
+  def taxon_path(path, opts), do: with_query(~p"/workbench/taxa/#{path}", writing_query(opts))
+
+  defp with_query(path, []), do: path
+  defp with_query(path, query), do: path <> "?" <> URI.encode_query(query)
+
+  @doc """
+  Whether a species page's params ask for the writing view (`?v=write`).
+
+      iex> OaksWeb.Workbench.writing?(%{"v" => "write"})
+      true
+  """
+  @spec writing?(map()) :: boolean()
+  def writing?(params), do: params["v"] == "write"
+
+  @doc "The open section's id from a page's params (`?s=`), or nil."
+  @spec section_id(map()) :: integer() | nil
+  def section_id(params), do: OaksWeb.Params.int(params["s"])
 
   @doc """
   The path that finds one material where it lives (`home`, as

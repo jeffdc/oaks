@@ -1,9 +1,11 @@
 defmodule OaksWeb.Workbench.Palette do
   @moduledoc """
   The palette (wireframe frame E): one query across go to (taxa, species,
-  and the scoped species' parts and characters), sources say (claims'
-  values as written and description fields), Jeff's material and commands (the scoped species' external
-  references), each group showing its first 8 and its total. A material
+  and the scoped species' parts and characters), Oak Compendium's sections
+  (each opens in its writing view), sources say (claims' values as written
+  and description fields), Jeff's material and commands (the scoped
+  species' external references), each group showing its first 8 and its
+  total. A material
   goes to where it lives, found by its key; one linked to nothing shows in
   a dialog. `Oaks.Workbench.lookup/2`
   does the query; this adds each item's address (`to`) and the commands.
@@ -74,6 +76,7 @@ defmodule OaksWeb.Workbench.Palette do
     groups =
       [
         {"Go to", Enum.map(result.go_to.items, &with_to/1), result.go_to.total},
+        {"Sections", Enum.map(result.sections.items, &with_to/1), result.sections.total},
         {"Sources say", Enum.map(result.sources_say.items, &with_to/1), result.sources_say.total},
         {"Jeff's material", Enum.map(result.material.items, &with_to/1), result.material.total},
         {"Commands", Enum.take(commands, Workbench.max_shown()), length(commands)}
@@ -118,6 +121,12 @@ defmodule OaksWeb.Workbench.Palette do
 
   defp with_to(%{type: :description} = item),
     do: Map.put(item, :to, Paths.species_path(item.species, item.place))
+
+  defp with_to(%{type: :section, species: name} = item) when is_binary(name),
+    do: Map.put(item, :to, Paths.species_path(name, nil, write: true, section: item.section.id))
+
+  defp with_to(%{type: :section} = item),
+    do: Map.put(item, :to, Paths.taxon_path(item.path, section: item.section.id))
 
   defp with_to(%{type: :material, home: nil} = item), do: Map.put(item, :to, nil)
 
@@ -260,6 +269,15 @@ defmodule OaksWeb.Workbench.Palette do
     ~H"""
     <Components.sci name={@item.species} /> ·
     <span class="text-ink-2">{Components.source_label(@item.source)} · {@item.label}</span>
+    <span class="block truncate text-ink-3">{snippet(@item.text, @words)}</span>
+    """
+  end
+
+  defp label(%{item: %{type: :section}} = assigns) do
+    ~H"""
+    <Components.sci :if={@item.species} name={@item.species} />
+    <Components.taxon_name :if={@item.taxon} taxon={@item.taxon} /> ·
+    <span class="text-ink-2">section · {@item.label}</span>
     <span class="block truncate text-ink-3">{snippet(@item.text, @words)}</span>
     """
   end
