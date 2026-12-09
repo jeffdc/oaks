@@ -7,10 +7,12 @@ property, a measure with a unit on a measure character, whole numbers and no
 unit on a count). A term the vocabulary lacks isn't an error: it is proposed
 in step 5.
 """
+import shutil
 from pathlib import Path
 
 from . import config
-from .files import CLAUSES, PASSAGES, TOOL, VOCABULARY, need, read_json, read_jsonl, read_mappings
+from .files import (CLAUSES, PASSAGES, TOOL, VOCABULARY, mapping_files, need, read_json, read_jsonl,
+                    read_mappings, write_jsonl)
 from .jsonschema import validate as validate_schema
 from .vocab import Vocabulary, norm, tag
 
@@ -162,3 +164,53 @@ def check(run, complete=False):
     if complete and report.unmapped:
         report.errors.append(f"{len(report.unmapped)} open clause(s) have no mapping, first {report.unmapped[0]}")
     return report
+
+
+def promote(run):
+    """After a vocabulary load: rewrites each proposal the vocabulary now has.
+
+    A `no_character` item whose proposed character exists becomes a
+    `character` item with the proposal's values (or stays a `no_character`
+    item without its proposal, when the proposal had no values); a proposal
+    whose property or part exists loses its `property` or `part`. Each mapping
+    file it changes is first copied to `<name>.pre-promote`. Returns
+    {"characters": n, "no_values": n, "properties": n, "parts": n}.
+    """
+    run = Path(run)
+    vocab = Vocabulary(read_json(need(run, VOCABULARY, "read")))
+    counts = {"characters": 0, "no_values": 0, "properties": 0, "parts": 0}
+    for path in mapping_files(run):
+        records = read_jsonl(path)
+        changed = False
+        for rec in records:
+            items = []
+            for item in rec.get("items", []):
+                new = _promote_item(item, vocab, counts)
+                changed = changed or new is not item
+                items.append(new)
+            rec["items"] = items
+        if changed:
+            shutil.copyfile(path, path.with_name(path.name + ".pre-promote"))
+            write_jsonl(path, records)
+    return counts
+
+
+def _promote_item(item, vocab, counts):
+    proposal = item.get("proposal")
+    if item.get("kind") != "no_character" or not proposal:
+        return item
+    if vocab.character(proposal["character"]["key"]):
+        if proposal["values"]:
+            counts["characters"] += 1
+            return {"kind": "character", "character": proposal["character"]["key"],
+                    "values": proposal["values"]}
+        counts["no_values"] += 1
+        return {k: v for k, v in item.items() if k != "proposal"}
+    proposal = dict(proposal)
+    if proposal.get("property") and proposal["property"]["name"] in vocab.properties:
+        counts["properties"] += 1
+        del proposal["property"]
+    if proposal.get("part") and proposal["part"]["key"] in vocab.parts:
+        counts["parts"] += 1
+        del proposal["part"]
+    return item if proposal == item["proposal"] else {**item, "proposal": proposal}

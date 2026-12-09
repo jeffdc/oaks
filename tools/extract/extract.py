@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from oakextract import config, db, files, package, proposal, split  # noqa: E402
 from oakextract.adapters import ADAPTERS  # noqa: E402
 from oakextract.files import UsageError  # noqa: E402
-from oakextract.mappings import check  # noqa: E402
+from oakextract.mappings import check, promote  # noqa: E402
 from oakextract.vocab import Vocabulary  # noqa: E402
 
 
@@ -180,6 +180,12 @@ def cmd_validate(args):
     return 0 if report.ok else 1
 
 
+def cmd_promote(args):
+    counts = promote(args.run)
+    print(f"{counts['characters']} proposal(s) now character items, {counts['no_values']} left with no "
+          f"values, {counts['properties']} property and {counts['parts']} part description(s) dropped")
+
+
 def cmd_vocabulary(args):
     meta = files.load_run(args.run)
     counts = proposal.build(args.run, meta["name"])
@@ -253,6 +259,10 @@ def main(argv=None):
     p.add_argument("run")
     p.add_argument("--complete", action="store_true", help="also fail when an open clause has no mapping")
     p.set_defaults(func=cmd_validate)
+
+    p = sub.add_parser("promote", help="step 5: after a vocabulary load, rewrite the proposals it now has")
+    p.add_argument("run")
+    p.set_defaults(func=cmd_promote)
 
     p = sub.add_parser("vocabulary", help="step 5: the vocabulary proposal and its draft import body")
     p.add_argument("run")
