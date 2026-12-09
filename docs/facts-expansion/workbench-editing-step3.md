@@ -151,7 +151,7 @@ Both change these, which is why step 3 is built on `workbench-2` after step 2 me
 
 ## What the plan says that the code doesn't
 
-1. **The plan's field list** (name, kind, type, author, authored date, ISBN, DOI, licence, URLs, description, notes) leaves out `year`, which the form edits and both public pages show. It is ported, labelled as the public pages' (open question 2).
+1. **The plan's field list** (name, kind, type, author, authored date, ISBN, DOI, licence, URLs, description, notes) leaves out `year`, which the form edits and both public pages show. It is no longer edited: the public pages show the authored date's year instead (decision 2).
 2. **"The sources pages' deletes"** are in practice one: 16 of the 17 sources are used, and only iNaturalist can go. The public modal also gives the wrong reason for a source refused for its claims or sections; the workbench confirm names all three counts.
 3. **"A public page keeps one Open in workbench link":** the sources pages have none today; they gain it.
 4. **Oak Compendium "found by kind, never by the id 3"** (step 1) still has one exception in page code, `HomeLive` (with iNaturalist's id 1), and the form lets either one-of kind be changed away. Section 3 closes both.
