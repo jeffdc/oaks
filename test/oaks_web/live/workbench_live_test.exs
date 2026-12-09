@@ -443,7 +443,10 @@ defmodule OaksWeb.WorkbenchLiveTest do
           {:character, "leaf.lower-surface.domatia"}
         )
 
-      {:ok, view, html} = live(ctx.conn, path)
+      {:ok, view, _html} = live(ctx.conn, path)
+      # The context panel alone: the trait editor's view over time shows
+      # the character's material too.
+      html = view |> element("#context-panel") |> render()
 
       assert has_element?(view, "#material-here " <> item(ctx.tufts))
       assert has_element?(view, "#material-above " <> item(ctx.glossy), "Monroe Lake, IN")

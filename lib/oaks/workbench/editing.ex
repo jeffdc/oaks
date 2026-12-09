@@ -2,8 +2,9 @@ defmodule Oaks.Workbench.Editing do
   @moduledoc """
   The workbench's writes that span contexts, each in one transaction
   (docs/facts-expansion/workbench-v1-step2.md, sections 0 and 2): citing
-  into a conclusion or section, using a source's claim, deleting a claim
-  with the citations to it, and making a section from a material item.
+  into a conclusion or section, using a source's claim, extracting a
+  source's words into its claim, deleting a claim with the citations to
+  it, and making a section from a material item.
 
   It calls `Oaks.Claims`, `Oaks.Sections`, `Oaks.Citations`,
   `Oaks.Materials` and `Oaks.Species`; none of them calls it. Each takes
@@ -51,6 +52,34 @@ defmodule Oaks.Workbench.Editing do
 
       _ ->
         [parents: []]
+    end
+  end
+
+  @doc """
+  Runs `fun` on a claim in one transaction: the claim named by id, or Oak
+  Compendium's conclusion on a species' character, made by this first
+  write. If `fun` fails, nothing is kept, the new conclusion included.
+  """
+  @spec on_claim(
+          Scope.t() | nil,
+          {:claim, integer()} | {:character, integer(), integer()},
+          (Claim.t() -> {:ok, term()} | {:error, term()})
+        ) :: {:ok, term()} | {:error, term()}
+  def on_claim(scope, target, fun) do
+    with :ok <- Scope.require_editor(scope),
+         do: Repo.transact(fn -> run_on_claim(scope, target, fun) end)
+  end
+
+  defp run_on_claim(scope, target, fun),
+    do: with({:ok, claim} <- claim(scope, target), do: fun.(claim))
+
+  defp claim(scope, {:character, species_id, character_id}),
+    do: Claims.ensure_conclusion(scope, species_id, character_id)
+
+  defp claim(_scope, {:claim, id}) do
+    case Claims.get_claim(id) do
+      nil -> {:error, :not_found}
+      claim -> {:ok, claim}
     end
   end
 
@@ -166,6 +195,44 @@ defmodule Oaks.Workbench.Editing do
 
   defp value_attrs(%ClaimValue{} = value) do
     Map.take(value, [:kind, :term_id, :unit, :relation, :relative_to_id | ClaimValue.numbers()])
+  end
+
+  @doc """
+  Extracts a source's words (selected in its description, `species_sources`)
+  into its claim on a species' character (docs/facts-expansion/
+  workbench-v1-step2.md, section 0): a new claim with those words, or,
+  when the source already has one there, the words added to its own after
+  a semicolon. Its values are then chosen on the claim. Oak Compendium's
+  text isn't extracted: its claims are conclusions.
+  """
+  @spec extract(Scope.t() | nil, integer(), integer(), integer(), String.t()) ::
+          {:ok, Claim.t()} | {:error, :unauthorized | :not_found | Ecto.Changeset.t()}
+  def extract(scope, species_id, source_id, character_id, words) do
+    with :ok <- Scope.require_editor(scope),
+         do:
+           Repo.transact(fn ->
+             extract_words(scope, species_id, source_id, character_id, words)
+           end)
+  end
+
+  defp extract_words(scope, species_id, source_id, character_id, words) do
+    words = String.trim(words)
+
+    case Claims.get_source_claim(source_id, species_id, character_id) do
+      nil ->
+        Claims.create_claim(scope, %{
+          source_id: source_id,
+          species_id: species_id,
+          kind: "trait",
+          character_id: character_id,
+          value_as_written: words
+        })
+
+      claim ->
+        Claims.update_claim(scope, claim.id, %{
+          value_as_written: claim.value_as_written <> "; " <> words
+        })
+    end
   end
 
   @doc """

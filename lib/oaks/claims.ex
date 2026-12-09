@@ -137,15 +137,20 @@ defmodule Oaks.Claims do
   """
   @spec get_conclusion(integer(), integer()) :: Claim.t() | nil
   def get_conclusion(species_id, character_id) do
-    with %{id: source_id} <- Sources.get_source_by_kind("oak_compendium") do
-      from(c in Claim,
-        where:
-          c.source_id == ^source_id and c.species_id == ^species_id and
-            c.character_id == ^character_id,
-        preload: [values: :tags]
-      )
-      |> Repo.one()
-    end
+    with %{id: source_id} <- Sources.get_source_by_kind("oak_compendium"),
+         do: get_source_claim(source_id, species_id, character_id)
+  end
+
+  @doc "A source's claim on a species' character, or nil: there is at most one."
+  @spec get_source_claim(integer(), integer(), integer()) :: Claim.t() | nil
+  def get_source_claim(source_id, species_id, character_id) do
+    from(c in Claim,
+      where:
+        c.source_id == ^source_id and c.species_id == ^species_id and
+          c.character_id == ^character_id,
+      preload: [values: :tags]
+    )
+    |> Repo.one()
   end
 
   @doc "Whether a claim is Oak Compendium's: one of Jeff's conclusions."

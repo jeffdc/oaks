@@ -5,7 +5,10 @@ defmodule OaksWeb.Workbench.Keys do
   disagree.
 
   Page keys act outside a text field with no ⌘, Ctrl or Alt held (the
-  browser keeps ⌘K); palette keys act in the palette's field. `match`
+  browser keeps ⌘K); palette keys act in the palette's field. Letter keys
+  match lowercase only, so their shifted forms stay free for later
+  commands; `S` keeps both cases. The server decides whether a key applies:
+  with no editor open, the trait editor's keys do nothing. `match`
   holds the `KeyboardEvent.key` values (`Shift+Enter` for Enter with
   Shift) and `action` what the hook does.
   """
@@ -49,10 +52,47 @@ defmodule OaksWeb.Workbench.Keys do
     },
     %{
       in: :page,
+      keys: ["c"],
+      match: ["c"],
+      action: "cite",
+      does:
+        "Trait editor: cite the selected passage, else the focused claim or material, into the conclusion"
+    },
+    %{
+      in: :page,
+      keys: ["u"],
+      match: ["u"],
+      action: "use",
+      does: "Trait editor: use the focused source claim's values (and cite it)"
+    },
+    %{
+      in: :page,
+      keys: ["e"],
+      match: ["e"],
+      action: "edit",
+      does: "Trait editor: go to its first field (the value)"
+    },
+    %{
+      in: :page,
+      keys: ["#"],
+      match: ["#"],
+      action: "tag",
+      does: "Trait editor: go to the tag field of the focused value"
+    },
+    %{
+      in: :page,
+      keys: ["@"],
+      match: ["@"],
+      action: "cite_picker",
+      does: "Trait editor: open the cite picker"
+    },
+    %{
+      in: :page,
       keys: ["Esc"],
       match: ["Escape"],
       action: "escape",
-      does: "Leave a field, close the palette or this list, or clear the selection"
+      does:
+        "Leave a field; close the palette, the cite picker or this list; keep on a confirm; or clear the selection"
     },
     %{in: :palette, keys: ["↓"], match: ["ArrowDown"], action: "down", does: "Next result"},
     %{in: :palette, keys: ["↑"], match: ["ArrowUp"], action: "up", does: "Previous result"},
