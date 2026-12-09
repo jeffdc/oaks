@@ -215,10 +215,11 @@ defmodule Oaks.Workbench do
   name: the species (parents and names preloaded), its placement, its
   source rows in the source order (`Species.ordered_sources/1`) and the
   one its public page opens on, its descriptions, sources' claims about it
-  (`claim_item/0`s), the traits outline with each row's marker, Jeff's
-  material on it (`material_item/0`s) and the outline rows it is placed at
-  or under, its hybrids, its photo count, and Oak Compendium's sections on
-  it with their citations (`subject` is what they are about).
+  (`claim_item/0`s) and how many are unchecked, by source id, the traits
+  outline with each row's marker, Jeff's material on it
+  (`material_item/0`s) and the outline rows it is placed at or under, its
+  hybrids, its photo count, and Oak Compendium's sections on it with their
+  citations (`subject` is what they are about).
   """
   @spec species_workspace(String.t()) :: map() | nil
   def species_workspace(name) do
@@ -250,6 +251,7 @@ defmodule Oaks.Workbench do
         tree: tree,
         outline: outline,
         markers: markers(outline, descriptions, claims),
+        unchecked: Claims.count_unchecked(species.id),
         material: material,
         material_places: material_places(material, outline),
         hybrids: Species.hybrids_with_other_parent(species),
@@ -279,7 +281,8 @@ defmodule Oaks.Workbench do
       workspace
       | claims: claims,
         citations: citations_of(claims),
-        markers: markers(workspace.outline, workspace.descriptions, claims)
+        markers: markers(workspace.outline, workspace.descriptions, claims),
+        unchecked: Claims.count_unchecked(species.id)
     }
   end
 

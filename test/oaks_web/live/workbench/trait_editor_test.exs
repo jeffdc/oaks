@@ -18,6 +18,7 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
   alias Oaks.Claims
   alias Oaks.Vocabulary
   alias OaksWeb.Workbench
+  alias OaksWeb.Workbench.Keys
 
   # An astral character and a combining accent before the passage, so the
   # browser's offset (UTF-16) and the stored one (codepoints) differ.
@@ -380,6 +381,73 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
 
       assert %{value_as_written: "hairy; tufted below"} = Claims.get_claim(ctx.flora_claim.id)
       assert has_element?(view, "#claim-form-#{ctx.flora_claim.id}")
+    end
+  end
+
+  describe "checking" do
+    setup ctx do
+      sibley = source_fixture(name: "Sibley #{System.unique_integer([:positive])}", kind: "book")
+
+      at =
+        &extracted_claim_fixture(
+          source_id: sibley.id,
+          species_id: ctx.species.id,
+          character_id: &1
+        )
+
+      %{sibley: sibley, extracted: at.(ctx.hairs.id), other: at.(ctx.domatia.id)}
+    end
+
+    test "an unchecked claim says so and who made it, as do its group and the heading", ctx do
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+      claim = ~s|[data-claim="#{ctx.extracted.id}"]|
+
+      assert has_element?(view, claim <> " [data-unchecked]", "unchecked · agent")
+      assert has_element?(view, "[data-unchecked-group]", "1 unchecked")
+      assert has_element?(view, "[data-unchecked-count]", "1 unchecked")
+      assert has_element?(view, ~s|#{claim}[data-check="#{ctx.extracted.id}"]|)
+      refute has_element?(view, ~s|[data-claim="#{ctx.flora_claim.id}"] [data-unchecked]|)
+
+      {:ok, view, _html} =
+        live(ctx.conn, Workbench.species_path(ctx.species.scientific_name, nil))
+
+      assert has_element?(view, ~s|[data-unchecked-source="#{ctx.sibley.id}"]|, ": 2")
+      refute has_element?(view, ~s|[data-unchecked-source="#{ctx.flora.id}"]|)
+    end
+
+    test "check and uncheck by the button or v; V checks all the source's on the species", ctx do
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+      button = ~s|button[phx-click="w:check"][phx-value-claim="#{ctx.extracted.id}"]|
+
+      unchecked = ~s|[data-claim="#{ctx.extracted.id}"] [data-unchecked]|
+
+      view |> element(button, "check") |> render_click()
+      assert %DateTime{} = Claims.get_claim(ctx.extracted.id).checked_at
+      refute has_element?(view, unchecked)
+      assert has_element?(view, button, "uncheck")
+
+      render_hook(view, "w:check", %{"claim" => ctx.extracted.id})
+      assert Claims.get_claim(ctx.extracted.id).checked_at == nil
+      assert has_element?(view, unchecked)
+
+      render_hook(view, "w:check_source", %{"claim" => ctx.extracted.id})
+
+      for claim <- [ctx.extracted, ctx.other],
+          do: assert(%DateTime{} = Claims.get_claim(claim.id).checked_at)
+    end
+
+    test "Oak Compendium's claims aren't checked here", ctx do
+      conclusion = conclusion_fixture(species_id: ctx.species.id, character_id: ctx.domatia.id)
+      {:ok, view, _html} = open(ctx, "leaf.domatia")
+
+      render_hook(view, "w:check", %{"claim" => conclusion.id})
+      assert has_element?(view, ~s|[data-field-error="check"]|, "only a source's claim")
+      assert %DateTime{} = Claims.get_claim(conclusion.id).checked_at
+    end
+
+    test "v and V are the keys", _ctx do
+      json = Jason.decode!(Keys.json())
+      assert %{"v" => "check", "V" => "check_source"} = json["page"]
     end
   end
 

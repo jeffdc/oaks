@@ -23,6 +23,15 @@ defmodule Oaks.Claims do
   claim's values or tags touches the claim (`touch/1`), whose `updated_at`
   is then when it was last saved.
 
+  A claim says who made it and whether Jeff has checked it
+  (docs/facts-expansion/source-extraction-plan.md, "In the app: the
+  checked mark"). The extraction tool's claims arrive by import, made by
+  code or an agent and unchecked. Claims made here are Jeff's and checked
+  when made, and an edit checks a claim: `update_claim/3` and every value
+  or tag write, through `touch/1`. Otherwise Jeff checks a claim, or all of
+  a source's on a species, by hand (`check_claim/2`,
+  `check_source_claims/3`), and undoes a check with `uncheck_claim/2`.
+
   A claim is deleted only through `Oaks.Workbench.Editing.delete_claim/2`,
   which removes the citations to it first: this module never calls
   `Oaks.Citations`, which reads it. Sources, species, characters and terms
@@ -169,6 +178,21 @@ defmodule Oaks.Claims do
   @spec count() :: non_neg_integer()
   def count, do: Repo.aggregate(Claim, :count)
 
+  @doc """
+  How many of a species' claims are unchecked, by source id. A source with
+  none unchecked is absent.
+  """
+  @spec count_unchecked(integer()) :: %{integer() => pos_integer()}
+  def count_unchecked(species_id) do
+    from(c in Claim,
+      where: c.species_id == ^species_id and is_nil(c.checked_at),
+      group_by: c.source_id,
+      select: {c.source_id, count(c.id)}
+    )
+    |> Repo.all()
+    |> Map.new()
+  end
+
   # -- Writing claims --
 
   @doc """
@@ -195,7 +219,11 @@ defmodule Oaks.Claims do
           character_id: character_id
         }
 
-        with {:ok, claim} <- %Claim{} |> Claim.conclusion_changeset(attrs) |> Repo.insert(),
+        with {:ok, claim} <-
+               %Claim{}
+               |> Claim.conclusion_changeset(attrs)
+               |> Ecto.Changeset.change(made_by: "jeff", checked_at: now())
+               |> Repo.insert(),
              do: {:ok, Repo.preload(claim, values: :tags)}
 
       claim ->
@@ -204,15 +232,16 @@ defmodule Oaks.Claims do
   end
 
   @doc """
-  Creates a source's claim, its words required. Oak Compendium's claims
-  are conclusions, made by `ensure_conclusion/3`.
+  Creates a source's claim, its words required. It is Jeff's and checked
+  now, whatever `attrs` say. Oak Compendium's claims are conclusions, made
+  by `ensure_conclusion/3`.
   """
   @spec create_claim(Scope.t() | nil, map()) ::
           {:ok, Claim.t()} | {:error, :unauthorized | Ecto.Changeset.t()}
   def create_claim(scope, attrs) do
     with :ok <- Scope.require_editor(scope) do
       %Claim{}
-      |> Claim.changeset(attrs)
+      |> Claim.changeset(claim_attrs(attrs, %{made_by: "jeff", checked_at: now()}))
       |> refuse_conclusion()
       |> Repo.insert()
     end
@@ -237,19 +266,74 @@ defmodule Oaks.Claims do
   @doc """
   Updates a claim: a conclusion's note and how sure Jeff is
   (`Claim.conclusion_changeset/2`), or a source's claim's words and the
-  rest (`Claim.changeset/2`). The character never changes.
+  rest (`Claim.changeset/2`). The character never changes, and nor does
+  who made the claim. A change checks the claim; `attrs` can't set when.
   """
   @spec update_claim(Scope.t() | nil, integer(), map()) ::
           {:ok, Claim.t()} | {:error, :unauthorized | :not_found | Ecto.Changeset.t()}
   def update_claim(scope, claim_id, attrs) do
     with :ok <- Scope.require_editor(scope),
          {:ok, claim} <- fetch(Claim, claim_id) do
+      attrs = claim_attrs(attrs, %{})
+
       changeset =
         if oak_compendium?(claim),
           do: Claim.conclusion_changeset(claim, attrs),
           else: Claim.changeset(claim, attrs)
 
-      Repo.update(changeset)
+      changeset
+      |> check_on_change()
+      |> Repo.update()
+    end
+  end
+
+  # A claim's attrs without who made it or when it was checked, which only
+  # this module sets.
+  defp claim_attrs(attrs, extra), do: string_attrs(attrs, ["made_by", "checked_at"], extra)
+
+  # An edit checks the claim; saving it unchanged doesn't.
+  defp check_on_change(%Ecto.Changeset{changes: changes} = changeset) when changes == %{},
+    do: changeset
+
+  defp check_on_change(changeset), do: Ecto.Changeset.put_change(changeset, :checked_at, now())
+
+  @doc """
+  Marks a claim checked by Jeff now. Checking isn't an edit: its
+  `updated_at` stays.
+  """
+  @spec check_claim(Scope.t() | nil, integer()) ::
+          {:ok, Claim.t()} | {:error, :unauthorized | :not_found}
+  def check_claim(scope, claim_id), do: set_checked(scope, claim_id, now())
+
+  @doc "Marks a claim unchecked: how a check made by mistake is undone."
+  @spec uncheck_claim(Scope.t() | nil, integer()) ::
+          {:ok, Claim.t()} | {:error, :unauthorized | :not_found}
+  def uncheck_claim(scope, claim_id), do: set_checked(scope, claim_id, nil)
+
+  defp set_checked(scope, claim_id, checked_at) do
+    with :ok <- Scope.require_editor(scope),
+         {:ok, claim} <- fetch(Claim, claim_id) do
+      from(c in Claim, where: c.id == ^claim.id) |> Repo.update_all(set: [checked_at: checked_at])
+      {:ok, get_claim(claim.id)}
+    end
+  end
+
+  @doc """
+  Checks every unchecked claim of a source on a species, in one update.
+  Returns how many it checked.
+  """
+  @spec check_source_claims(Scope.t() | nil, integer(), integer()) ::
+          {:ok, non_neg_integer()} | {:error, :unauthorized}
+  def check_source_claims(scope, species_id, source_id) do
+    with :ok <- Scope.require_editor(scope) do
+      {n, _} =
+        from(c in Claim,
+          where:
+            c.species_id == ^species_id and c.source_id == ^source_id and is_nil(c.checked_at)
+        )
+        |> Repo.update_all(set: [checked_at: now()])
+
+      {:ok, n}
     end
   end
 
@@ -269,16 +353,21 @@ defmodule Oaks.Claims do
   end
 
   @doc """
-  Marks a claim saved now: its `updated_at`. A change to its values, tags
-  or citations calls it, in the same transaction.
+  Marks a claim saved now, its `updated_at`, and checked now, since it was
+  edited. A change to its values, tags or citations calls it, in the same
+  transaction.
   """
   @spec touch(integer()) :: :ok
   def touch(claim_id) do
+    now = now()
+
     from(c in Claim, where: c.id == ^claim_id)
-    |> Repo.update_all(set: [updated_at: DateTime.utc_now(:second)])
+    |> Repo.update_all(set: [updated_at: now, checked_at: now])
 
     :ok
   end
+
+  defp now, do: DateTime.utc_now(:second)
 
   # -- Writing values and tags --
 
@@ -458,13 +547,17 @@ defmodule Oaks.Claims do
     end
   end
 
-  # A value's attrs with `extra` over them, all as string keys (a form's
-  # params are strings, a caller's often atoms; cast takes one kind). Tags
-  # are written separately.
-  defp value_attrs(attrs, extra) do
+  # A value's attrs. Tags are written separately.
+  defp value_attrs(attrs, extra),
+    do: string_attrs(attrs, ["tags", "claim_id", "position", "id"], extra)
+
+  # Attrs without the keys in `drop`, with `extra` over them, all as string
+  # keys (a form's params are strings, a caller's often atoms; cast takes
+  # one kind).
+  defp string_attrs(attrs, drop, extra) do
     attrs
     |> Map.new(fn {k, v} -> {to_string(k), v} end)
-    |> Map.drop(["tags", "claim_id", "position", "id"])
+    |> Map.drop(drop)
     |> Map.merge(Map.new(extra, fn {k, v} -> {to_string(k), v} end))
   end
 

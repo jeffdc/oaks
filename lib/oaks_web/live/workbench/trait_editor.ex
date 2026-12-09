@@ -18,8 +18,10 @@ defmodule OaksWeb.Workbench.TraitEditor do
   one term for a presence character, a measure in the notation
   `Oaks.Claims.parse_measure/2` reads, and on a hybrid with both parents a
   value relative to them. Sources' claims are edited here too (their
-  words, quote, page, URL, stated date and values), and "extract" makes
-  or extends a source's claim from words selected in its description.
+  words, quote, page, URL, stated date and values), "extract" makes or
+  extends a source's claim from words selected in its description, and a
+  source's claim is checked or unchecked, or all of a source's on the
+  species checked at once.
   """
 
   use OaksWeb, :html
@@ -175,6 +177,21 @@ defmodule OaksWeb.Workbench.TraitEditor do
     end
   end
 
+  def handle_write("w:check", %{"claim" => id}, socket) do
+    with {:ok, item} <- source_claim_here(socket, id) do
+      if item.claim.checked_at,
+        do: done(socket, Claims.uncheck_claim(scope(socket), item.claim.id)),
+        else: done(socket, Claims.check_claim(scope(socket), item.claim.id))
+    end
+  end
+
+  def handle_write("w:check_source", %{"claim" => id}, socket) do
+    with {:ok, item} <- source_claim_here(socket, id) do
+      species = socket.assigns.workspace.species
+      done(socket, Claims.check_source_claims(scope(socket), species.id, item.claim.source_id))
+    end
+  end
+
   def handle_write("w:delete_claim", %{"claim" => id}, socket) do
     with {:ok, item} <- claim_here(socket, id) do
       socket = assign(socket, confirm: nil, editing_claim: nil)
@@ -253,6 +270,20 @@ defmodule OaksWeb.Workbench.TraitEditor do
     case Enum.find(socket.assigns.workspace.claims, &(to_string(&1.claim.id) == to_string(id))) do
       nil -> {:error, :target, "isn't a claim on this species"}
       item -> {:ok, item}
+    end
+  end
+
+  # A source's claim on this species, to check: Oak Compendium's are Jeff's.
+  defp source_claim_here(socket, id) do
+    case claim_here(socket, id) do
+      {:ok, %{source: %{kind: "oak_compendium"}}} ->
+        {:error, :check, "only a source's claim is checked"}
+
+      {:ok, item} ->
+        {:ok, item}
+
+      {:error, _field, message} ->
+        {:error, :check, message}
     end
   end
 
