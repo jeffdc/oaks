@@ -165,7 +165,7 @@ defmodule Oaks.SectionsTest do
     test "a species, taxon or source with sections can't be deleted" do
       species = species_fixture()
       section_fixture(species_id: species.id)
-      assert {:error, changeset} = Species.delete_species(species)
+      assert {:error, changeset} = Species.delete_species(editor_scope_fixture(), species)
       assert {"has Oak Compendium sections about it", _} = changeset.errors[:base]
 
       taxon = taxon_fixture()

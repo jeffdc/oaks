@@ -82,6 +82,10 @@ defmodule OaksWeb.Workbench.Components do
     default: false,
     doc: "offer to extract selected words into the source's claim on the selected character"
 
+  attr :edit, :string,
+    default: nil,
+    doc: "the species whose source text each description links to, to edit it"
+
   def descriptions(assigns) do
     ~H"""
     <p :if={@descriptions == []} class="text-ink-3">No source describes this.</p>
@@ -113,6 +117,14 @@ defmodule OaksWeb.Workbench.Components do
         >
           extract selection
         </button>
+        <.link
+          :if={@edit && d.source.kind != "oak_compendium"}
+          patch={OaksWeb.Workbench.text_path(@edit, d.source.id, d.field)}
+          class="ml-1 text-pencil"
+          data-edit-text
+        >
+          edit
+        </.link>
       </p>
       <p class="mt-0.5 whitespace-pre-line" data-description-text>{d.text}</p>
     </article>
@@ -273,6 +285,15 @@ defmodule OaksWeb.Workbench.Components do
     </.heading>
     """
   end
+
+  @doc """
+  A count with its noun, singular or plural ("1 photo", "2 photos"), or
+  nil for none: for the lists of what a delete takes with it.
+  """
+  @spec count_phrase(non_neg_integer(), String.t(), String.t()) :: String.t() | nil
+  def count_phrase(0, _one, _many), do: nil
+  def count_phrase(1, one, _many), do: "1 #{one}"
+  def count_phrase(n, _one, many), do: "#{n} #{many}"
 
   @doc "How many claims, as a count for a heading."
   @spec claim_count([Workbench.character_claims()], :oak_compendium | :sources) ::

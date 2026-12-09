@@ -53,12 +53,8 @@ defmodule OaksWeb.Router do
       ] do
       live "/", HomeLive
       live "/species", SpeciesListLive
-      live "/species/new", SpeciesFormLive, :new
-      live "/species/:name/edit", SpeciesFormLive, :edit
       live "/species/:name", SpeciesDetailLive
       live "/species/:name/compare", SpeciesCompareLive
-      live "/species/:name/sources/new", SpeciesSourceFormLive, :new
-      live "/species/:name/sources/:source_id/edit", SpeciesSourceFormLive, :edit
       live "/taxonomy", TaxonomyLive
       live "/taxonomy/new", TaxonFormLive, :new
       live "/taxonomy/:id/edit", TaxonFormLive, :edit

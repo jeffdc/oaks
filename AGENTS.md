@@ -117,7 +117,7 @@ import Oaks.SourcesFixtures
 import Oaks.SpeciesFixtures
 ```
 
-A context write that takes a scope gets an editor's from `AccountsFixtures.editor_scope_fixture/0`, as the claims, sections and citations fixtures do.
+A context write that takes a scope gets an editor's from `AccountsFixtures.editor_scope_fixture/0`, as the species, source-row, claims, sections and citations fixtures do.
 
 A fixture merges the attrs it's given over defaults with a unique name (`System.unique_integer([:positive])`) and inserts through the context's create function, so it runs the same changeset production does:
 
@@ -125,7 +125,8 @@ A fixture merges the attrs it's given over defaults with a unique name (`System.
 defmodule Oaks.SpeciesFixtures do
   def species_fixture(attrs \\ %{}) do
     defaults = %{scientific_name: "species#{System.unique_integer([:positive])}", is_hybrid: false}
-    {:ok, species} = defaults |> Map.merge(Map.new(attrs)) |> Oaks.Species.create_species()
+    attrs = Map.merge(defaults, Map.new(attrs))
+    {:ok, species} = Oaks.Species.create_species(AccountsFixtures.editor_scope_fixture(), attrs)
     species
   end
 end

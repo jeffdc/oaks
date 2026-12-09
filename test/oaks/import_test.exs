@@ -1,6 +1,8 @@
 defmodule Oaks.ImportTest do
   use Oaks.DataCase
 
+  import Oaks.AccountsFixtures, only: [editor_scope_fixture: 0]
+
   import Oaks.ClaimsFixtures
   import Oaks.MaterialsFixtures
   import Oaks.SourcesFixtures
@@ -46,7 +48,11 @@ defmodule Oaks.ImportTest do
   end
 
   defp species!(attrs) do
-    {:ok, species} = attrs |> Map.put_new(:taxon_id, genus_id()) |> Oaks.Species.create_species()
+    {:ok, species} =
+      attrs
+      |> Map.put_new(:taxon_id, genus_id())
+      |> then(&Oaks.Species.create_species(editor_scope_fixture(), &1))
+
     species
   end
 
@@ -283,7 +289,7 @@ defmodule Oaks.ImportTest do
       source = source!("Import Nested Source")
 
       {:ok, row} =
-        Sources.create_species_source(%{
+        Sources.create_species_source(editor_scope_fixture(), %{
           species_id: species.id,
           source_id: source.id,
           bark: "Old"
@@ -445,7 +451,10 @@ defmodule Oaks.ImportTest do
       source = source!("Import Names Source")
 
       {:ok, _species_source} =
-        Sources.create_species_source(%{species_id: species.id, source_id: source.id})
+        Sources.create_species_source(editor_scope_fixture(), %{
+          species_id: species.id,
+          source_id: source.id
+        })
 
       body = %{
         "names" => [
@@ -663,7 +672,9 @@ defmodule Oaks.ImportTest do
       body = %{"species" => [%{"id" => species.id, "author" => "Mine"}]}
 
       {_report, digest} = dry_run!(body)
-      {:ok, _} = Oaks.Species.update_species(species, %{author: "Someone else"})
+
+      {:ok, _} =
+        Oaks.Species.update_species(editor_scope_fixture(), species, %{author: "Someone else"})
 
       assert Import.apply(body, hash(body), digest) == {:error, :plan_changed}
       assert Repo.get!(Species, species.id).author == "Someone else"

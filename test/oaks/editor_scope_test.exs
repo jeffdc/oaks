@@ -23,6 +23,11 @@ defmodule Oaks.EditorScopeTest do
   alias Oaks.Repo
   alias Oaks.Sections
   alias Oaks.Sections.{Section, SectionTag}
+  alias Oaks.Sources
+  alias Oaks.Sources.SpeciesSource
+  alias Oaks.Species
+  alias Oaks.Species.Name
+  alias Oaks.Species.Species, as: SpeciesSchema
   alias Oaks.Vocabulary
   alias Oaks.Vocabulary.Term
   alias Oaks.Workbench.Editing
@@ -40,6 +45,8 @@ defmodule Oaks.EditorScopeTest do
     section_tag = section_tag_fixture(section_id: section.id)
     material = material_fixture()
     citation = citation_fixture(claim_id: conclusion.id, material_id: material.id)
+    source = source_fixture()
+    species_source = species_source_fixture(species, source, leaves: "Leaves.")
 
     %{
       species: species,
@@ -52,7 +59,9 @@ defmodule Oaks.EditorScopeTest do
       section: section,
       section_tag: section_tag,
       material: material,
-      citation: citation
+      citation: citation,
+      source: source,
+      species_source: species_source
     }
   end
 
@@ -91,7 +100,18 @@ defmodule Oaks.EditorScopeTest do
       &Editing.cite(&1, {:claim, ctx.conclusion.id}, {:observation, 9}),
       &Editing.use_claim(&1, ctx.species.id, ctx.character.id, ctx.source_claim.id),
       &Editing.delete_claim(&1, ctx.source_claim.id),
-      &Editing.section_from_material(&1, {:species, ctx.species.id}, ctx.material.id)
+      &Editing.section_from_material(&1, {:species, ctx.species.id}, ctx.material.id),
+      &Species.create_species(&1, %{scientific_name: "new#{System.unique_integer([:positive])}"}),
+      &Species.update_species(&1, ctx.species, %{author: "changed"}),
+      &Species.delete_species(&1, ctx.species),
+      &Species.replace_synonyms(&1, ctx.species, ["a synonym"]),
+      &Species.replace_source_common_names(&1, ctx.species.id, ctx.source.id, ["an oak"]),
+      &Sources.create_species_source(&1, %{
+        species_id: ctx.species.id,
+        source_id: source_fixture().id
+      }),
+      &Sources.update_species_source(&1, ctx.species_source, %{leaves: "changed"}),
+      &Sources.delete_species_source(&1, ctx.species_source)
     ]
 
     before = counts()
@@ -103,10 +123,23 @@ defmodule Oaks.EditorScopeTest do
     assert counts() == before
     assert Sections.get_section(ctx.section.id).text == ctx.section.text
     assert Claims.get_claim(ctx.source_claim.id).checked_at == ctx.source_claim.checked_at
+    assert Oaks.Repo.get!(SpeciesSource, ctx.species_source.id).leaves == "Leaves."
+    assert Species.get_species(ctx.species.id).author == ctx.species.author
   end
 
   defp counts do
-    for schema <- [Claim, ClaimValue, ValueTag, Term, Citation, Section, SectionTag],
+    for schema <- [
+          Claim,
+          ClaimValue,
+          ValueTag,
+          Term,
+          Citation,
+          Section,
+          SectionTag,
+          SpeciesSchema,
+          SpeciesSource,
+          Name
+        ],
         into: %{},
         do: {schema, Repo.aggregate(schema, :count)}
   end
