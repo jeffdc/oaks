@@ -58,7 +58,7 @@ Foundations first: nothing else should write data until Jeff logs in properly an
 - iNaturalist is the taxonomic backbone; Jeff picks the title common name and creates taxa iNat lacks.
 - North America first for traits and the ID tool.
 - Varieties and subspecies are taxa with their own pages under their species.
-- Agents run in Claude Code outside the app and submit bulk changes through one import endpoint, always as a dry run first; the app makes no LLM calls.
+- Agents run outside the app, with any provider (Jeff, 2026-12-09: nothing provider-specific), and submit bulk changes through one import endpoint, always as a dry run first; the app makes no LLM calls.
 - No more bulk exports from iNat. The workbench's daily sync, capture and ID mode tie individual observations to the database.
 - One template for every taxon page; sections show by data, not by whether Jeff has covered the taxon.
 - Comparisons are a mode of the taxon page at `?vs=`, deep-linkable; the write-up reader is at `?read=`.
@@ -80,7 +80,7 @@ Foundations first: nothing else should write data until Jeff logs in properly an
 
 - Jeff's notes material (`compendium-notes/`, outside git) loads as material, with his 2026-11 keep/drop sorting, rescues, contradiction calls and review notes carried onto the original texts (Workbench v1, step 1).
 - The research spreadsheet (`~/Downloads/Oak Research.xlsx`) loads as claims of its 13 literature works, and Jeff's lobe and secondary-vein counts as claims of his research source (step 1). The book draft is the Scrivener project `Oaks.scriv` in Jeff's iCloud Drive; its paragraphs are already among the snippets.
-- `species_sources` text stays verbatim as each source's description, read in place by the workbench; nothing is promoted to a field. Agents may propose character-level claims from it through the import.
+- `species_sources` text stays verbatim as each source's description, read in place by the workbench; nothing is promoted to a field. Its facts are extracted into claims by the [source extraction](source-extraction-plan.md) tool, through the import.
 - Today's Oak Compendium text (125 species, and 12 higher taxa's prose) loads as Oak Compendium sections, drafts, flagged where agent-assembled (step 2).
 - Species rows become taxa and names in Taxonomy: hybrid names parsed (×, formula, misspellings), two-word infraspecific names become child taxa with ranks, autonyms handled, synonyms become names, the parent keys become parentage claims sourced as legacy data, and the workbench's species keys are repointed.
 - Every load goes through the import endpoint: dry run first, and Jeff reads the dry-run report before it applies. Schema changes are migrations; data changes are imports. A migration may move existing data into a new shape unchanged (names resolved to keys, JSON lists into rows) with the schema change it serves; anything that changes what the data says is an import (Jeff, 2026-11-27).
