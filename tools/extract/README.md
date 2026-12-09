@@ -158,7 +158,7 @@ Writes `vocabulary-proposal.md` for Jeff (the themes with no character, most fre
 1. Give Jeff the proposal. Don't load anything before he answers.
 2. What he turns down goes in `RUN/vocabulary-decisions.json` as `{"reject": ["<key>", ...]}`; what he wants changed (a term's name, a character's key or label), change in the mappings. Rerun `vocabulary`. Turned-down lines leave the body and are listed; their clauses stay unextracted, listed in the review sheets.
 3. Dry-run `vocabulary.json` through the import, show Jeff the report, and apply it only with his OK (docs/import.md).
-4. Restore a fresh production copy, then `read` and `split` again. Every wording Jeff accepted is now a term mapping, so code places more clauses; `split` says how many mappings that supersedes. Run `validate RUN --complete`.
+4. Restore a fresh production copy, then `read`, `promote` and `split` again. `promote` rewrites each proposal the vocabulary now has: a proposed character that exists becomes a `character` item with the proposal's values, and a proposal's `property` or `part` that exists is dropped (each mapping file it changes is first copied to `<name>.pre-promote`). Every wording Jeff accepted is now a term mapping, so code places more clauses; `split` says how many mappings that supersedes. Map any clause `split` left open with no mapping, then run `validate RUN --complete`.
 
 ### 6. Claims, one batch at a time
 

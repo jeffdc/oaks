@@ -1,8 +1,10 @@
+import json
 import unittest
 
 from helpers import Run, char_item, mapping, passage, term
+from oakextract import files
 from oakextract.jsonschema import validate
-from oakextract.mappings import check
+from oakextract.mappings import check, promote
 
 
 class Schema(unittest.TestCase):
@@ -122,6 +124,34 @@ class Validator(unittest.TestCase):
         report = check(self.run.path)
         self.assertEqual(report.errors, [])
         self.assertEqual(report.new_terms, [])
+
+    def test_promote_rewrites_proposals_the_vocabulary_has(self):
+        existing = {"kind": "no_character", "theme": "twig color", "wording": "dark",
+                    "proposal": {"character": {"key": "twig.color", "label": "c", "part": "twig",
+                                               "property": "color"},
+                                 "values": [term("dark")]}}
+        empty = {"kind": "no_character", "theme": "twig color", "wording": "dark",
+                 "proposal": {"character": {"key": "twig.color", "label": "c", "part": "twig",
+                                            "property": "color"},
+                              "values": []}}
+        new_char = {"kind": "no_character", "theme": "twig darkness", "wording": "dark",
+                    "proposal": {"character": {"key": "twig.darkness", "label": "darkness", "part": "twig",
+                                               "property": "color"},
+                                 "property": {"name": "color", "kind": "categorical"},
+                                 "values": [term("dark")]}}
+        self.run.map(mapping(self.twig, existing), mapping(self.open[1], empty, new_char))
+        self.assertTrue(check(self.run.path).errors)
+
+        counts = promote(self.run.path)
+
+        self.assertEqual(counts, {"characters": 1, "no_values": 1, "properties": 1, "parts": 0})
+        records = [json.loads(line) for line in (self.run.path / files.MAPPINGS).read_text().splitlines()]
+        self.assertEqual(records[0]["items"], [char_item("twig.color", term("dark"))])
+        self.assertNotIn("proposal", records[1]["items"][0])
+        self.assertNotIn("property", records[1]["items"][1]["proposal"])
+        self.assertTrue((self.run.path / (files.MAPPINGS + ".pre-promote")).exists())
+        self.assertEqual(promote(self.run.path), {"characters": 0, "no_values": 0, "properties": 0,
+                                                  "parts": 0})
 
     def test_unmapped_clauses_fail_only_when_complete(self):
         self.assertEqual(check(self.run.path).errors, [])
