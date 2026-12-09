@@ -75,6 +75,8 @@ Build spec: [workbench-v1-step2.md](workbench-v1-step2.md) (draft, 2026-12-08).
 
 **Then a usability round, before the deploy.** Step 1 is of little use to Jeff without editing, so step 2 is where he first works in the workbench, in the local preview on a fresh production copy. He expects changes once he does: a round of usability fixes on `workbench`, as many small PRs as it takes, until he is ready to work in it daily. Only then does `workbench` go to main as one PR. Anything entered in the preview during the round is practice, not real work. After the deploy the production loads run, each dry-run first for Jeff to read: material, the spreadsheet and the Oak Compendium drafts.
 
+**Order after the deploy of steps 0–2** (Jeff, 2026-12-09): the [editing move](workbench-editing-plan.md) and the [source extraction](source-extraction-plan.md) are built on `workbench-2`, then step 5's public side (preview, the switch, the species page showing Oak Compendium), and `workbench-2` ships only once Jeff has judged that on real data. Steps 3 and 4, and step 5's open questions and problems list, follow the ship.
+
 ## Step 3: comparisons
 
 Frame B. `comparisons` (source, species A, species B, unordered and unique per source) and `distinctions` (character or free aspect, each side's state, reliability, conditions, note, order; cited as in step 2). The look-alikes list, the comparison editor reachable from both species, and the check of each distinction against both species' own claims.

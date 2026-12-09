@@ -37,11 +37,11 @@ One build spec per PR, drafted against the code before it is built, as for the v
 2. **Taxa:** the taxon record, links and `content`, new taxon, delete. Retires `TaxonFormLive` and the taxonomy pages' edit menus.
 3. **Sources:** a workbench sources page (list, new, edit, delete). Retires `SourceFormLive` and the sources pages' edit menus.
 
-The order against the rest of `workbench-2`: these steps run beside the extraction's pilot, then comparisons ([step 3](workbench-v1-plan.md#step-3-comparisons)).
+The order against the rest of `workbench-2`: these steps run beside the extraction's pilot; then the public side of v1 step 5 (below), and only then does `workbench-2` ship.
 
-## Showing the workbench's data
+## Showing the workbench's data, before the ship
 
-Once editing is in the workbench, the next pressure is the public pages showing what is made there: Oak Compendium's claims and sections for a species, and a taxon's sections in place of `content`. That is the v1 plan's [step 5](workbench-v1-plan.md#step-5-show-it) (preview and the switch to Oak Compendium) and, in full, the [Taxon pages](taxon-pages.md) phase. Whether step 5 should come before comparisons is for Jeff to decide when these steps are done.
+**`workbench-2` ships only once the public pages show the workbench's data** (Jeff, 2026-12-09): until he sees how it reads on the pages others see, he can't judge whether the approach works. So after these three steps comes the public side of the v1 plan's [step 5](workbench-v1-plan.md#step-5-show-it): the species page showing Oak Compendium's claims and sections for a species whose preferred source is Oak Compendium, the preview from the workbench, and the switch. Jeff judges it in the preview on real data (the extraction's pilot included), and then `workbench-2` ships. Step 5's open questions and problems list, comparisons ([step 3](workbench-v1-plan.md#step-3-comparisons)) and the inbox ([step 4](workbench-v1-plan.md#step-4-the-inbox)) come after the ship. Whether a taxon's page shows its sections in place of `content` in this pass, or waits for the [Taxon pages](taxon-pages.md) phase, is for its build spec.
 
 ## Open
 
