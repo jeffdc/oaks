@@ -440,6 +440,12 @@ defmodule OaksWeb.SpeciesDetailLive do
       </:subtitle>
       <:actions :if={@editor}>
         <.edit_menu id="species-edit-menu">
+          <:item
+            href={OaksWeb.Workbench.species_path(@species.scientific_name, nil)}
+            id="open-in-workbench-btn"
+          >
+            Open in workbench
+          </:item>
           <:item navigate={~p"/species/#{@species.scientific_name}/edit"} id="edit-species-btn">
             Edit {String.downcase(kind_word(@species))}
           </:item>
