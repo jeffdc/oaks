@@ -9,14 +9,18 @@ defmodule OaksWeb.Workbench.Writes do
   halts with a flash when it isn't an editor's, halts on a `w:` event not
   in the list, and dispatches the rest: the sections' events, and a
   citation into or out of a section (its `target` is `section:<id>`), to
-  `OaksWeb.Workbench.Writing`; the trait editor's to
-  `OaksWeb.Workbench.TraitEditor`, on a species page only. Each handler
+  `OaksWeb.Workbench.Writing`; the species record's to
+  `OaksWeb.Workbench.SpeciesEditor` and its sources' text to
+  `OaksWeb.Workbench.SourceTextEditor`, on a species page only, as are the
+  trait editor's, to `OaksWeb.Workbench.TraitEditor`; and a new species,
+  from the index, to `SpeciesEditor`. Each handler
   calls the context with the scope, so the check happens twice, as W1 and
   the contexts each require.
 
   After a write the page reloads what changed (its `refresh/2`, with
-  `:claims` or `:sections`) and the gate broadcasts it on the species' or
-  taxon's topic (`topic/1`), so another tab on the same page reloads too. A
+  `:claims`, `:sections` or `:record`) and the gate broadcasts it on the
+  species' or taxon's topic (`topic/1`), so another tab on the same page
+  reloads too. A new species has no page yet: its handler navigates to it. A
   write that saves nothing keeps the reason, by field, in `:save_error`
   for the editor to show under the field.
 
@@ -31,7 +35,7 @@ defmodule OaksWeb.Workbench.Writes do
 
   alias Oaks.Accounts.Scope
   alias OaksWeb.Params
-  alias OaksWeb.Workbench.{TraitEditor, Writing}
+  alias OaksWeb.Workbench.{SourceTextEditor, SpeciesEditor, TraitEditor, Writing}
 
   @trait_events ~w(w:term w:term_add w:term_set w:measure w:relative w:stated w:value_remove
                    w:tag_add w:tag_remove w:note w:certainty w:cite w:uncite w:use w:delete_claim
@@ -40,7 +44,13 @@ defmodule OaksWeb.Workbench.Writes do
   @section_events ~w(w:section_add w:section_text w:section_tag_add w:section_tag_remove
                      w:section_agent w:section_move w:section_delete w:section_from_material)
 
-  @events @trait_events ++ @section_events
+  # The species record and its sources' text (docs/facts-expansion/
+  # workbench-editing-step1.md); a new species is made from the index.
+  @record_events ~w(w:species_name w:species_field w:synonyms w:links w:species_delete)
+  @text_events ~w(w:text w:common_names w:text_add w:text_delete)
+  @create_events ~w(w:species_create)
+
+  @events @trait_events ++ @section_events ++ @record_events ++ @text_events ++ @create_events
 
   @doc "Every writing event's name: the only `w:` events handled."
   @spec events() :: [String.t()]
@@ -80,6 +90,9 @@ defmodule OaksWeb.Workbench.Writes do
 
   defp write(event, params, socket) do
     case dispatch(event, params, socket) do
+      {:ok, socket, nil} ->
+        assign(socket, :save_error, %{})
+
       {:ok, socket, changed} ->
         Phoenix.PubSub.broadcast_from(
           Oaks.PubSub,
@@ -98,19 +111,32 @@ defmodule OaksWeb.Workbench.Writes do
   end
 
   # The sections' events, and a citation whose target is a section, are the
-  # writing view's; the rest are the trait editor's, on a species page.
+  # writing view's; the record's, the source text's and the trait editor's
+  # are a species page's; a new species is the index's.
   defp dispatch(event, params, socket) do
-    cond do
-      event in @section_events or section_target?(params) ->
-        with {:ok, socket} <- Writing.handle_write(event, params, socket),
-             do: {:ok, socket, :sections}
+    case route(event, params, socket) do
+      {handler, changed} ->
+        with {:ok, socket} <- handler.handle_write(event, params, socket),
+             do: {:ok, socket, changed}
 
-      match?({:species, _}, socket.assigns.workspace.subject) ->
-        with {:ok, socket} <- TraitEditor.handle_write(event, params, socket),
-             do: {:ok, socket, :claims}
-
-      true ->
+      nil ->
         {:error, :event, "isn't a writing event of this page"}
+    end
+  end
+
+  # The handler of an event, and what its write changes (nil: nothing on
+  # this page).
+  defp route(event, params, socket) do
+    species_page? = match?(%{subject: {:species, _}}, socket.assigns[:workspace])
+
+    cond do
+      event in @create_events -> {SpeciesEditor, nil}
+      event in @section_events or section_target?(params) -> {Writing, :sections}
+      not species_page? -> nil
+      event in @record_events -> {SpeciesEditor, :record}
+      event in @text_events -> {SourceTextEditor, :record}
+      event in @trait_events -> {TraitEditor, :claims}
+      true -> nil
     end
   end
 

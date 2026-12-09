@@ -92,12 +92,5 @@ defmodule OaksWeb.InputHardeningTest do
       assert {:error, {:live_redirect, %{to: "/taxonomy"}}} =
                conn |> authenticated_conn() |> live("/taxonomy/abc/edit")
     end
-
-    test "species source edit with a non-numeric source id redirects", %{conn: conn, alba: alba} do
-      path = "/species/#{alba}"
-
-      assert {:error, {:live_redirect, %{to: ^path}}} =
-               conn |> authenticated_conn() |> live("/species/#{alba}/sources/abc/edit")
-    end
   end
 end

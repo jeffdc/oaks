@@ -6,6 +6,8 @@ defmodule Oaks.Species.NameTest do
   """
   use Oaks.DataCase
 
+  import Oaks.AccountsFixtures, only: [editor_scope_fixture: 0]
+
   import Oaks.SpeciesFixtures
 
   alias Oaks.Species
@@ -72,7 +74,7 @@ defmodule Oaks.Species.NameTest do
       new_name = "alba-renamed#{ctx.n}"
 
       {:ok, renamed} =
-        Species.update_species(Species.get_species_by_name(ctx.alba), %{
+        Species.update_species(editor_scope_fixture(), Species.get_species_by_name(ctx.alba), %{
           "scientific_name" => new_name
         })
 
@@ -85,10 +87,10 @@ defmodule Oaks.Species.NameTest do
 
     test "adds the old name once, when it is already a synonym", ctx do
       alba = Species.get_species_by_name(ctx.alba)
-      {:ok, _} = Species.replace_synonyms(alba, [ctx.alba])
+      {:ok, _} = Species.replace_synonyms(editor_scope_fixture(), alba, [ctx.alba])
 
       {:ok, renamed} =
-        Species.update_species(Species.get_species_by_name(ctx.alba), %{
+        Species.update_species(editor_scope_fixture(), Species.get_species_by_name(ctx.alba), %{
           "scientific_name" => "alba-x#{ctx.n}"
         })
 
@@ -99,9 +101,13 @@ defmodule Oaks.Species.NameTest do
       new_name = "× bebbiana-x#{ctx.n}"
 
       {:ok, renamed} =
-        Species.update_species(Species.get_species_by_name(ctx.bebbiana), %{
-          "scientific_name" => new_name
-        })
+        Species.update_species(
+          editor_scope_fixture(),
+          Species.get_species_by_name(ctx.bebbiana),
+          %{
+            "scientific_name" => new_name
+          }
+        )
 
       assert renamed.parent1_id == ctx.alba_species.id
       assert renamed.parent2_id == ctx.macrocarpa_species.id
@@ -112,7 +118,9 @@ defmodule Oaks.Species.NameTest do
       alba = Species.get_species_by_name(ctx.alba)
 
       assert {:error, changeset} =
-               Species.update_species(alba, %{"scientific_name" => ctx.rubra})
+               Species.update_species(editor_scope_fixture(), alba, %{
+                 "scientific_name" => ctx.rubra
+               })
 
       assert changeset.errors[:scientific_name]
       assert Species.get_species_by_name(ctx.bebbiana).parent1_id == ctx.alba_species.id
@@ -120,7 +128,7 @@ defmodule Oaks.Species.NameTest do
 
     test "edits that keep the name don't touch the synonyms", ctx do
       alba = Species.get_species_by_name(ctx.alba)
-      {:ok, updated} = Species.update_species(alba, %{"author" => "L."})
+      {:ok, updated} = Species.update_species(editor_scope_fixture(), alba, %{"author" => "L."})
 
       assert Species.synonyms(updated) == Species.synonyms(alba)
       assert updated.parent1_id == nil
@@ -140,9 +148,13 @@ defmodule Oaks.Species.NameTest do
       species = species_fixture(synonyms: ["old one"])
 
       {:ok, updated} =
-        Species.update_species(Species.get_species_with_parents(species.scientific_name), %{
-          "synonyms" => "new one, newer one"
-        })
+        Species.update_species(
+          editor_scope_fixture(),
+          Species.get_species_with_parents(species.scientific_name),
+          %{
+            "synonyms" => "new one, newer one"
+          }
+        )
 
       assert Species.synonyms(updated) == ["new one", "newer one"]
     end
@@ -151,7 +163,9 @@ defmodule Oaks.Species.NameTest do
       species = species_fixture(synonyms: ["keep me"])
       species = Species.get_species_with_parents(species.scientific_name)
 
-      assert {:error, _changeset} = Species.replace_synonyms(species, ["repeat", "repeat"])
+      assert {:error, _changeset} =
+               Species.replace_synonyms(editor_scope_fixture(), species, ["repeat", "repeat"])
+
       assert Species.synonyms(species.id) == ["keep me"]
     end
 

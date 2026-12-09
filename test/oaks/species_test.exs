@@ -4,6 +4,8 @@ defmodule Oaks.SpeciesTest do
   """
   use Oaks.DataCase
 
+  import Oaks.AccountsFixtures, only: [editor_scope_fixture: 0]
+
   import Oaks.SourcesFixtures
   import Oaks.SpeciesFixtures
   import Oaks.TaxonomyFixtures
@@ -127,11 +129,11 @@ defmodule Oaks.SpeciesTest do
     end
   end
 
-  describe "create_species/1" do
+  describe "create_species/2" do
     test "creates species with valid attrs" do
       name = unique_species_name()
       attrs = %{scientific_name: name, is_hybrid: false, author: "Muenchh.", taxon_id: genus_id()}
-      assert {:ok, species} = Species.create_species(attrs)
+      assert {:ok, species} = Species.create_species(editor_scope_fixture(), attrs)
       assert species.scientific_name == name
       assert species.author == "Muenchh."
       refute species.is_hybrid
@@ -144,12 +146,12 @@ defmodule Oaks.SpeciesTest do
         taxon_id: genus_id()
       }
 
-      assert {:error, changeset} = Species.create_species(attrs)
+      assert {:error, changeset} = Species.create_species(editor_scope_fixture(), attrs)
       assert %{scientific_name: ["has already been taken"]} = errors_on(changeset)
     end
 
     test "fails without required fields" do
-      assert {:error, changeset} = Species.create_species(%{})
+      assert {:error, changeset} = Species.create_species(editor_scope_fixture(), %{})
       errors = errors_on(changeset)
       assert errors[:scientific_name]
       assert errors[:taxon_id] == ["can't be blank"]
@@ -157,7 +159,7 @@ defmodule Oaks.SpeciesTest do
 
     test "validates conservation_status values" do
       attrs = %{scientific_name: "test_sp", is_hybrid: false, conservation_status: "INVALID"}
-      assert {:error, changeset} = Species.create_species(attrs)
+      assert {:error, changeset} = Species.create_species(editor_scope_fixture(), attrs)
       assert %{conservation_status: [_]} = errors_on(changeset)
     end
 
@@ -169,7 +171,7 @@ defmodule Oaks.SpeciesTest do
         taxon_id: genus_id()
       }
 
-      assert {:ok, species} = Species.create_species(attrs)
+      assert {:ok, species} = Species.create_species(editor_scope_fixture(), attrs)
       assert species.conservation_status == "VU"
     end
   end
@@ -177,22 +179,88 @@ defmodule Oaks.SpeciesTest do
   describe "update_species/2" do
     test "updates species with valid attrs" do
       species = species_fixture()
-      assert {:ok, updated} = Species.update_species(species, %{author: "Linnaeus"})
+
+      assert {:ok, updated} =
+               Species.update_species(editor_scope_fixture(), species, %{author: "Linnaeus"})
+
       assert updated.author == "Linnaeus"
       assert updated.scientific_name == species.scientific_name
     end
 
     test "fails with invalid attrs" do
       species = species_fixture()
-      assert {:error, changeset} = Species.update_species(species, %{scientific_name: ""})
+
+      assert {:error, changeset} =
+               Species.update_species(editor_scope_fixture(), species, %{scientific_name: ""})
+
       assert %{scientific_name: [_]} = errors_on(changeset)
+    end
+  end
+
+  describe "a hybrid's parents and its relative values" do
+    setup do
+      [p1, p2, p3] = for _ <- 1..3, do: species_fixture()
+      hybrid = hybrid_fixture(parent1_id: p1.id, parent2_id: p2.id)
+      character = Oaks.VocabularyFixtures.character_fixture()
+      claim = Oaks.ClaimsFixtures.claim_fixture(species_id: hybrid.id, character_id: character.id)
+
+      Oaks.ClaimsFixtures.claim_value_fixture(
+        claim_id: claim.id,
+        kind: "relative",
+        relation: "like_parent",
+        relative_to_id: p1.id
+      )
+
+      %{p1: p1, p2: p2, p3: p3, hybrid: hybrid, character: character}
+    end
+
+    defp reload(hybrid), do: Species.get_species_with_parents(hybrid.scientific_name)
+
+    test "a parent a value names can't change, nor the hybrid flag go", ctx do
+      hybrid = reload(ctx.hybrid)
+
+      assert {:error, changeset} =
+               Species.update_species(editor_scope_fixture(), hybrid, %{
+                 "parent1_name" => ctx.p3.scientific_name
+               })
+
+      assert %{parent1_name: [message]} = errors_on(changeset)
+      assert message =~ "1 of its claims' values is relative to #{ctx.p1.scientific_name}"
+      assert message =~ ctx.character.label
+
+      assert {:error, changeset} =
+               Species.update_species(editor_scope_fixture(), hybrid, %{"is_hybrid" => "false"})
+
+      assert %{is_hybrid: messages} = errors_on(changeset)
+      assert Enum.any?(messages, &(&1 =~ "relative to its parents"))
+      assert %{parent1_id: p1_id} = reload(ctx.hybrid)
+      assert p1_id == ctx.p1.id
+    end
+
+    test "the other parent changes, and the two can swap", ctx do
+      hybrid = reload(ctx.hybrid)
+
+      assert {:ok, %{parent2_id: p3_id}} =
+               Species.update_species(editor_scope_fixture(), hybrid, %{
+                 "parent2_name" => ctx.p3.scientific_name
+               })
+
+      assert p3_id == ctx.p3.id
+
+      assert {:ok, %{parent1_id: p3, parent2_id: p1}} =
+               Species.update_species(editor_scope_fixture(), reload(ctx.hybrid), %{
+                 "parent1_name" => ctx.p3.scientific_name,
+                 "parent2_name" => ctx.p1.scientific_name
+               })
+
+      assert {p3, p1} == {ctx.p3.id, ctx.p1.id}
     end
   end
 
   describe "delete_species/1" do
     test "deletes species" do
       species = species_fixture()
-      assert {:ok, _} = Species.delete_species(species)
+      assert {:ok, _} = Species.delete_species(editor_scope_fixture(), species)
       assert Species.get_species_by_name(species.scientific_name) == nil
     end
 
@@ -200,7 +268,7 @@ defmodule Oaks.SpeciesTest do
       species = species_fixture()
       link = species_source_fixture(species, source_fixture())
 
-      assert {:ok, _} = Species.delete_species(species)
+      assert {:ok, _} = Species.delete_species(editor_scope_fixture(), species)
       assert Species.get_species_by_name(species.scientific_name) == nil
       assert Oaks.Repo.get(Oaks.Sources.SpeciesSource, link.id) == nil
     end
@@ -208,7 +276,7 @@ defmodule Oaks.SpeciesTest do
     test "cascades to its names" do
       species = species_fixture(synonyms: ["a synonym"])
 
-      assert {:ok, _} = Species.delete_species(species)
+      assert {:ok, _} = Species.delete_species(editor_scope_fixture(), species)
       assert Species.synonyms(species.id) == []
     end
   end
@@ -223,7 +291,7 @@ defmodule Oaks.SpeciesTest do
 
       assert [%{name: "white oak"}] = Species.source_common_names(species.id, source.id)
 
-      assert {:ok, _} = Oaks.Sources.delete_species_source(species_source)
+      assert {:ok, _} = Oaks.Sources.delete_species_source(editor_scope_fixture(), species_source)
 
       assert Species.source_common_names(species.id, source.id) == []
       assert Species.synonyms(species) == ["a synonym"]
@@ -481,7 +549,7 @@ defmodule Oaks.SpeciesTest do
   end
 
   defp set_synonyms(species, synonyms) do
-    {:ok, _rows} = Species.replace_synonyms(species, synonyms)
+    {:ok, _rows} = Species.replace_synonyms(editor_scope_fixture(), species, synonyms)
     species
   end
 
@@ -572,7 +640,10 @@ defmodule Oaks.SpeciesTest do
       species_source_fixture(species, source)
 
       {:ok, _} =
-        Species.replace_source_common_names(species.id, source.id, ["first oak", "second oak"])
+        Species.replace_source_common_names(editor_scope_fixture(), species.id, source.id, [
+          "first oak",
+          "second oak"
+        ])
 
       full = Species.get_species_full(species.scientific_name)
       rows = Species.ordered_sources(full.species_sources)

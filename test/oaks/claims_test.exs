@@ -110,7 +110,7 @@ defmodule Oaks.ClaimsTest do
       species = species_fixture()
       claim_fixture(species_id: species.id)
 
-      assert {:error, changeset} = Species.delete_species(species)
+      assert {:error, changeset} = Species.delete_species(editor_scope_fixture(), species)
       assert {"has sources' claims about it", _} = changeset.errors[:base]
     end
 
@@ -126,7 +126,7 @@ defmodule Oaks.ClaimsTest do
       )
 
       assert Claims.about_species?(parent.id)
-      assert {:error, _changeset} = Species.delete_species(parent)
+      assert {:error, _changeset} = Species.delete_species(editor_scope_fixture(), parent)
     end
 
     test "a source with claims can't be deleted" do

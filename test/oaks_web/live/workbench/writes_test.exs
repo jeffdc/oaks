@@ -20,6 +20,8 @@ defmodule OaksWeb.Workbench.WritesTest do
   alias Oaks.Claims.{Claim, ClaimValue, ValueTag}
   alias Oaks.Repo
   alias Oaks.Sections.{Section, SectionTag}
+  alias Oaks.Sources.SpeciesSource
+  alias Oaks.Species.{Name, Species}
   alias Oaks.Vocabulary.Term
   alias OaksWeb.Workbench.{Keys, Writes}
 
@@ -45,7 +47,12 @@ defmodule OaksWeb.Workbench.WritesTest do
     "section" => "1",
     "direction" => "up",
     "agent_text" => "false",
-    "material" => "1"
+    "material" => "1",
+    "species" => %{"scientific_name" => "renamed", "is_hybrid" => "false"},
+    "field" => "author",
+    "synonyms" => "a, b",
+    "links" => %{"0" => %{"name" => "x", "url" => "https://example.com"}},
+    "names" => "an oak"
   }
 
   setup do
@@ -54,6 +61,7 @@ defmodule OaksWeb.Workbench.WritesTest do
     character = character_fixture()
     conclusion_fixture(species_id: species.id, character_id: character.id)
     claim_fixture(species_id: species.id, character_id: character.id)
+    species_source_fixture(species, source_fixture(), leaves: "Leaves.", local_names: ["an oak"])
     :ok
   end
 
@@ -124,7 +132,18 @@ defmodule OaksWeb.Workbench.WritesTest do
   end
 
   defp counts do
-    for schema <- [Claim, ClaimValue, ValueTag, Term, Citation, Section, SectionTag],
+    for schema <- [
+          Claim,
+          ClaimValue,
+          ValueTag,
+          Term,
+          Citation,
+          Section,
+          SectionTag,
+          Species,
+          SpeciesSource,
+          Name
+        ],
         into: %{},
         do: {schema, Repo.aggregate(schema, :count)}
   end

@@ -134,7 +134,7 @@ defmodule Oaks.Workbench do
   """
   @type material_filter :: %{role: String.t(), show: String.t(), keyword: String.t()}
 
-  @entries ~w(names range notes material hybrids)
+  @entries ~w(names text range notes material hybrids)
 
   @no_material %{about: 0, new: 0, set_aside: 0, unreviewed: 0}
   @no_claims %{here: [], others: []}
@@ -224,9 +224,6 @@ defmodule Oaks.Workbench do
   @spec species_workspace(String.t()) :: map() | nil
   def species_workspace(name) do
     with %SpeciesSchema{} = species <- Species.get_species_with_parents(name) do
-      rows = species.id |> Sources.list_species_sources() |> Species.ordered_sources()
-      common_names = Species.common_names_by_source(species.names)
-      descriptions = descriptions(rows)
       tree = Vocabulary.tree()
       outline = outline(tree)
       claims = claim_items(Claims.list_for_species(species.id), species, tree)
@@ -238,37 +235,50 @@ defmodule Oaks.Workbench do
 
       %{
         subject: {:species, species.id},
-        species: species,
-        placement: Species.placement(species),
-        common_names: common_names,
-        common_name: Enum.find_value(rows, &List.first(Map.get(common_names, &1.source_id, []))),
-        synonyms: Species.synonyms(species.names),
-        sources: rows,
-        shown_source: Species.default_source(rows),
-        descriptions: descriptions,
         claims: claims,
         citations: citations_of(claims),
         tree: tree,
         outline: outline,
-        markers: markers(outline, descriptions, claims),
         unchecked: Claims.count_unchecked(species.id),
         material: material,
         material_places: material_places(material, outline),
-        hybrids: Species.hybrids_with_other_parent(species),
-        photo_count: species |> Images.count_by_status() |> Map.get("ready", 0),
         sections: sections,
         section_citations: section_citations(sections)
       }
+      |> Map.merge(record(species))
+      |> then(&Map.put(&1, :markers, markers(outline, &1.descriptions, claims)))
     end
+  end
+
+  # The species record and its sources' text, which the species and source
+  # text editors write (`reload/2`'s `:record`).
+  defp record(species) do
+    rows = species.id |> Sources.list_species_sources() |> Species.ordered_sources()
+    common_names = Species.common_names_by_source(species.names)
+
+    %{
+      species: species,
+      placement: Species.placement(species),
+      common_names: common_names,
+      common_name: Enum.find_value(rows, &List.first(Map.get(common_names, &1.source_id, []))),
+      synonyms: Species.synonyms(species.names),
+      sources: rows,
+      shown_source: Species.default_source(rows),
+      descriptions: descriptions(rows),
+      hybrids: Species.hybrids_with_other_parent(species),
+      photo_count: species |> Images.count_by_status() |> Map.get("ready", 0)
+    }
   end
 
   @doc """
   Refreshes what a write changes in a workspace: a species' claims (with
   the markers they set) and the citations of Oak Compendium's conclusions
-  (`:claims`), or a species' or taxon's sections and their citations
-  (`:sections`). Everything else, the material above all, stays as loaded.
+  (`:claims`), a species' or taxon's sections and their citations
+  (`:sections`), or the species record and its sources' text, with the
+  markers the text sets (`:record`; nil when the species is gone).
+  Everything else, the material above all, stays as loaded.
   """
-  @spec reload(map(), :claims | :sections) :: map()
+  @spec reload(map(), :claims | :sections | :record) :: map() | nil
   def reload(%{subject: subject} = workspace, :sections) do
     sections = Sections.list_for(subject)
     %{workspace | sections: sections, section_citations: section_citations(sections)}
@@ -284,6 +294,14 @@ defmodule Oaks.Workbench do
         markers: markers(workspace.outline, workspace.descriptions, claims),
         unchecked: Claims.count_unchecked(species.id)
     }
+  end
+
+  def reload(%{species: %{id: id}} = workspace, :record) do
+    with %SpeciesSchema{scientific_name: name} <- Species.get_species(id),
+         %SpeciesSchema{} = species <- Species.get_species_with_parents(name) do
+      workspace = Map.merge(workspace, record(species))
+      %{workspace | markers: markers(workspace.outline, workspace.descriptions, workspace.claims)}
+    end
   end
 
   # The citations of Oak Compendium's conclusions, keyed by claim id.

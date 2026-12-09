@@ -63,7 +63,7 @@ defmodule OaksWeb.SearchLive do
           </:meta>
           <:actions :if={@current_scope}>
             <.edit_menu id="search-edit-menu">
-              <:item navigate={~p"/species/new"} id="search-add-species">Add species</:item>
+              <:item href={~p"/workbench?#{[new: 1]}"} id="search-add-species">Add species</:item>
             </.edit_menu>
           </:actions>
         </.header>

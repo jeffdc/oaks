@@ -534,10 +534,11 @@ defmodule OaksWeb.Workbench.TraitEditor do
     """
   end
 
+  @doc "Why a field's last change wasn't saved, under the field; nothing when it was."
   attr :save_error, :map, required: true
-  attr :field, :atom, required: true
+  attr :field, :any, required: true
 
-  defp field_error(assigns) do
+  def field_error(assigns) do
     ~H"""
     <p :if={@save_error[@field]} class="text-xs text-ink" data-field-error={@field}>
       not saved: {@save_error[@field]}

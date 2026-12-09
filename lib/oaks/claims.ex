@@ -129,6 +129,35 @@ defmodule Oaks.Claims do
   end
 
   @doc """
+  A species' claims' relative values, each as the parent it names (nil for
+  intermediate or beyond both) and its character's label ("leaf shape"),
+  each pair once, by label. A hybrid's parents can't change while a value
+  names them (`Oaks.Species.update_species/3`).
+  """
+  @spec relative_values(integer()) :: [{integer() | nil, String.t()}]
+  def relative_values(species_id) do
+    from(v in ClaimValue,
+      join: c in Claim,
+      on: c.id == v.claim_id,
+      where: c.species_id == ^species_id and v.kind == "relative",
+      distinct: true,
+      select: {v.relative_to_id, c.character_id}
+    )
+    |> Repo.all()
+    |> Enum.map(fn {parent, character_id} -> {parent, character_label(character_id)} end)
+    |> Enum.sort_by(&elem(&1, 1))
+  end
+
+  defp character_label(nil), do: "a claim"
+
+  defp character_label(id) do
+    case Vocabulary.get_character(id) do
+      %{part: %{name: part}, label: label} -> "#{part} #{label}"
+      nil -> "a claim"
+    end
+  end
+
+  @doc """
   Whether a source makes any claim. Deleting one is refused while it does
   (`Oaks.Sources.delete_source/1`).
   """

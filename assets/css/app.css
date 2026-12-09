@@ -1314,37 +1314,3 @@ a.comparison-source-name:hover {
   color: var(--color-ink-2);
 }
 
-/* --- Species form --------------------------------------------------------- */
-
-.species-form-sections {
-  display: grid;
-  gap: var(--spacing-s7);
-}
-
-/* The grids and stacks set the space between fields; the field's own
-   bottom margin would double it. */
-.species-form-sections .oc-field {
-  margin-bottom: 0;
-}
-
-.species-form-stack {
-  display: grid;
-  gap: var(--spacing-s4);
-}
-
-.species-form-note {
-  margin: 6px 0 0;
-}
-
-.species-form-lede {
-  margin: 0 0 var(--spacing-s4);
-}
-
-.species-form-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--spacing-s3);
-  padding-top: var(--spacing-s4);
-  border-top: 2px solid var(--color-rule-strong);
-}

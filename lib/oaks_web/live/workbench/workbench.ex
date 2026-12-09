@@ -26,7 +26,8 @@ defmodule OaksWeb.Workbench do
   @doc """
   A species workspace's path, with the selection (if any) in its query,
   and in the writing view (`write: true`) with its open section
-  (`section: id`).
+  (`section: id`); on the source text entry, the row it opens on
+  (`source: id`).
 
       iex> OaksWeb.Workbench.species_path("nigra", {:character, "leaf.shape"}, write: true, section: 7)
       "/workbench/nigra?c=leaf.shape&s=7&v=write"
@@ -39,6 +40,19 @@ defmodule OaksWeb.Workbench do
     end
   end
 
+  @doc """
+  The source text entry's path for a species, opened on a source's row,
+  at one of its fields when given.
+
+      iex> OaksWeb.Workbench.text_path("nigra", 2, :leaves)
+      "/workbench/nigra?e=text&src=2#text-2-leaves"
+  """
+  @spec text_path(String.t(), integer(), atom() | nil) :: String.t()
+  def text_path(name, source_id, field \\ nil) do
+    anchor = if field, do: "text-#{source_id}-#{field}", else: "text-#{source_id}"
+    species_path(name, {:entry, "text"}, source: source_id) <> "#" <> anchor
+  end
+
   defp selection_query(nil), do: []
   defp selection_query({:character, key}), do: [c: key]
   defp selection_query({:part, key}), do: [p: key]
@@ -46,7 +60,8 @@ defmodule OaksWeb.Workbench do
 
   defp writing_query(opts) do
     if(opts[:write], do: [v: "write"], else: []) ++
-      if opts[:section], do: [s: opts[:section]], else: []
+      if(opts[:section], do: [s: opts[:section]], else: []) ++
+      if opts[:source], do: [src: opts[:source]], else: []
   end
 
   @doc """

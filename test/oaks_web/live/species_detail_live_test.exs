@@ -554,7 +554,10 @@ defmodule OaksWeb.SpeciesDetailLiveTest do
       refute has_element?(view, "a[href^='/workbench']")
     end
 
-    test "the title row's Edit menu holds every species action", %{conn: conn, alba: alba} do
+    test "the title row's Edit menu opens the workbench and keeps the photos", %{
+      conn: conn,
+      alba: alba
+    } do
       {:ok, view, _html} = conn |> log_in_user(user_fixture()) |> live(~p"/species/#{alba}")
 
       assert has_element?(
@@ -563,79 +566,20 @@ defmodule OaksWeb.SpeciesDetailLiveTest do
                "Open in workbench"
              )
 
-      assert has_element?(
-               view,
-               ~s(#edit-species-btn[href="/species/#{alba}/edit"]),
-               "Edit species"
-             )
-
       assert has_element?(view, "#add-photos-btn", "Add photos from iNaturalist…")
       assert has_element?(view, "#manage-photos-btn", "Manage photos…")
-      assert has_element?(view, "#delete-species-btn", "Delete species")
+
+      # Editing the species and its sources' data is the workbench's.
+      for removed <- ~w(#edit-species-btn #add-source-btn #delete-species-btn #source-data-menu),
+          do: refute(has_element?(view, removed))
     end
 
-    test "the quiet Edit menu beside the tabs edits and deletes the open source's data",
-         %{
-           conn: conn
-         } = ctx do
-      {:ok, view, _html} = conn |> log_in_user(user_fixture()) |> live(~p"/species/#{ctx.alba}")
+    test "the old editing routes are gone", %{conn: conn, alba: alba} do
+      conn = log_in_user(conn, user_fixture())
+      assert_raise OaksWeb.NotFoundError, fn -> live(conn, "/species/new") end
 
-      assert has_element?(
-               view,
-               ~s(#source-tabs #source-data-menu #edit-source-data-btn[href="/species/#{ctx.alba}/sources/#{ctx.ootw.id}/edit"]),
-               "Edit #{ctx.ootw.name} data"
-             )
-
-      view |> element("#source-tabs-tab-#{ctx.inat.id}") |> render_click()
-      assert has_element?(view, "#delete-source-data-btn", "Delete #{ctx.inat.name} data")
-
-      view |> element("#delete-source-data-btn") |> render_click()
-      assert has_element?(view, "#delete-source-confirm-modal", ctx.inat.name)
-
-      view |> element("#confirm-delete-source-btn") |> render_click()
-      assert_redirect(view, ~p"/species/#{ctx.alba}")
-      assert Oaks.Species.get_species_full(ctx.alba).species_sources |> length() == 1
-    end
-
-    test "Oak Compendium's text is edited in the workbench, not the source form", %{conn: conn} do
-      species = species_fixture()
-      species_source_fixture(species, oak_compendium_fixture(), leaves: "Jeff's words.")
-
-      {:ok, view, _html} =
-        conn |> log_in_user(user_fixture()) |> live(~p"/species/#{species.scientific_name}")
-
-      refute has_element?(view, "#edit-source-data-btn")
-
-      assert has_element?(
-               view,
-               ~s(#edit-in-workbench-btn[href="/workbench/#{species.scientific_name}?v=write"])
-             )
-    end
-
-    test "a visitor's forged delete-source event writes nothing", %{conn: conn} = ctx do
-      {:ok, view, _html} = live(conn, ~p"/species/#{ctx.alba}")
-      [ss | _] = Oaks.Species.get_species_full(ctx.alba).species_sources
-
-      render_click(view, "request_delete_source", %{"id" => "#{ss.id}"})
-      render_click(view, "confirm_delete_source", %{})
-
-      assert Oaks.Species.get_species_full(ctx.alba).species_sources |> length() == 2
-    end
-
-    test "Add source data is offered only while a source is left to add", %{
-      conn: conn,
-      velutina: velutina
-    } do
-      {:ok, view, _html} = live(conn, ~p"/species/#{velutina}")
-      refute has_element?(view, "#add-source-btn")
-
-      {:ok, view, _html} = conn |> log_in_user(user_fixture()) |> live(~p"/species/#{velutina}")
-
-      assert has_element?(
-               view,
-               ~s|#species-edit-menu #add-source-btn[href="/species/#{velutina}/sources/new"]|,
-               "Add source data"
-             )
+      for path <- ["/species/#{alba}/edit", "/species/#{alba}/sources/new"],
+          do: assert(get(conn, path).status == 404)
     end
   end
 
@@ -670,69 +614,6 @@ defmodule OaksWeb.SpeciesDetailLiveTest do
       path = "/species/#{species.scientific_name}"
 
       assert {:error, {:live_redirect, %{to: ^path}}} = live(conn, ~p"/species/#{synonym}")
-    end
-  end
-
-  describe "delete confirmation" do
-    test "lists the species that mention it", %{conn: conn, alba: alba, bebbiana: bebbiana} do
-      conn = log_in_user(conn, user_fixture())
-      {:ok, view, _html} = live(conn, ~p"/species/#{alba}")
-
-      render_click(view, "request_delete")
-
-      "×" <> bebbiana_epithet = bebbiana
-      assert has_element?(view, "#delete-confirm-modal", "Can't delete species")
-      assert has_element?(view, "#delete-confirm-modal", bebbiana_epithet)
-      assert has_element?(view, "#delete-references", "1 hybrid names it as a parent")
-      refute has_element?(view, "#confirm-delete-btn")
-    end
-
-    test "a species with material isn't deleted, and the flash says why", %{conn: conn} do
-      species = species_fixture()
-      material_link_fixture(species_id: species.id)
-
-      {:ok, view, _html} =
-        conn |> log_in_user(user_fixture()) |> live(~p"/species/#{species.scientific_name}")
-
-      render_click(view, "request_delete")
-      html = render_click(view, "confirm_delete")
-
-      assert html =~ "has material linked to it in the workbench"
-      assert Oaks.Species.get_species_by_name(species.scientific_name)
-    end
-
-    test "says the species' photos go with it", %{conn: conn, velutina: velutina} do
-      scope = Oaks.ImagesFixtures.editor_scope()
-      observation = Oaks.ImagesFixtures.observation()
-      species = Oaks.Species.get_species_by_name(velutina)
-
-      for photo <- observation.photos,
-          do: Oaks.ImagesFixtures.import_photo(species, observation, scope, photo)
-
-      {:ok, view, _html} = conn |> log_in_user(user_fixture()) |> live(~p"/species/#{velutina}")
-      render_click(view, "request_delete")
-
-      assert has_element?(view, "#delete-confirm-modal", "Its 2 photos go with it")
-    end
-
-    test "a visitor's forged delete events keep the species and its photos", %{
-      conn: conn,
-      velutina: velutina
-    } do
-      observation = Oaks.ImagesFixtures.observation()
-      species = Oaks.Species.get_species_by_name(velutina)
-
-      image =
-        Oaks.ImagesFixtures.import_photo(species, observation, Oaks.ImagesFixtures.editor_scope())
-
-      {:ok, view, _html} = live(conn, ~p"/species/#{velutina}")
-      render_click(view, "request_delete")
-      refute has_element?(view, "#delete-confirm-modal")
-      render_click(view, "confirm_delete")
-
-      assert Oaks.Species.get_species_by_name(velutina)
-      assert Oaks.ImagesFixtures.reload(image)
-      assert Oaks.ImagesFixtures.cleanups_for(image) == []
     end
   end
 

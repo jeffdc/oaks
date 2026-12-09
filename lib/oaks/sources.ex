@@ -4,11 +4,20 @@ defmodule Oaks.Sources do
 
   Provides functions for querying data sources and species-source
   junction records.
+
+  A species' source rows are written in the workbench
+  (docs/facts-expansion/workbench-editing-step1.md): each write takes the
+  scope first and refuses without an editor's. Oak Compendium's text is
+  written as sections, so its row is never created or deleted here and its
+  ten text fields never change; its common names, URL and preferred flag
+  do. A species has at most one preferred row: setting one clears the
+  others.
   """
 
   import Ecto.Query
 
   alias Ecto.Multi
+  alias Oaks.Accounts.Scope
   alias Oaks.Claims
   alias Oaks.Like
   alias Oaks.Repo
@@ -227,7 +236,8 @@ defmodule Oaks.Sources do
   end
 
   @doc """
-  Returns sources that are NOT already linked to the given species.
+  Returns the sources a species can have data added from: those it has no
+  row from yet, but Oak Compendium, whose text is written as sections.
   """
   @spec available_sources_for_species(integer()) :: [Source.t()]
   def available_sources_for_species(species_id) do
@@ -239,6 +249,7 @@ defmodule Oaks.Sources do
 
     from(s in Source,
       where: s.id not in subquery(linked_source_ids),
+      where: is_nil(s.kind) or s.kind != "oak_compendium",
       order_by: [asc: s.name]
     )
     |> Repo.all()
@@ -339,52 +350,110 @@ defmodule Oaks.Sources do
   # -- SpeciesSource mutations --
 
   @doc """
-  Creates a new species_source with the given attributes.
+  Creates a species' source row, with its common names (`local_names`).
+  Oak Compendium's row is refused: its text is written as sections.
   """
-  @spec create_species_source(map()) :: {:ok, SpeciesSource.t()} | {:error, Ecto.Changeset.t()}
-  def create_species_source(attrs) do
-    changeset = change_species_source(%SpeciesSource{}, attrs)
-    names = Name.changed_list(changeset, :local_names) || []
+  @spec create_species_source(Scope.t() | nil, map()) ::
+          {:ok, SpeciesSource.t()} | {:error, :unauthorized | Ecto.Changeset.t()}
+  def create_species_source(scope, attrs) do
+    with :ok <- Scope.require_editor(scope) do
+      changeset =
+        %SpeciesSource{}
+        |> change_species_source(attrs)
+        |> refuse_oak_compendium(:source_id)
 
-    Multi.new()
-    |> Multi.insert(:species_source, changeset)
-    |> Multi.run(:names, fn _repo, %{species_source: species_source} ->
-      SpeciesContext.replace_source_common_names(
-        species_source.species_id,
-        species_source.source_id,
-        names
-      )
-    end)
-    |> commit_species_source()
+      names = Name.changed_list(changeset, :local_names) || []
+
+      Multi.new()
+      |> Multi.insert(:species_source, changeset)
+      |> clear_other_preferred()
+      |> Multi.run(:names, fn _repo, %{species_source: species_source} ->
+        replace_common_names(scope, species_source, names)
+      end)
+      |> commit_species_source()
+    end
   end
 
   @doc """
-  Updates a species_source with the given attributes, and its common names
-  when the form changed them.
+  Updates a species' source row, and its common names when `attrs` change
+  them (`local_names`). Setting it preferred clears the species' other
+  preferred rows. Oak Compendium's ten text fields don't change.
   """
-  @spec update_species_source(SpeciesSource.t(), map()) ::
-          {:ok, SpeciesSource.t()} | {:error, Ecto.Changeset.t()}
-  def update_species_source(%SpeciesSource{} = species_source, attrs) do
-    changeset = change_species_source(species_source, attrs)
+  @spec update_species_source(Scope.t() | nil, SpeciesSource.t(), map()) ::
+          {:ok, SpeciesSource.t()} | {:error, :unauthorized | Ecto.Changeset.t()}
+  def update_species_source(scope, %SpeciesSource{} = species_source, attrs) do
+    with :ok <- Scope.require_editor(scope) do
+      changeset =
+        species_source
+        |> change_species_source(attrs)
+        |> refuse_oak_compendium(@description_fields)
 
-    case Name.changed_list(changeset, :local_names) do
-      nil -> Repo.update(changeset)
-      names -> update_with_common_names(changeset, names)
-    end
-  end
+      names = Name.changed_list(changeset, :local_names)
 
-  defp update_with_common_names(changeset, names) do
-    if changeset.valid? do
       Multi.new()
       |> Multi.update(:species_source, changeset)
+      |> clear_other_preferred()
       |> Multi.run(:names, fn _repo, %{species_source: updated} ->
-        SpeciesContext.replace_source_common_names(updated.species_id, updated.source_id, names)
+        replace_common_names(scope, updated, names)
       end)
       |> commit_species_source()
-    else
-      Repo.update(changeset)
     end
   end
+
+  # The row's common names, when the attrs changed them.
+  defp replace_common_names(_scope, _species_source, nil), do: {:ok, []}
+
+  defp replace_common_names(scope, species_source, names) do
+    SpeciesContext.replace_source_common_names(
+      scope,
+      species_source.species_id,
+      species_source.source_id,
+      names
+    )
+  end
+
+  # A species has one preferred row: the one just saved, when it is.
+  defp clear_other_preferred(multi) do
+    Multi.run(multi, :preferred, fn repo, %{species_source: saved} ->
+      {n, _} =
+        if saved.is_preferred,
+          do:
+            repo.update_all(
+              from(ss in SpeciesSource,
+                where:
+                  ss.species_id == ^saved.species_id and ss.id != ^saved.id and ss.is_preferred
+              ),
+              set: [is_preferred: false]
+            ),
+          else: {0, nil}
+
+      {:ok, n}
+    end)
+  end
+
+  # Oak Compendium's text is written as sections: its row isn't made here
+  # (`:source_id`), and its text fields don't change (the fields).
+  defp refuse_oak_compendium(changeset, fields) do
+    if oak_compendium_row?(changeset), do: refuse_fields(changeset, fields), else: changeset
+  end
+
+  defp refuse_fields(changeset, :source_id),
+    do: Ecto.Changeset.add_error(changeset, :source_id, oak_compendium_message())
+
+  defp refuse_fields(changeset, fields) do
+    Enum.reduce(fields, changeset, fn field, changeset ->
+      if Ecto.Changeset.changed?(changeset, field),
+        do: Ecto.Changeset.add_error(changeset, field, oak_compendium_message()),
+        else: changeset
+    end)
+  end
+
+  defp oak_compendium_row?(changeset) do
+    source_id = Ecto.Changeset.get_field(changeset, :source_id)
+    match?(%{id: ^source_id}, get_source_by_kind("oak_compendium"))
+  end
+
+  defp oak_compendium_message, do: "is Oak Compendium, whose text is written as sections"
 
   defp commit_species_source(multi) do
     case Repo.transaction(multi) do
@@ -395,12 +464,21 @@ defmodule Oaks.Sources do
   end
 
   @doc """
-  Deletes a species_source record.
+  Deletes a species' source row; its common names go with it (the
+  composite key on `names`). Oak Compendium's row is refused: its text is
+  the public page's until it shows sections.
   """
-  @spec delete_species_source(SpeciesSource.t()) ::
-          {:ok, SpeciesSource.t()} | {:error, Ecto.Changeset.t()}
-  def delete_species_source(%SpeciesSource{} = species_source) do
-    Repo.delete(species_source)
+  @spec delete_species_source(Scope.t() | nil, SpeciesSource.t()) ::
+          {:ok, SpeciesSource.t()} | {:error, :unauthorized | Ecto.Changeset.t()}
+  def delete_species_source(scope, %SpeciesSource{} = species_source) do
+    with :ok <- Scope.require_editor(scope) do
+      changeset =
+        species_source
+        |> Ecto.Changeset.change()
+        |> refuse_oak_compendium(:source_id)
+
+      if changeset.valid?, do: Repo.delete(species_source), else: {:error, changeset}
+    end
   end
 
   # -- Serialization --

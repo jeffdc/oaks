@@ -6,9 +6,12 @@ defmodule Oaks.SourcesFixtures do
   sources.
   """
 
+  alias Oaks.AccountsFixtures
+  alias Oaks.Repo
   alias Oaks.Sources
   alias Oaks.Sources.{Source, SpeciesSource}
-  alias Oaks.Species.Species
+  alias Oaks.Species, as: SpeciesContext
+  alias Oaks.Species.{Name, Species}
 
   @doc """
   Creates a source through `Sources.create_source/1`. Defaults: a unique
@@ -39,9 +42,11 @@ defmodule Oaks.SourcesFixtures do
   end
 
   @doc """
-  Links `species` to `source` through `Sources.create_species_source/1`,
-  with any per-source data in `attrs`. A list given for `local_names` is
-  encoded as JSON.
+  Links `species` to `source` through `Sources.create_species_source/2`, as
+  an editor, with any per-source data in `attrs`. A list given for
+  `local_names` is encoded as JSON. Oak Compendium's row, which the
+  context refuses (its text is written as sections), is inserted through
+  its changeset, as the import does.
   """
   @spec species_source_fixture(Species.t(), Source.t(), map() | keyword()) :: SpeciesSource.t()
   def species_source_fixture(%Species{} = species, %Source{} = source, attrs \\ %{}) do
@@ -53,11 +58,23 @@ defmodule Oaks.SourcesFixtures do
         names -> names
       end)
 
-    {:ok, species_source} =
-      attrs
-      |> Map.merge(%{species_id: species.id, source_id: source.id})
-      |> Sources.create_species_source()
-
+    attrs = Map.merge(attrs, %{species_id: species.id, source_id: source.id})
+    {:ok, species_source} = create_species_source(source, attrs)
     species_source
   end
+
+  defp create_species_source(%Source{kind: "oak_compendium"}, attrs) do
+    scope = AccountsFixtures.editor_scope_fixture()
+    changeset = Sources.change_species_source(%SpeciesSource{}, attrs)
+    species_source = Repo.insert!(changeset)
+    names = Name.changed_list(changeset, :local_names) || []
+
+    {:ok, _names} =
+      SpeciesContext.replace_source_common_names(scope, attrs.species_id, attrs.source_id, names)
+
+    {:ok, species_source}
+  end
+
+  defp create_species_source(_source, attrs),
+    do: Sources.create_species_source(AccountsFixtures.editor_scope_fixture(), attrs)
 end

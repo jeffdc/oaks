@@ -19,18 +19,15 @@ defmodule OaksWeb.SpeciesDetailLive do
   Editors add photos from iNaturalist and manage them in two dialogs
   (`OaksWeb.SpeciesPhotos.AddPhotos` and `OaksWeb.SpeciesPhotos.ManagePhotos`),
   opened from the Edit menu; while a page is open to an editor it follows
-  the species' photo changes (`Oaks.Images.subscribe/1`). The open source's
-  data is edited from the quiet Edit menu beside the tabs, except Oak
-  Compendium's: its text is edited in the workbench from the sections load
-  on, so the menu links there instead (docs/facts-expansion/
-  workbench-v1-step2.md, section 10, point 5).
+  the species' photo changes (`Oaks.Images.subscribe/1`). Everything else
+  is edited in the workbench, which the Edit menu opens
+  (docs/facts-expansion/workbench-editing-step1.md).
   """
 
   use OaksWeb, :live_view
 
   alias Oaks.Images
   alias Oaks.Markdown
-  alias Oaks.Sources
   alias Oaks.Species
   alias OaksWeb.Params
   alias OaksWeb.SpeciesName
@@ -56,13 +53,7 @@ defmodule OaksWeb.SpeciesDetailLive do
        sources: [],
        common_name: nil,
        covered: false,
-       can_add_source: false,
        selected_source: nil,
-       show_delete_confirm: false,
-       delete_references: [],
-       delete_photo_count: 0,
-       show_delete_source_confirm: false,
-       delete_source_target: nil,
        photo_dialog: nil,
        photo_counts: %{},
        subscribed_species_id: nil
@@ -107,86 +98,6 @@ defmodule OaksWeb.SpeciesDetailLive do
     {:noreply, socket |> assign(photo_dialog: nil) |> assign_photo_counts()}
   end
 
-  def handle_event("request_delete", _params, socket) do
-    if socket.assigns[:current_scope] do
-      {:noreply,
-       assign(socket,
-         show_delete_confirm: true,
-         delete_references: Species.references_to(socket.assigns.species),
-         delete_photo_count:
-           socket.assigns.species |> Images.count_by_status() |> Map.values() |> Enum.sum()
-       )}
-    else
-      {:noreply, socket}
-    end
-  end
-
-  def handle_event("cancel_delete", _params, socket) do
-    {:noreply, assign(socket, show_delete_confirm: false)}
-  end
-
-  def handle_event("confirm_delete", _params, socket) do
-    if socket.assigns[:current_scope] do
-      species = socket.assigns.species
-
-      case Species.delete_species(species) do
-        {:ok, _} ->
-          {:noreply,
-           socket
-           |> put_flash(:info, "Species deleted.")
-           |> push_navigate(to: ~p"/species")}
-
-        {:error, changeset} ->
-          {:noreply,
-           socket
-           |> assign(show_delete_confirm: false)
-           |> put_flash(:error, delete_error(changeset))}
-      end
-    else
-      {:noreply, socket}
-    end
-  end
-
-  def handle_event("request_delete_source", %{"id" => id_str}, socket) do
-    source_id = Params.int(id_str)
-
-    target =
-      socket.assigns[:current_scope] &&
-        Enum.find(socket.assigns.sources, &(&1.id == source_id))
-
-    if target do
-      {:noreply, assign(socket, show_delete_source_confirm: true, delete_source_target: target)}
-    else
-      {:noreply, socket}
-    end
-  end
-
-  def handle_event("cancel_delete_source", _params, socket) do
-    {:noreply, assign(socket, show_delete_source_confirm: false, delete_source_target: nil)}
-  end
-
-  def handle_event("confirm_delete_source", _params, socket) do
-    if socket.assigns[:current_scope] do
-      target = socket.assigns.delete_source_target
-
-      case Sources.delete_species_source(target) do
-        {:ok, _} ->
-          {:noreply,
-           socket
-           |> put_flash(:info, "Source data deleted.")
-           |> push_navigate(to: ~p"/species/#{socket.assigns.species.scientific_name}")}
-
-        {:error, _changeset} ->
-          {:noreply,
-           socket
-           |> assign(show_delete_source_confirm: false, delete_source_target: nil)
-           |> put_flash(:error, "Failed to delete source data.")}
-      end
-    else
-      {:noreply, socket}
-    end
-  end
-
   @impl true
   def render(assigns) do
     ~H"""
@@ -218,7 +129,6 @@ defmodule OaksWeb.SpeciesDetailLive do
           species={@species}
           common_name={@common_name}
           editor={@current_scope != nil}
-          can_add_source={@can_add_source}
           failed_photos={Map.get(@photo_counts, "failed", 0)}
         />
       </:head>
@@ -246,37 +156,6 @@ defmodule OaksWeb.SpeciesDetailLive do
               original={ss.url}
               about={~p"/sources/#{ss.source.id}"}
             />
-            <:action :if={@current_scope}>
-              <.edit_menu
-                id="source-data-menu"
-                quiet
-                aria_label={"Edit the data from #{@selected_source.source.name}"}
-              >
-                <:item
-                  :if={@selected_source.source.kind != "oak_compendium"}
-                  navigate={
-                    ~p"/species/#{@species.scientific_name}/sources/#{@selected_source.source.id}/edit"
-                  }
-                  id="edit-source-data-btn"
-                >
-                  Edit {@selected_source.source.name} data
-                </:item>
-                <:item
-                  :if={@selected_source.source.kind == "oak_compendium"}
-                  navigate={~p"/workbench/#{@species.scientific_name}?#{[v: "write"]}"}
-                  id="edit-in-workbench-btn"
-                >
-                  Edit {@selected_source.source.name}'s text in the workbench
-                </:item>
-                <:item
-                  click="request_delete_source"
-                  values={%{id: @selected_source.id}}
-                  id="delete-source-data-btn"
-                >
-                  Delete {@selected_source.source.name} data
-                </:item>
-              </.edit_menu>
-            </:action>
             <:action :if={length(@sources) > 1}>
               <.compare_button
                 navigate={~p"/species/#{@species.scientific_name}/compare"}
@@ -354,20 +233,6 @@ defmodule OaksWeb.SpeciesDetailLive do
         </div>
       </div>
 
-      <.delete_confirm_modal
-        :if={@show_delete_confirm}
-        species={@species}
-        source_count={length(@sources)}
-        photo_count={@delete_photo_count}
-        references={@delete_references}
-      />
-
-      <.delete_source_confirm_modal
-        :if={@show_delete_source_confirm && @delete_source_target}
-        species={@species}
-        target={@delete_source_target}
-      />
-
       <.live_component
         :if={@species && @current_scope && @photo_dialog == :add}
         module={SpeciesPhotos.AddPhotos}
@@ -392,7 +257,6 @@ defmodule OaksWeb.SpeciesDetailLive do
   attr :species, :any, required: true
   attr :common_name, :any, default: nil
   attr :editor, :boolean, default: false
-  attr :can_add_source, :boolean, default: false
   attr :failed_photos, :integer, default: 0
 
   defp species_title(assigns) do
@@ -446,16 +310,6 @@ defmodule OaksWeb.SpeciesDetailLive do
           >
             Open in workbench
           </:item>
-          <:item navigate={~p"/species/#{@species.scientific_name}/edit"} id="edit-species-btn">
-            Edit {String.downcase(kind_word(@species))}
-          </:item>
-          <:item
-            :if={@can_add_source}
-            navigate={~p"/species/#{@species.scientific_name}/sources/new"}
-            id="add-source-btn"
-          >
-            Add source data
-          </:item>
           <:item click="open_photo_dialog" values={%{dialog: "add"}} id="add-photos-btn">
             Add photos from iNaturalist…
           </:item>
@@ -466,9 +320,6 @@ defmodule OaksWeb.SpeciesDetailLive do
             note={if @failed_photos > 0, do: "#{@failed_photos} failed"}
           >
             Manage photos…
-          </:item>
-          <:item click="request_delete" id="delete-species-btn">
-            Delete {String.downcase(kind_word(@species))}
           </:item>
         </.edit_menu>
       </:actions>
@@ -519,112 +370,6 @@ defmodule OaksWeb.SpeciesDetailLive do
           do: {label, value}
   end
 
-  # -- Delete confirmation modal --
-
-  attr :species, :any, required: true
-  attr :source_count, :integer, default: 0
-  attr :photo_count, :integer, default: 0
-  attr :references, :list, default: []
-
-  defp delete_confirm_modal(assigns) do
-    assigns = assign(assigns, :kind, String.downcase(kind_word(assigns.species)))
-
-    ~H"""
-    <.modal
-      id="delete-confirm-modal"
-      show
-      on_cancel={JS.push("cancel_delete")}
-      cancel={if @references == [], do: "Cancel", else: "Close"}
-    >
-      <:title>
-        {if @references == [], do: "Delete #{@kind}", else: "Can't delete #{@kind}"}
-      </:title>
-      <p :if={@references == []}>
-        Delete
-        <.sci_name name={@species.scientific_name} hybrid={@species.is_hybrid} weight="regular" />
-        from the Compendium?
-      </p>
-      <p :if={@references != []} id="delete-references">
-        {references_lead(length(@references))}
-      </p>
-      <ul :if={@references != []}>
-        <li :for={hybrid <- @references}>
-          <.sci_name
-            name={hybrid.scientific_name}
-            hybrid={hybrid.is_hybrid}
-            abbreviate
-            weight="regular"
-          />
-        </li>
-      </ul>
-      <:note :if={@references != []}>Change their parentage first.</:note>
-      <:note :if={@references == [] && @source_count > 0}>
-        Its data from {count_label(@source_count, "source")} goes with it.
-      </:note>
-      <:note :if={@references == [] && @photo_count > 0}>
-        {photos_note(@photo_count)}
-      </:note>
-      <:note :if={@references == []}><strong>This can't be undone.</strong></:note>
-      <:actions :if={@references == []}>
-        <.button
-          type="button"
-          variant="danger"
-          phx-click="confirm_delete"
-          id="confirm-delete-btn"
-        >
-          Delete {@kind}
-        </.button>
-      </:actions>
-    </.modal>
-    """
-  end
-
-  defp photos_note(1), do: "Its photo goes with it, and its files are removed from storage."
-
-  defp photos_note(n),
-    do: "Its #{n} photos go with it, and their files are removed from storage."
-
-  # Why a delete was refused, from the changeset's base errors
-  # (`Species.delete_changeset/1`).
-  defp delete_error(changeset) do
-    case for {:base, {message, _opts}} <- changeset.errors, do: message do
-      [] -> "Failed to delete species."
-      reasons -> "Can't delete this species: it " <> Enum.join(reasons, ", and it ") <> "."
-    end
-  end
-
-  defp references_lead(1), do: "1 hybrid names it as a parent:"
-  defp references_lead(n), do: "#{n} hybrids name it as a parent:"
-
-  # -- Delete source confirmation modal --
-
-  attr :species, :any, required: true
-  attr :target, :any, required: true
-
-  defp delete_source_confirm_modal(assigns) do
-    ~H"""
-    <.modal id="delete-source-confirm-modal" show on_cancel={JS.push("cancel_delete_source")}>
-      <:title>Delete source data</:title>
-      <p>
-        Delete the data from <strong>{@target.source.name}</strong>
-        on <.sci_name name={@species.scientific_name} hybrid={@species.is_hybrid} weight="regular" />?
-      </p>
-      <:note>The source itself stays.</:note>
-      <:note><strong>This can't be undone.</strong></:note>
-      <:actions>
-        <.button
-          type="button"
-          variant="danger"
-          phx-click="confirm_delete_source"
-          id="confirm-delete-source-btn"
-        >
-          Delete source data
-        </.button>
-      </:actions>
-    </.modal>
-    """
-  end
-
   # -- Data loading --
 
   defp load_species(socket, species) do
@@ -643,7 +388,6 @@ defmodule OaksWeb.SpeciesDetailLive do
       sources: sources,
       common_name: Species.common_name(sources),
       covered: Species.covered?(sources),
-      can_add_source: Sources.available_sources_for_species(species.id) != [],
       page_title: SpeciesName.full_name(species.scientific_name, species.is_hybrid)
     )
     |> follow_photos()

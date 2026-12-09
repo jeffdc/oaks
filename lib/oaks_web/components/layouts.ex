@@ -30,7 +30,7 @@ defmodule OaksWeb.Layouts do
   ]
 
   # Pages that belong to the editor menu rather than a public nav item.
-  @editor_paths ["/species/new", "/settings", "/users/settings"]
+  @editor_paths ["/settings", "/users/settings"]
 
   @doc """
   The ink masthead: the acorn mark, the main nav, the editor marks when
@@ -80,7 +80,7 @@ defmodule OaksWeb.Layouts do
             <summary aria-current={editor_current(@current_path)}><span>Editor</span></summary>
             <ul class="oc-mast-menu-list">
               <li><.link href={~p"/workbench"}>Workbench</.link></li>
-              <li><.link navigate={~p"/species/new"}>Add species</.link></li>
+              <li><.link href={~p"/workbench?#{[new: 1]}"}>Add species</.link></li>
               <li><.link navigate={~p"/settings"}>Settings</.link></li>
               <li><.link href={~p"/users/log-out"} method="delete">Log out</.link></li>
             </ul>
@@ -137,7 +137,7 @@ defmodule OaksWeb.Layouts do
   @doc """
   The value of `aria-current` for a main nav item: `"page"` on the item's
   own page, `"true"` anywhere else in its part of the site, `nil` outside
-  it. Species covers the species pages, but not the editor's Add species.
+  it. Species covers the species pages.
   """
   @spec nav_current(String.t() | nil, String.t()) :: String.t() | nil
   def nav_current(nil, _link_path), do: nil

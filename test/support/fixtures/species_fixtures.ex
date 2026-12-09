@@ -7,6 +7,7 @@ defmodule Oaks.SpeciesFixtures do
   Elixir list for `synonyms`; it's encoded before the insert.
   """
 
+  alias Oaks.AccountsFixtures
   alias Oaks.Species
   alias Oaks.Species.Species, as: SpeciesSchema
   alias Oaks.TaxonomyFixtures
@@ -17,7 +18,8 @@ defmodule Oaks.SpeciesFixtures do
   def unique_species_name, do: "species#{System.unique_integer([:positive])}"
 
   @doc """
-  Creates a non-hybrid species through `Species.create_species/1`.
+  Creates a non-hybrid species through `Species.create_species/2`, as an
+  editor.
   Defaults: a unique `scientific_name`, `is_hybrid: false` and the genus as
   its taxon.
   """
@@ -27,7 +29,7 @@ defmodule Oaks.SpeciesFixtures do
   end
 
   @doc """
-  Creates a hybrid through `Species.create_species/1`. Defaults: a unique
+  Creates a hybrid through `Species.create_species/2`, as an editor. Defaults: a unique
   `scientific_name` starting with ×, `is_hybrid: true` and the genus as its
   taxon.
   """
@@ -53,7 +55,7 @@ defmodule Oaks.SpeciesFixtures do
       defaults
       |> Map.put(:taxon_id, TaxonomyFixtures.genus_id())
       |> Map.merge(attrs)
-      |> Species.create_species()
+      |> then(&Species.create_species(AccountsFixtures.editor_scope_fixture(), &1))
 
     species
   end
