@@ -13,7 +13,9 @@ defmodule Oaks.Claims.Claim do
   source's several statements on a character are several values of one
   claim. The stated date
   is a partial date (`Oaks.PartialDate`), its date and precision set
-  together. A note and a certainty (1 to 4, `certainty_label/1`) are
+  together. Every claim says who made it (`made_by`: Jeff, the extraction
+  tool's code or an agent) and when Jeff checked it (`checked_at`, nil
+  while unchecked). A note and a certainty (1 to 4, `certainty_label/1`) are
   allowed on any claim; only Oak Compendium sets certainty.
 
   The source, species and character are other contexts' rows, held as
@@ -29,6 +31,11 @@ defmodule Oaks.Claims.Claim do
   alias Oaks.PartialDate
 
   @kinds ~w(trait range status)
+
+  # Who made a claim: Jeff (typed in the workbench, or transcribed by him),
+  # the extraction tool's code, or an agent mapping what code couldn't
+  # (docs/facts-expansion/source-extraction-plan.md).
+  @makers ~w(jeff code agent)
 
   # How sure Jeff is, in his words (species-model.md, open question 2,
   # settled 2026-12-08). An integer, so "tentative or unconfirmed" is
@@ -49,6 +56,8 @@ defmodule Oaks.Claims.Claim do
           stated_precision: PartialDate.precision() | nil,
           note: String.t() | nil,
           certainty: integer() | nil,
+          made_by: String.t() | nil,
+          checked_at: DateTime.t() | nil,
           values: [ClaimValue.t()] | Ecto.Association.NotLoaded.t(),
           inserted_at: DateTime.t() | nil,
           updated_at: DateTime.t() | nil
@@ -64,6 +73,8 @@ defmodule Oaks.Claims.Claim do
     field :stated_precision, Ecto.Enum, values: PartialDate.precisions()
     field :note, :string
     field :certainty, :integer
+    field :made_by, :string
+    field :checked_at, :utc_datetime
     # Foreign keys into other contexts' tables, as plain ids: no
     # associations across contexts (S1). The workbench composes them.
     field :source_id, :integer
@@ -84,15 +95,19 @@ defmodule Oaks.Claims.Claim do
   def certainty_label(certainty), do: Map.get(@certainties, certainty)
 
   @fields ~w(source_id species_id kind character_id value_as_written quote page url
-             stated_date stated_precision note certainty)a
+             stated_date stated_precision note certainty made_by checked_at)a
 
-  @doc "The changeset for a source's claim, its words required."
+  @doc """
+  The changeset for a source's claim, its words and who made it required.
+  `checked_at` is when Jeff checked it, nil while unchecked.
+  """
   @spec changeset(t(), map()) :: Ecto.Changeset.t()
   def changeset(claim, attrs) do
     claim
     |> cast(attrs, @fields)
     |> trim_strings()
-    |> validate_required([:source_id, :species_id, :kind, :value_as_written])
+    |> validate_required([:source_id, :species_id, :kind, :value_as_written, :made_by])
+    |> validate_inclusion(:made_by, @makers)
     |> validate_claim()
     |> PartialDate.validate(:stated_date, :stated_precision, "the stated date")
     |> validate_url(:url)
@@ -101,7 +116,8 @@ defmodule Oaks.Claims.Claim do
   @doc """
   The changeset for an Oak Compendium conclusion, which has values and no
   wording: its source, species, kind and character when it is made, then
-  only its note and how sure Jeff is.
+  only its note and how sure Jeff is. Who made it and when it was checked
+  aren't taken from attrs: `Oaks.Claims` sets them.
   """
   @spec conclusion_changeset(t(), map()) :: Ecto.Changeset.t()
   def conclusion_changeset(%__MODULE__{id: nil} = claim, attrs) do
@@ -129,6 +145,7 @@ defmodule Oaks.Claims.Claim do
     |> check_constraint(:stated_precision, name: :claims_stated_precision)
     |> check_constraint(:stated_precision, name: :claims_stated)
     |> check_constraint(:certainty, name: :claims_certainty)
+    |> check_constraint(:made_by, name: :claims_made_by)
     |> foreign_key_constraint(:source_id)
     |> foreign_key_constraint(:species_id)
     |> foreign_key_constraint(:character_id)

@@ -35,7 +35,7 @@ defmodule OaksWeb.Workbench.Writes do
 
   @trait_events ~w(w:term w:term_add w:term_set w:measure w:relative w:stated w:value_remove
                    w:tag_add w:tag_remove w:note w:certainty w:cite w:uncite w:use w:delete_claim
-                   w:claim_update w:claim_create w:extract)
+                   w:claim_update w:claim_create w:extract w:check w:check_source)
 
   @section_events ~w(w:section_add w:section_text w:section_tag_add w:section_tag_remove
                      w:section_agent w:section_move w:section_delete w:section_from_material)

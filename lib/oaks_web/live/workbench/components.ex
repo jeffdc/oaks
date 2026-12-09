@@ -124,7 +124,8 @@ defmodule OaksWeb.Workbench.Components do
   @doc """
   Claims grouped by value (`Oaks.Workbench.group_claims/1`): one row per
   distinct value shown, with the first source and how many more say the
-  same, folded; each claim in full on expand.
+  same, folded, and how many of its claims are unchecked, so a folded
+  group doesn't hide one; each claim in full on expand.
   """
   attr :groups, :list, required: true
   attr :empty, :string, default: nil
@@ -138,11 +139,18 @@ defmodule OaksWeb.Workbench.Components do
       class="mb-1 border border-rule bg-white px-2 py-1"
       data-claim-group={group.value}
     >
-      <summary class="cursor-pointer" data-cite={"claim:#{hd(group.claims).claim.id}"}>
+      <summary
+        class="cursor-pointer"
+        data-cite={"claim:#{hd(group.claims).claim.id}"}
+        data-check={check_id(hd(group.claims))}
+      >
         <span class="whitespace-pre-line">{group.value}</span>
         <span class="text-ink-2">· {source_label(hd(group.claims).source)}</span>
         <span :if={length(group.claims) > 1} class="text-ink-3">
           and {length(group.claims) - 1} more say the same
+        </span>
+        <span :if={unchecked(group.claims) > 0} class="text-ink" data-unchecked-group>
+          · {unchecked(group.claims)} unchecked
         </span>
       </summary>
       <.claim :for={item <- group.claims} item={item}>
@@ -153,9 +161,10 @@ defmodule OaksWeb.Workbench.Components do
   end
 
   @doc """
-  One claim in full: its source (linked to its URL when it has one), its
-  value, the source's words when they say more than the value, page,
-  quote, stated date, note and how sure.
+  One claim in full: its source (linked to its URL when it has one),
+  whether it is unchecked and who made it (code or an agent), its value,
+  the source's words when they say more than the value, page, quote,
+  stated date, note and how sure.
   """
   attr :item, :map, required: true
   attr :label, :string, default: nil, doc: "the character, for a claim shown on its own"
@@ -171,6 +180,7 @@ defmodule OaksWeb.Workbench.Components do
       data-use={
         @item.claim.values != [] && @item.source.kind != "oak_compendium" && "#{@item.claim.id}"
       }
+      data-check={check_id(@item)}
     >
       <p class="text-xs text-ink-3">
         <a
@@ -184,6 +194,9 @@ defmodule OaksWeb.Workbench.Components do
         </a>
         <span :if={!@item.claim.url} class="text-ink-2">{source_label(@item.source)}</span>
         <span :if={@label}>· {@label}</span>
+        <span :if={!@item.claim.checked_at} class="text-ink" data-unchecked>
+          · unchecked{if @item.claim.made_by != "jeff", do: " · #{@item.claim.made_by}"}
+        </span>
         <span :if={@item.claim.page}>· p. {@item.claim.page}</span>
         <span :if={@item.claim.stated_date}>
           · stated {Oaks.PartialDate.format(@item.claim.stated_date, @item.claim.stated_precision)}
@@ -226,6 +239,38 @@ defmodule OaksWeb.Workbench.Components do
       </p>
       <.claim_groups groups={groups} />
     <% end %>
+    """
+  end
+
+  # A source's claim is checked by Jeff in the workbench (the `v` and `V`
+  # keys); Oak Compendium's are his own.
+  defp check_id(%{source: %{kind: "oak_compendium"}}), do: nil
+  defp check_id(item), do: "#{item.claim.id}"
+
+  defp unchecked(items), do: Enum.count(items, &is_nil(&1.claim.checked_at))
+
+  @doc """
+  The "Sources' claims" heading over several characters' claims: how many,
+  and how many are unchecked when any are.
+  """
+  attr :entries, :list, required: true
+
+  def sources_heading(assigns) do
+    assigns =
+      assign(assigns,
+        count: claim_count(assigns.entries, :sources),
+        unchecked:
+          assigns.entries
+          |> Enum.flat_map(fn entry -> Enum.flat_map(entry.sources, & &1.claims) end)
+          |> unchecked()
+      )
+
+    ~H"""
+    <.heading title="Sources' claims">
+      <:note>
+        {@count}<span :if={@unchecked > 0} data-unchecked-count> · {@unchecked} unchecked</span>
+      </:note>
+    </.heading>
     """
   end
 

@@ -74,6 +74,9 @@ defmodule Oaks.EditorScopeTest do
       &Claims.replace_values(&1, ctx.source_claim.id, []),
       &Claims.add_tag(&1, ctx.value.id, "sun"),
       &Claims.remove_tag(&1, ctx.tag.id),
+      &Claims.check_claim(&1, ctx.source_claim.id),
+      &Claims.uncheck_claim(&1, ctx.source_claim.id),
+      &Claims.check_source_claims(&1, ctx.species.id, ctx.source_claim.source_id),
       &Vocabulary.add_term(&1, ctx.character.property_id, "new term"),
       &Sections.create_section(&1, {:species, ctx.species.id}),
       &Sections.update_text(&1, ctx.section.id, "changed", 1),
@@ -99,6 +102,7 @@ defmodule Oaks.EditorScopeTest do
 
     assert counts() == before
     assert Sections.get_section(ctx.section.id).text == ctx.section.text
+    assert Claims.get_claim(ctx.source_claim.id).checked_at == ctx.source_claim.checked_at
   end
 
   defp counts do

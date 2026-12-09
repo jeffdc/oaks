@@ -1228,7 +1228,8 @@ defmodule Oaks.ImportTest do
             "species_id" => species,
             "kind" => "trait",
             "character_id" => %{"$find" => %{"key" => ctx.domatia.key}},
-            "value_as_written" => "yes"
+            "value_as_written" => "yes",
+            "made_by" => "agent"
           },
           %{
             "$ref" => "c:bud",
@@ -1237,7 +1238,8 @@ defmodule Oaks.ImportTest do
             "kind" => "trait",
             "character_id" => %{"$find" => %{"key" => ctx.bud_length.key}},
             "value_as_written" => "(2)3-4(5)",
-            "note" => "need more data"
+            "note" => "need more data",
+            "made_by" => "code"
           }
         ],
         "claim_values" => [
@@ -1291,6 +1293,8 @@ defmodule Oaks.ImportTest do
                bud.values
 
       assert bud.note == "need more data"
+      assert {domatia.made_by, domatia.checked_at} == {"agent", nil}
+      assert {bud.made_by, bud.checked_at} == {"code", nil}
 
       assert {:already_applied, _} = Import.dry_run(body, hash(body))
     end
@@ -1329,6 +1333,45 @@ defmodule Oaks.ImportTest do
                    }
                  ]
                })
+    end
+
+    test "a claim says who made it; a package checks it, or unchecks it to add values", ctx do
+      n = System.unique_integer([:positive])
+      apply!(claims_body(n, ctx))
+
+      find = %{
+        "source_id" => %{"$find" => %{"name" => "Flora #{n}"}},
+        "species_id" => ctx.species.id,
+        "character_id" => %{"$find" => %{"key" => ctx.bud_length.key}}
+      }
+
+      apply!(%{"claims" => [%{"$find" => find, "checked_at" => "2026-12-09T12:00:00Z"}]})
+
+      assert [_domatia, %{checked_at: ~U[2026-12-09 12:00:00Z]}] =
+               Claims.list_for_species(ctx.species.id)
+
+      {report, _} = dry_run!(%{"claims" => [%{"$find" => find, "checked_at" => nil}]})
+
+      assert [%{action: "update", changes: %{"checked_at" => %{"to" => nil}}}] = report.records
+
+      apply!(%{"claims" => [%{"$find" => find, "checked_at" => nil}]})
+
+      assert [_domatia, %{checked_at: nil, made_by: "code"}] =
+               Claims.list_for_species(ctx.species.id)
+
+      claim = %{
+        "source_id" => source_fixture().id,
+        "species_id" => ctx.species.id,
+        "kind" => "trait",
+        "character_id" => ctx.domatia.id,
+        "value_as_written" => "yes"
+      }
+
+      assert [%{table: "claims", field: "made_by", message: "can't be blank"}] =
+               errors(%{"claims" => [claim]})
+
+      assert [%{table: "claims", field: "made_by", message: "is invalid"}] =
+               errors(%{"claims" => [Map.put(claim, "made_by", "someone")]})
     end
 
     test "a claim's character can't change once stored", ctx do
@@ -1376,7 +1419,8 @@ defmodule Oaks.ImportTest do
             "source_id" => claim.source_id,
             "species_id" => ctx.species.id,
             "kind" => "trait",
-            "value_as_written" => "x"
+            "value_as_written" => "x",
+            "made_by" => "code"
           }
         ],
         "claim_values" => [

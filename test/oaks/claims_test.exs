@@ -89,11 +89,12 @@ defmodule Oaks.ClaimsTest do
     end
 
     test "the table's CHECKs come back as changeset errors" do
-      valid = Claim.changeset(%Claim{}, claim_attrs([]))
+      valid = Claim.changeset(%Claim{}, claim_attrs(made_by: "code"))
       assert valid.valid?
 
       for {field, value, constraint_field} <- [
             {:kind, "rumour", :kind},
+            {:made_by, "someone", :made_by},
             {:character_id, nil, :character_id},
             {:certainty, 9, :certainty},
             {:stated_date, ~D[2000-01-01], :stated_precision}
@@ -505,6 +506,95 @@ defmodule Oaks.ClaimsTest do
       Repo.update_all(from(c in Claim, where: c.id == ^claim.id), set: [updated_at: past])
       {:ok, _tag} = Claims.add_tag(scope(), value.id, "shade")
       assert DateTime.after?(Claims.get_claim(claim.id).updated_at, past)
+    end
+  end
+
+  describe "the checked mark" do
+    test "a claim made in the app is Jeff's and checked, whatever the attrs say" do
+      assert {:ok, %Claim{made_by: "jeff", checked_at: %DateTime{}}} =
+               Claims.create_claim(scope(), claim_attrs(made_by: "agent", checked_at: nil))
+
+      oak_compendium_fixture()
+
+      assert {:ok, %Claim{made_by: "jeff", checked_at: %DateTime{}}} =
+               Claims.ensure_conclusion(scope(), species_fixture().id, character_fixture().id)
+    end
+
+    test "made_by is required, and one of jeff, code or agent" do
+      changeset = Claim.changeset(%Claim{}, claim_attrs([]))
+      assert %{made_by: ["can't be blank"]} = errors_on(changeset)
+
+      changeset = Claim.changeset(%Claim{}, claim_attrs(made_by: "someone"))
+      assert %{made_by: ["is invalid"]} = errors_on(changeset)
+    end
+
+    test "an edit checks a claim; who made it never changes, and attrs can't say when" do
+      claim = extracted_claim_fixture(page: "3")
+
+      assert {:ok, %Claim{checked_at: nil}} = Claims.update_claim(scope(), claim.id, %{page: "3"})
+
+      assert {:ok, %Claim{page: "4", made_by: "agent", checked_at: %DateTime{}}} =
+               Claims.update_claim(scope(), claim.id, %{
+                 "page" => "4",
+                 "made_by" => "jeff",
+                 "checked_at" => nil
+               })
+    end
+
+    test "every value and tag write checks the claim" do
+      character = character_fixture()
+      [a, b] = for _ <- 1..2, do: term_fixture(property_id: character.property_id)
+      claim = extracted_claim_fixture(character_id: character.id)
+
+      checks = fn write ->
+        {:ok, _} = Claims.uncheck_claim(scope(), claim.id)
+        assert {:ok, result} = write.()
+        assert %DateTime{} = Claims.get_claim(claim.id).checked_at
+        result
+      end
+
+      value =
+        checks.(fn -> Claims.add_value(scope(), claim.id, %{kind: "term", term_id: a.id}) end)
+
+      checks.(fn -> Claims.update_value(scope(), value.id, %{term_id: b.id}) end)
+      tag = checks.(fn -> Claims.add_tag(scope(), value.id, "shade") end)
+      checks.(fn -> Claims.remove_tag(scope(), tag.id) end)
+      checks.(fn -> Claims.remove_value(scope(), value.id) end)
+
+      checks.(fn ->
+        Claims.replace_values(scope(), claim.id, [%{kind: "term", term_id: a.id}])
+      end)
+    end
+
+    test "check, uncheck, and check all of a source's on a species, counted by source" do
+      species = species_fixture()
+      [flora, sibley] = [source_fixture(), source_fixture()]
+
+      unchecked = fn source ->
+        extracted_claim_fixture(species_id: species.id, source_id: source.id)
+      end
+
+      [one, two] = [unchecked.(flora), unchecked.(flora)]
+      other = unchecked.(sibley)
+      elsewhere = extracted_claim_fixture(source_id: flora.id)
+      past = ~U[2020-01-01 00:00:00Z]
+      Repo.update_all(from(c in Claim, where: c.id == ^one.id), set: [updated_at: past])
+
+      assert Claims.count_unchecked(species.id) == %{flora.id => 2, sibley.id => 1}
+
+      # Checking isn't an edit: the claim's updated_at stays.
+      assert {:ok, %Claim{checked_at: %DateTime{}, updated_at: ^past}} =
+               Claims.check_claim(scope(), one.id)
+
+      assert {:ok, %Claim{checked_at: nil}} = Claims.uncheck_claim(scope(), one.id)
+      assert {:error, :not_found} = Claims.check_claim(scope(), -1)
+
+      assert {:ok, 2} = Claims.check_source_claims(scope(), species.id, flora.id)
+      assert {:ok, 0} = Claims.check_source_claims(scope(), species.id, flora.id)
+      assert Claims.count_unchecked(species.id) == %{sibley.id => 1}
+
+      for claim <- [one, two], do: assert(%DateTime{} = Claims.get_claim(claim.id).checked_at)
+      for claim <- [other, elsewhere], do: assert(Claims.get_claim(claim.id).checked_at == nil)
     end
   end
 

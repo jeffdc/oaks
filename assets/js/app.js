@@ -266,6 +266,10 @@ const Hooks = {
         const claim = document.activeElement?.closest("[data-use]")?.dataset.use
         if (claim && this.target()) { e.preventDefault(); this.pushEvent("w:use", {claim}) }
       }
+      else if (action === "check" || action === "check_source") {
+        const claim = document.activeElement?.closest("[data-check]")?.dataset.check
+        if (claim) { e.preventDefault(); this.pushEvent(action === "check" ? "w:check" : "w:check_source", {claim}) }
+      }
       else if (action === "edit") {
         const first = document.querySelector("#trait-editor [data-editor-first], #section-editor [data-editor-first]")
         if (first) { e.preventDefault(); first.focus() }

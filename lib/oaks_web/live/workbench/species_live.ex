@@ -10,7 +10,8 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   The workspace loads once on mount; a selection is filtered from it in
   memory. A character shows its sources' claims grouped by value (Jeff's
   own sources first, each group's sources named on expand), each with
-  "use", "cite" and "edit", then its part's other characters' claims,
+  "use", "cite", "edit" and "check" (an unchecked claim says so, and so
+  does its folded group), then its part's other characters' claims,
   folded, then descriptions (with "extract"). Jeff's material shows below,
   citable whole or by a selected passage: a character's, then its parts',
   then the rest one click away (the material entry), with the Shell's
@@ -793,6 +794,38 @@ defmodule OaksWeb.Workbench.SpeciesLive do
         <% end %>
       </li>
     </ul>
+    <.unchecked workspace={@workspace} />
+    """
+  end
+
+  attr :workspace, :map, required: true
+
+  # The species' unchecked claims, by source: what V checks, a source at a
+  # time. A source can have claims and no description (the spreadsheet's
+  # works), so the sources come from the claims.
+  defp unchecked(assigns) do
+    %{claims: claims, unchecked: unchecked} = assigns.workspace
+
+    sources =
+      claims
+      |> Enum.map(& &1.source)
+      |> Enum.uniq_by(& &1.id)
+      |> Enum.filter(&Map.has_key?(unchecked, &1.id))
+      |> Enum.sort_by(&String.downcase(&1.name))
+
+    assigns = assign(assigns, :sources, sources)
+
+    ~H"""
+    <%= if @sources != [] do %>
+      <Components.heading title="Unchecked claims">
+        <:note>{@workspace.unchecked |> Map.values() |> Enum.sum()}</:note>
+      </Components.heading>
+      <ul>
+        <li :for={source <- @sources} class="py-0.5" data-unchecked-source={source.id}>
+          {Components.source_label(source)}: {@workspace.unchecked[source.id]}
+        </li>
+      </ul>
+    <% end %>
     """
   end
 
@@ -802,8 +835,8 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   attr :writing, :map, default: %{editor: nil}
 
   # A character's claims: Oak Compendium's (in the trait editor when it is
-  # open), the other sources' grouped by value, each with use, cite and
-  # edit, then its part's other characters' claims, folded. A part's:
+  # open), the other sources' grouped by value, each with use, cite, edit
+  # and check, then its part's other characters' claims, folded. A part's:
   # every character's at or under it, each under its label.
   defp claims(%{row: %{type: :character}} = assigns) do
     others = assigns.claims.others
@@ -821,9 +854,8 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       <Components.heading title="Oak Compendium" />
       <Components.claim_groups groups={@own.oak_compendium} empty="None yet." />
     <% end %>
-    <Components.heading title="Sources' claims">
-      <:note>{Components.claim_count(@claims.here, :sources)}</:note>
-    </Components.heading>
+    <Components.sources_heading entries={@claims.here} />
+    <.check_error writing={@writing} />
     <Components.claim_groups groups={@own.sources} empty="No source's claims.">
       <:actions :let={item}>
         <.claim_actions :if={@writing.editor} item={item} writing={@writing} />
@@ -858,9 +890,8 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       None yet.
     </Components.none_yet>
     <Components.character_claims entries={@claims.here} which={:oak_compendium} species={@species} />
-    <Components.heading title="Sources' claims">
-      <:note>{Components.claim_count(@claims.here, :sources)}</:note>
-    </Components.heading>
+    <Components.sources_heading entries={@claims.here} />
+    <.check_error writing={@writing} />
     <Components.none_yet :if={Components.claim_count(@claims.here, :sources) == 0}>
       No source's claims.
     </Components.none_yet>
@@ -872,7 +903,8 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   attr :writing, :map, required: true
 
   # Under a source's claim, while an editor is open: use (when it has
-  # parsed values), cite and edit, and its edit form when open.
+  # parsed values), cite, edit and check or uncheck, and its edit form when
+  # open.
   defp claim_actions(assigns) do
     assigns =
       assign(assigns,
@@ -901,6 +933,15 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       >
         {if @editing, do: "close", else: "edit"}
       </button>
+      <button
+        type="button"
+        phx-click="w:check"
+        phx-value-claim={@item.claim.id}
+        class="ml-1 text-pencil"
+        title="v; V checks all of this source's claims on the species"
+      >
+        {if @item.claim.checked_at, do: "uncheck", else: "check"}
+      </button>
     </p>
     <TraitEditor.claim_form
       :if={@editing}
@@ -910,6 +951,21 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       confirm={@writing.confirm}
       warning={@writing.warning}
     />
+    """
+  end
+
+  attr :writing, :map, required: true
+
+  # Why a check (the `v` or `V` key, or the button) saved nothing.
+  defp check_error(assigns) do
+    ~H"""
+    <p
+      :if={@writing[:save_error][:check]}
+      class="text-xs text-ink"
+      data-field-error="check"
+    >
+      not saved: {@writing[:save_error][:check]}
+    </p>
     """
   end
 
