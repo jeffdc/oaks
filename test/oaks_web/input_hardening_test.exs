@@ -6,15 +6,10 @@ defmodule OaksWeb.InputHardeningTest do
   use OaksWeb.ConnCase
 
   import Phoenix.LiveViewTest
-  import Oaks.AccountsFixtures
   import Oaks.SpeciesFixtures
 
   setup do
     %{alba: species_fixture().scientific_name, rubra: species_fixture().scientific_name}
-  end
-
-  defp authenticated_conn(conn) do
-    log_in_user(conn, user_fixture())
   end
 
   describe "API pagination bounds" do
@@ -86,11 +81,6 @@ defmodule OaksWeb.InputHardeningTest do
     test "species compare ignores a non-numeric source id", %{conn: conn, alba: alba} do
       {:ok, view, _html} = live(conn, ~p"/species/#{alba}/compare")
       assert render_click(view, "toggle_source", %{"id" => "abc"})
-    end
-
-    test "taxon edit with a non-numeric id redirects instead of crashing", %{conn: conn} do
-      assert {:error, {:live_redirect, %{to: "/taxonomy"}}} =
-               conn |> authenticated_conn() |> live("/taxonomy/abc/edit")
     end
   end
 end

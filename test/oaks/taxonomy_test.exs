@@ -4,6 +4,7 @@ defmodule Oaks.TaxonomyTest do
   """
   use Oaks.DataCase
 
+  import Oaks.AccountsFixtures, only: [editor_scope_fixture: 0]
   import Oaks.SpeciesFixtures
   import Oaks.TaxonomyFixtures
 
@@ -188,27 +189,33 @@ defmodule Oaks.TaxonomyTest do
     end
   end
 
-  describe "delete_taxon/1" do
+  describe "delete_taxon/2" do
     test "refuses while species or child taxa use the taxon", ctx do
       assert {:error, {:in_use, %{species: 3, children: 1}}} =
-               Taxonomy.delete_taxon(ctx.section_q)
+               Taxonomy.delete_taxon(editor_scope_fixture(), ctx.section_q)
 
       assert Taxonomy.get_taxon_by_id(ctx.section_q.id)
     end
 
     test "deletes an unused taxon", ctx do
       {:ok, taxon} =
-        Taxonomy.create_taxon(%{name: "Unused", level: "complex", parent_id: ctx.subsection.id})
+        Taxonomy.create_taxon(editor_scope_fixture(), %{
+          name: "Unused",
+          level: "complex",
+          parent_id: ctx.subsection.id
+        })
 
-      assert {:ok, _} = Taxonomy.delete_taxon(taxon)
+      assert {:ok, _} = Taxonomy.delete_taxon(editor_scope_fixture(), taxon)
       refute Taxonomy.get_taxon_by_id(taxon.id)
     end
   end
 
-  describe "update_taxon/2" do
+  describe "update_taxon/3" do
     test "renaming a section changes only its row", ctx do
       new_name = "Albae#{ctx.q}"
-      {:ok, _} = Taxonomy.update_taxon(ctx.section_q, %{"name" => new_name})
+
+      {:ok, _} =
+        Taxonomy.update_taxon(editor_scope_fixture(), ctx.section_q, %{"name" => new_name})
 
       assert Taxonomy.get_taxon_by_id(ctx.section_q.id).name == new_name
       # Species and children link by key, so their rows are untouched.
@@ -224,35 +231,44 @@ defmodule Oaks.TaxonomyTest do
     end
 
     test "rename collisions return a changeset error and change nothing", ctx do
-      {:error, changeset} = Taxonomy.update_taxon(ctx.section_l, %{"name" => ctx.q})
+      {:error, changeset} =
+        Taxonomy.update_taxon(editor_scope_fixture(), ctx.section_l, %{"name" => ctx.q})
 
       assert changeset.errors != []
       assert Taxonomy.get_taxon_by_id(ctx.section_l.id).name == ctx.l
     end
 
     test "ignores level changes", ctx do
-      {:ok, taxon} = Taxonomy.update_taxon(ctx.subsection, %{"level" => "complex"})
+      {:ok, taxon} =
+        Taxonomy.update_taxon(editor_scope_fixture(), ctx.subsection, %{"level" => "complex"})
+
       assert taxon.level == "subsection"
     end
 
     test "stamps content_updated_at only when content changes", ctx do
-      {:ok, taxon} = Taxonomy.update_taxon(ctx.subsection, %{"author" => "Trel."})
+      {:ok, taxon} =
+        Taxonomy.update_taxon(editor_scope_fixture(), ctx.subsection, %{"author" => "Trel."})
+
       assert taxon.content_updated_at == nil
 
-      {:ok, taxon} = Taxonomy.update_taxon(taxon, %{"content" => "New text"})
+      {:ok, taxon} =
+        Taxonomy.update_taxon(editor_scope_fixture(), taxon, %{"content" => "New text"})
+
       assert taxon.content_updated_at == Date.to_iso8601(Date.utc_today())
     end
   end
 
   describe "the rank rule" do
     test "requires a parent below the genus", _ctx do
-      assert {:error, changeset} = Taxonomy.create_taxon(%{name: "Loose", level: "section"})
+      assert {:error, changeset} =
+               Taxonomy.create_taxon(editor_scope_fixture(), %{name: "Loose", level: "section"})
+
       assert changeset.errors[:parent_id]
     end
 
     test "refuses a parent that does not rank above the child", ctx do
       assert {:error, changeset} =
-               Taxonomy.create_taxon(%{
+               Taxonomy.create_taxon(editor_scope_fixture(), %{
                  name: "Backwards",
                  level: "subgenus",
                  parent_id: ctx.section_q.id
@@ -264,7 +280,7 @@ defmodule Oaks.TaxonomyTest do
 
     test "allows any higher rank, not only the one directly above", ctx do
       assert {:ok, taxon} =
-               Taxonomy.create_taxon(%{
+               Taxonomy.create_taxon(editor_scope_fixture(), %{
                  name: "Skipped#{ctx.l}",
                  level: "complex",
                  parent_id: ctx.subgenus_l.id
@@ -275,7 +291,7 @@ defmodule Oaks.TaxonomyTest do
 
     test "the genus has no parent, and a genus with one is refused" do
       assert {:error, changeset} =
-               Taxonomy.create_taxon(%{
+               Taxonomy.create_taxon(editor_scope_fixture(), %{
                  name: "Another",
                  level: "genus",
                  parent_id: Taxonomy.get_genus().id
@@ -285,14 +301,20 @@ defmodule Oaks.TaxonomyTest do
     end
 
     test "a second genus is a changeset error, not a crash" do
-      assert {:error, changeset} = Taxonomy.create_taxon(%{name: "Lithocarpus", level: "genus"})
+      assert {:error, changeset} =
+               Taxonomy.create_taxon(editor_scope_fixture(), %{
+                 name: "Lithocarpus",
+                 level: "genus"
+               })
 
       assert {"there is already a genus", _} = changeset.errors[:level]
     end
 
     test "update refuses a parent that does not rank above", ctx do
       assert {:error, changeset} =
-               Taxonomy.update_taxon(ctx.subgenus_q, %{"parent_id" => ctx.section_q.id})
+               Taxonomy.update_taxon(editor_scope_fixture(), ctx.subgenus_q, %{
+                 "parent_id" => ctx.section_q.id
+               })
 
       assert changeset.errors[:parent_id]
       assert Taxonomy.get_taxon_by_id(ctx.subgenus_q.id).parent_id == Taxonomy.get_genus().id

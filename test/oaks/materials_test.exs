@@ -290,11 +290,13 @@ defmodule Oaks.MaterialsTest do
       material_link_fixture(taxon_id: taxon.id)
 
       assert %{material: true} = Taxonomy.taxon_usage(taxon)
-      assert {:error, {:in_use, %{material: true}}} = Taxonomy.delete_taxon(taxon)
+
+      assert {:error, {:in_use, %{material: true}}} =
+               Taxonomy.delete_taxon(editor_scope_fixture(), taxon)
 
       bare = taxon_fixture(level: "section")
       assert %{material: false} = Taxonomy.taxon_usage(bare)
-      assert {:ok, _} = Taxonomy.delete_taxon(bare)
+      assert {:ok, _} = Taxonomy.delete_taxon(editor_scope_fixture(), bare)
     end
   end
 

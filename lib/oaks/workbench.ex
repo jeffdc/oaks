@@ -67,7 +67,8 @@ defmodule Oaks.Workbench do
   @typedoc """
   A row of the navigator's traits outline: a part or a character, its
   depth, and `chain`, the parts from the root down to it (its own part
-  last).
+  last). `merged` marks a character's row that stands for its part too
+  (`outline/1`).
   """
   @type outline_row :: %{
           type: :part | :character,
@@ -75,7 +76,8 @@ defmodule Oaks.Workbench do
           label: String.t(),
           depth: non_neg_integer(),
           chain: [Vocabulary.Part.t()],
-          item: Vocabulary.Part.t() | Vocabulary.Character.t()
+          item: Vocabulary.Part.t() | Vocabulary.Character.t(),
+          merged: boolean()
         }
 
   @typedoc """
@@ -205,6 +207,10 @@ defmodule Oaks.Workbench do
     end)
   end
 
+  @doc "A taxon's path below the genus, as `taxon_workspace/1` takes it."
+  @spec path_of(Taxon.t()) :: [String.t()]
+  def path_of(%Taxon{} = taxon), do: taxon_path(Taxonomy.ancestors(taxon))
+
   # A taxon's path below the genus: the names /workbench/taxa/*path takes.
   defp taxon_path(taxa), do: for(t <- taxa, t.level != "genus", do: t.name)
 
@@ -275,10 +281,21 @@ defmodule Oaks.Workbench do
   the markers they set) and the citations of Oak Compendium's conclusions
   (`:claims`), a species' or taxon's sections and their citations
   (`:sections`), or the species record and its sources' text, with the
-  markers the text sets (`:record`; nil when the species is gone).
-  Everything else, the material above all, stays as loaded.
+  markers the text sets, or a taxon's record with its path, ancestors,
+  member taxa and species, after a rename or a move (`:record`; nil when
+  the species or taxon is gone). Everything else, the material above all,
+  stays as loaded. A species' workspace loads whole again after a part or
+  character changes (`:vocabulary`).
   """
-  @spec reload(map(), :claims | :sections | :record) :: map() | nil
+  @spec reload(map(), :claims | :sections | :record | :vocabulary) :: map() | nil
+  # Every species page shows the whole vocabulary, in its outline, its
+  # claims' and material's places and its markers: the workspace loads
+  # anew.
+  def reload(%{species: %{id: id}}, :vocabulary) do
+    with %SpeciesSchema{scientific_name: name} <- Species.get_species(id),
+         do: species_workspace(name)
+  end
+
   def reload(%{subject: subject} = workspace, :sections) do
     sections = Sections.list_for(subject)
     %{workspace | sections: sections, section_citations: section_citations(sections)}
@@ -294,6 +311,14 @@ defmodule Oaks.Workbench do
         markers: markers(workspace.outline, workspace.descriptions, claims),
         unchecked: Claims.count_unchecked(species.id)
     }
+  end
+
+  def reload(%{subject: {:taxon, id}} = workspace, :record) do
+    with %Taxon{} = taxon <- Taxonomy.get_taxon_by_id(id) do
+      [_taxon | above] = Enum.reverse(Taxonomy.ancestors(taxon))
+      ancestors = Enum.reverse(above)
+      Map.merge(workspace, taxon_record(taxon, ancestors, taxon_path(ancestors ++ [taxon])))
+    end
   end
 
   def reload(%{species: %{id: id}} = workspace, :record) do
@@ -332,7 +357,8 @@ defmodule Oaks.Workbench do
   Flattens the parts tree (`Vocabulary.tree/0`) into the navigator's
   rows: each part, then its characters, then its child parts, depth first.
   A part whose only character bears its name, with no child parts, is that
-  character's row alone, so the navigator doesn't list the name twice.
+  character's row alone (`merged`), so the navigator doesn't list the name
+  twice.
   """
   @spec outline([Vocabulary.tree_node()]) :: [outline_row()]
   def outline(tree), do: Enum.flat_map(tree, &outline_part(&1, [], 0))
@@ -344,13 +370,23 @@ defmodule Oaks.Workbench do
          chain,
          depth
        ) do
-    [character_row(character, chain ++ [part], depth)]
+    [%{character_row(character, chain ++ [part], depth) | merged: true}]
   end
 
   defp outline_part(%{part: part, characters: characters, children: children}, chain, depth) do
     chain = chain ++ [part]
 
-    [%{type: :part, key: part.key, label: part.name, depth: depth, chain: chain, item: part}] ++
+    part_row = %{
+      type: :part,
+      key: part.key,
+      label: part.name,
+      depth: depth,
+      chain: chain,
+      item: part,
+      merged: false
+    }
+
+    [part_row] ++
       Enum.map(characters, &character_row(&1, chain, depth + 1)) ++
       Enum.flat_map(children, &outline_part(&1, chain, depth + 1))
   end
@@ -372,7 +408,8 @@ defmodule Oaks.Workbench do
       label: character.label,
       depth: depth,
       chain: chain,
-      item: character
+      item: character,
+      merged: false
     }
   end
 
@@ -885,19 +922,27 @@ defmodule Oaks.Workbench do
 
       %{
         subject: {:taxon, taxon.id},
-        taxon: taxon,
-        path: path,
-        ancestors: Enum.reverse(above),
-        children:
-          taxon |> Taxonomy.get_children() |> Enum.map(&%{taxon: &1, path: path ++ [&1.name]}),
-        species: Taxonomy.get_species_in_taxon(path),
         material: material_items(materials, {:taxon, taxon.id}, Vocabulary.tree()),
         sections: sections,
         section_citations: section_citations(sections)
       }
+      |> Map.merge(taxon_record(taxon, Enum.reverse(above), path))
     else
       _ -> nil
     end
+  end
+
+  # The taxon record and its place in the tree, which the taxon editor
+  # writes (`reload/2`'s `:record`).
+  defp taxon_record(taxon, ancestors, path) do
+    %{
+      taxon: taxon,
+      path: path,
+      ancestors: ancestors,
+      children:
+        taxon |> Taxonomy.get_children() |> Enum.map(&%{taxon: &1, path: path ++ [&1.name]}),
+      species: Taxonomy.get_species_in_taxon(path)
+    }
   end
 
   # -- The palette --

@@ -11,6 +11,7 @@ defmodule Oaks.TaxonomyFixtures do
   must rank above the child.
   """
 
+  alias Oaks.AccountsFixtures
   alias Oaks.Taxonomy
   alias Oaks.Taxonomy.Taxon
 
@@ -18,9 +19,10 @@ defmodule Oaks.TaxonomyFixtures do
   def unique_taxon_name, do: "Taxon#{System.unique_integer([:positive])}"
 
   @doc """
-  Creates a taxon through `Taxonomy.create_taxon/1`. Defaults: a unique
-  `name`, `level: "subgenus"`, and the genus row as parent. `:parent_id` may
-  be another taxon's id, and `:parent` may be a `%Taxon{}`.
+  Creates a taxon through `Taxonomy.create_taxon/2`, with an editor's
+  scope. Defaults: a unique `name`, `level: "subgenus"`, and the genus row
+  as parent. `:parent_id` may be another taxon's id, and `:parent` may be a
+  `%Taxon{}`.
   """
   @spec taxon_fixture(map() | keyword()) :: Taxon.t()
   def taxon_fixture(attrs \\ %{}) do
@@ -37,7 +39,8 @@ defmodule Oaks.TaxonomyFixtures do
 
     defaults = %{name: unique_taxon_name(), level: "subgenus", parent_id: genus_id()}
 
-    {:ok, taxon} = defaults |> Map.merge(attrs) |> Taxonomy.create_taxon()
+    attrs = Map.merge(defaults, attrs)
+    {:ok, taxon} = Taxonomy.create_taxon(AccountsFixtures.editor_scope_fixture(), attrs)
     taxon
   end
 

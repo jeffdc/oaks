@@ -28,6 +28,11 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   context, the editor and the writing view are worked out, for a selection
   and after a write, so a write keeps the open palette peek and the "show
   more" limit. The problems list (step 5) says "none yet" where it will be.
+
+  A part's or character's view opens with its vocabulary block
+  (`OaksWeb.Workbench.VocabularyEditor`): rename, add a character, delete.
+  The vocabulary is every species page's, so after its writes, here or in
+  another tab, the workspace loads anew.
   """
 
   use OaksWeb, :live_view
@@ -45,6 +50,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     SourceTextEditor,
     SpeciesEditor,
     TraitEditor,
+    VocabularyEditor,
     Writes,
     Writing
   }
@@ -65,6 +71,8 @@ defmodule OaksWeb.Workbench.SpeciesLive do
        term_offer: nil,
        warning: nil,
        record_options: nil,
+       properties: nil,
+       character_draft: nil,
        text_available: [],
        value_tags: Claims.list_value_tags(),
        section_tags: Writing.section_tags()
@@ -96,6 +104,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
        confirm: nil,
        editing_claim: nil,
        cite_picker: nil,
+       character_draft: nil,
        text_source: Params.int(params["src"])
      )
      |> derive()
@@ -121,12 +130,8 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       claim_editor:
         socket.assigns.editing_claim &&
           Traits.claim_editor(workspace, socket.assigns.editing_claim),
-      warning:
-        case socket.assigns.confirm do
-          {:delete, id} -> Traits.delete_warning(workspace, id)
-          :species_delete -> SpeciesEditor.delete_warning(workspace)
-          _ -> nil
-        end,
+      warning: delete_warning(socket.assigns.confirm, workspace, context.row),
+      properties: if(part_block?(context.row), do: Oaks.Vocabulary.list_properties()),
       record_options: selection == {:entry, "names"} && SpeciesEditor.options(),
       text_available:
         if(selection == {:entry, "text"},
@@ -137,6 +142,14 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     |> Writing.derive()
   end
 
+  # What still uses what an open delete confirm would delete.
+  defp delete_warning({:delete, id}, workspace, _row), do: Traits.delete_warning(workspace, id)
+
+  defp delete_warning(:species_delete, workspace, _row),
+    do: SpeciesEditor.delete_warning(workspace)
+
+  defp delete_warning(confirm, _workspace, row), do: VocabularyEditor.delete_warning(confirm, row)
+
   @doc """
   Reloads what a write changes (`Oaks.Workbench.reload/2`: `:claims`,
   `:sections` or `:record`) and works out the panel, editor and writing
@@ -144,7 +157,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   keeping the peek and the material limit: `OaksWeb.Workbench.Writes`
   calls it after a write, and the page on another tab's.
   """
-  @spec refresh(Phoenix.LiveView.Socket.t(), :claims | :sections | :record) ::
+  @spec refresh(Phoenix.LiveView.Socket.t(), :claims | :sections | :record | :vocabulary) ::
           Phoenix.LiveView.Socket.t()
   def refresh(socket, :claims) do
     socket
@@ -181,12 +194,55 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     end
   end
 
+  # A part or character changed: the workspace loads anew. A selection that
+  # is gone (deleted, here or in another tab) moves to the nearest part
+  # above it that is still there, or to the species.
+  def refresh(socket, :vocabulary) do
+    old_row = socket.assigns.context.row
+
+    case Workbench.reload(socket.assigns.workspace, :vocabulary) do
+      nil ->
+        refresh(socket, :record)
+
+      workspace ->
+        socket =
+          socket
+          |> assign(
+            workspace: workspace,
+            material_keys: Components.material_keys(workspace.material)
+          )
+          |> derive()
+
+        if old_row && !socket.assigns.context.row,
+          do:
+            push_patch(socket,
+              to: Paths.species_path(socket.assigns.opened, nearest(workspace, old_row))
+            ),
+          else: socket
+    end
+  end
+
   def refresh(socket, :sections) do
     socket
     |> assign(:workspace, Workbench.reload(socket.assigns.workspace, :sections))
     |> assign(:section_tags, Writing.section_tags())
     |> derive()
   end
+
+  defp nearest(workspace, row) do
+    row.chain
+    |> Enum.reverse()
+    |> Enum.find_value(fn part ->
+      if Enum.any?(workspace.outline, &(&1.type == :part and &1.key == part.key)),
+        do: {:part, part.key}
+    end)
+  end
+
+  # Whether a selected outline row shows its part's block: a part's, and a
+  # character's that stands for its part.
+  defp part_block?(%{type: :part}), do: true
+  defp part_block?(%{merged: merged}), do: merged
+  defp part_block?(_row), do: false
 
   @impl true
   def handle_info({Writes, changed}, socket), do: {:noreply, refresh(socket, changed)}
@@ -197,8 +253,10 @@ defmodule OaksWeb.Workbench.SpeciesLive do
         raise OaksWeb.NotFoundError, kind: :species, query: name
 
       workspace ->
-        if connected?(socket),
-          do: Phoenix.PubSub.subscribe(Oaks.PubSub, Writes.topic(workspace.subject))
+        if connected?(socket) do
+          Phoenix.PubSub.subscribe(Oaks.PubSub, Writes.topic(workspace.subject))
+          Phoenix.PubSub.subscribe(Oaks.PubSub, Writes.topic(:vocabulary))
+        end
 
         assign(socket,
           workspace: workspace,
@@ -242,10 +300,31 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   def handle_event("wb:confirm", %{"what" => "species_delete"}, socket),
     do: {:noreply, socket |> assign(:confirm, :species_delete) |> derive()}
 
+  # Deleting the selected part or character.
+  def handle_event("wb:confirm", %{"what" => what}, socket)
+      when what in ~w(part_delete character_delete),
+      do: {:noreply, socket |> assign(:confirm, String.to_existing_atom(what)) |> derive()}
+
   def handle_event("wb:confirm", %{"what" => "text_delete", "source" => source}, socket) do
     case Params.int(source) do
       nil -> {:noreply, socket}
       id -> {:noreply, assign(socket, :confirm, {:text_delete, id})}
+    end
+  end
+
+  # The new character form: the label gives the key until it is edited.
+  def handle_event("wb:character_draft", %{"new_character" => params}, socket) do
+    case socket.assigns.context.row do
+      %{chain: chain} = row when is_map(params) ->
+        if part_block?(row) do
+          draft = VocabularyEditor.draft(socket.assigns.character_draft, List.last(chain), params)
+          {:noreply, assign(socket, :character_draft, draft)}
+        else
+          {:noreply, socket}
+        end
+
+      _ ->
+        {:noreply, socket}
     end
   end
 
@@ -359,7 +438,9 @@ defmodule OaksWeb.Workbench.SpeciesLive do
                 warning: @warning,
                 record_options: @record_options,
                 text_available: @text_available,
-                text_source: @text_source
+                text_source: @text_source,
+                properties: @properties,
+                character_draft: @character_draft
               }
             }
           />
@@ -736,6 +817,22 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       {@row.item.property.kind}{unit(@row.item)}{definition(@row.item.property)}
     </p>
     <p :if={@row.type == :part} class="mb-2 text-ink-3">part</p>
+    <VocabularyEditor.character_block
+      :if={@row.type == :character}
+      character={@row.item}
+      save_error={@writing.save_error}
+      confirm={@writing.confirm}
+      warning={@writing.warning}
+    />
+    <VocabularyEditor.part_block
+      :if={@writing.properties}
+      part={List.last(@row.chain)}
+      draft={@writing.character_draft}
+      properties={@writing.properties}
+      save_error={@writing.save_error}
+      confirm={@writing.confirm}
+      warning={@writing.warning}
+    />
     <.claims
       claims={@context.claims}
       row={@row}

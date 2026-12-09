@@ -6,8 +6,6 @@ defmodule OaksWeb.TaxonomyLiveTest do
 
   import Phoenix.LiveViewTest
   import Oaks.AccountsFixtures
-  import Oaks.MaterialsFixtures
-  import Oaks.SectionsFixtures
   import Oaks.SpeciesFixtures
   import Oaks.TaxonomyFixtures
 
@@ -223,92 +221,32 @@ defmodule OaksWeb.TaxonomyLiveTest do
     end
   end
 
-  describe "a sub-taxon's editor actions" do
-    test "sit in a quiet Edit menu named for the taxon", %{conn: conn} = ctx do
-      conn = log_in_user(conn, user_fixture())
-      {:ok, view, _html} = live(conn, ~p"/taxonomy/#{ctx.q}")
-
-      menu = "#taxon-#{ctx.section_q.id}-menu"
-      assert has_element?(view, menu <> ".oc-edit-menu-quiet summary[aria-label]")
-      assert has_element?(view, menu <> ~s( a[href="/taxonomy/#{ctx.section_q.id}/edit"]))
-      assert has_element?(view, menu <> " button", "Delete section")
-
-      view |> element(menu <> " button", "Delete section") |> render_click()
-      assert has_element?(view, "#delete-taxon-modal")
-    end
-
-    test "are not there logged out", %{conn: conn} = ctx do
-      {:ok, view, _html} = live(conn, ~p"/taxonomy/#{ctx.q}")
-      refute has_element?(view, ".oc-edit-menu")
-    end
-
-    test "a visitor's forged delete events keep the taxon", %{conn: conn} = ctx do
-      taxon = taxon_fixture(level: "complex", parent_id: ctx.subsection.id)
-      {:ok, view, _html} = live(conn, ~p"/taxonomy/#{ctx.q}/#{ctx.q}/#{ctx.st}")
-
-      render_click(view, "request_delete_taxon", %{"id" => to_string(taxon.id)})
-      refute has_element?(view, "#delete-taxon-modal")
-      render_click(view, "confirm_delete_taxon")
-
-      assert Oaks.Taxonomy.get_taxon_by_id(taxon.id)
-    end
-  end
-
-  describe "delete taxon" do
-    setup %{conn: conn} do
-      %{conn: log_in_user(conn, user_fixture())}
-    end
-
-    test "shows what still uses the taxon and offers no delete button", %{conn: conn} = ctx do
-      {:ok, view, _html} = live(conn, ~p"/taxonomy/#{ctx.q}/#{ctx.q}")
-
-      html = render_click(view, "request_delete_taxon", %{"id" => to_string(ctx.section_q.id)})
-
-      assert has_element?(view, "#delete-taxon-modal h2", "Can't delete section")
-      assert html =~ "3 species and 1 child taxon still use the section"
-      assert has_element?(view, "#delete-taxon-modal-cancel", "Close")
-      refute has_element?(view, "#confirm-delete-taxon-btn")
-      assert Oaks.Taxonomy.get_taxon_by_id(ctx.section_q.id)
-    end
-
-    test "says when material in the workbench still uses the taxon", %{conn: conn} = ctx do
-      taxon = taxon_fixture(level: "complex", parent_id: ctx.subsection.id)
-      material_link_fixture(taxon_id: taxon.id)
-
-      {:ok, view, _html} = live(conn, ~p"/taxonomy/#{ctx.q}/#{ctx.q}/#{ctx.st}")
-      html = render_click(view, "request_delete_taxon", %{"id" => to_string(taxon.id)})
-
-      assert html =~ "Material in the workbench still uses the complex"
-      refute has_element?(view, "#confirm-delete-taxon-btn")
-    end
-
-    test "says when sections in the workbench and material still use the taxon",
+  describe "editing" do
+    test "an editor's Edit menu has only Open in workbench, and cards have none",
          %{conn: conn} = ctx do
-      taxon = taxon_fixture(level: "complex", parent_id: ctx.subsection.id)
-      section_fixture(taxon_id: taxon.id)
+      conn = log_in_user(conn, user_fixture())
 
-      {:ok, view, _html} = live(conn, ~p"/taxonomy/#{ctx.q}/#{ctx.q}/#{ctx.st}")
-      html = render_click(view, "request_delete_taxon", %{"id" => to_string(taxon.id)})
-      assert html =~ "Sections in the workbench still use the complex"
+      for path <- [~p"/taxonomy", ~p"/taxonomy/#{ctx.q}/#{ctx.q}"] do
+        {:ok, view, _html} = live(conn, path)
 
-      material_link_fixture(taxon_id: taxon.id)
-      html = render_click(view, "request_delete_taxon", %{"id" => to_string(taxon.id)})
+        assert has_element?(view, "#taxon-edit-menu #open-in-workbench-btn")
+        refute has_element?(view, "#taxon-edit-menu li:nth-child(2)")
 
-      assert html =~ "Material and sections in the workbench still use the complex"
+        for removed <- ~w(#create-taxon-btn #edit-taxon-btn #delete-taxon-btn),
+            do: refute(has_element?(view, removed))
 
-      refute has_element?(view, "#confirm-delete-taxon-btn")
+        refute has_element?(view, ".taxon-index .oc-edit-menu")
+      end
     end
 
-    test "deletes an unused taxon", %{conn: conn} = ctx do
-      taxon = taxon_fixture(level: "complex", parent_id: ctx.subsection.id)
+    test "the delete events are gone, and so are the old editing routes", %{conn: conn} = ctx do
+      refute function_exported?(OaksWeb.TaxonomyLive, :handle_event, 3)
 
-      {:ok, view, _html} = live(conn, ~p"/taxonomy/#{ctx.q}/#{ctx.q}/#{ctx.st}")
-      render_click(view, "request_delete_taxon", %{"id" => to_string(taxon.id)})
+      conn = log_in_user(conn, user_fixture())
+      assert_raise OaksWeb.NotFoundError, fn -> live(conn, "/taxonomy/new") end
 
-      assert {:error, {:live_redirect, %{to: "/taxonomy"}}} =
-               view |> element("#confirm-delete-taxon-btn") |> render_click()
-
-      refute Oaks.Taxonomy.get_taxon_by_id(taxon.id)
+      for path <- ["/taxonomy/new", "/taxonomy/#{ctx.section_q.id}/edit"],
+          do: assert_error_sent(404, fn -> get(conn, path) end)
     end
   end
 

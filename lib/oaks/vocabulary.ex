@@ -8,16 +8,22 @@ defmodule Oaks.Vocabulary do
 
   The vocabulary is seeded by import and grows from the workbench as Jeff
   uses it (docs/facts-expansion/vocabulary-seed.md): the trait editor adds
-  terms (`add_term/3`); parts, properties and characters still come by
-  import, and their create functions serve the fixtures.
+  terms (`add_term/3`), and a species page renames and deletes parts and
+  characters and adds a character to a part (docs/facts-expansion/
+  workbench-editing-plan.md, step 4). Parts and properties still come by
+  import, and their create functions serve the fixtures. A key never
+  changes: a rename changes a part's name or a character's label alone.
   """
 
   import Ecto.Query
 
   alias Oaks.Accounts.Scope
+  alias Oaks.Claims
   alias Oaks.Like
+  alias Oaks.Materials
   alias Oaks.Repo
   alias Oaks.Vocabulary.{Character, Part, Property, Term, TermMapping}
+  alias Oaks.Workbench.Fields
 
   @typedoc """
   A part in the tree: the part, its characters in order (each with its
@@ -54,6 +60,14 @@ defmodule Oaks.Vocabulary do
       }
     end)
   end
+
+  @doc "The part with `key`, or nil."
+  @spec get_part_by_key(String.t()) :: Part.t() | nil
+  def get_part_by_key(key), do: Repo.get_by(Part, key: key)
+
+  @doc "Every property, by name: what a new character can take."
+  @spec list_properties() :: [Property.t()]
+  def list_properties, do: Repo.all(from(p in Property, order_by: [asc: p.name]))
 
   @doc "The character with `key`, its part and property preloaded, or nil."
   @spec get_character_by_key(String.t()) :: Character.t() | nil
@@ -190,6 +204,154 @@ defmodule Oaks.Vocabulary do
       term ->
         {:ok, term}
     end
+  end
+
+  # -- Editing parts and characters --
+
+  @doc """
+  The key a new character of a part is offered: the part's key, then the
+  label as a slug (lowercase ASCII letters and digits, accents dropped,
+  anything else a hyphen between words). Nil when the label has no letter
+  or digit.
+
+      iex> Oaks.Vocabulary.derive_key("bark.inner", "Inner bark colour")
+      "bark.inner.inner-bark-colour"
+
+      iex> Oaks.Vocabulary.derive_key("acorn.cup", "Écaille shape (relative)")
+      "acorn.cup.ecaille-shape-relative"
+
+      iex> Oaks.Vocabulary.derive_key("leaf", " – ")
+      nil
+  """
+  @spec derive_key(String.t(), String.t()) :: String.t() | nil
+  def derive_key(part_key, label) do
+    slug =
+      label
+      |> :unicode.characters_to_nfd_binary()
+      |> String.replace(~r/\p{Mn}/u, "")
+      |> String.downcase()
+      |> String.replace(~r/[^a-z0-9]+/, "-")
+      |> String.trim("-")
+
+    if slug == "", do: nil, else: "#{part_key}.#{slug}"
+  end
+
+  @doc "Renames a part, for an editor's `scope`: its name alone, never its key."
+  @spec rename_part(Scope.t() | nil, Part.t(), String.t()) ::
+          {:ok, Part.t()} | {:error, :unauthorized | Ecto.Changeset.t()}
+  def rename_part(scope, %Part{} = part, name) do
+    with :ok <- Scope.require_editor(scope),
+         do: part |> Part.changeset(%{name: name}) |> Repo.update()
+  end
+
+  @doc "Renames a character, for an editor's `scope`: its label alone, never its key."
+  @spec rename_character(Scope.t() | nil, Character.t(), String.t()) ::
+          {:ok, Character.t()} | {:error, :unauthorized | Ecto.Changeset.t()}
+  def rename_character(scope, %Character{} = character, label) do
+    with :ok <- Scope.require_editor(scope),
+         do: character |> Character.changeset(%{label: label}) |> Repo.update()
+  end
+
+  @doc """
+  Adds a character to a part, for an editor's `scope`, after its others:
+  `attrs` gives its property (`property_id`), `label`, `key` (blank takes
+  `derive_key/2`'s) and `unit` (only for a measure's, as `create_character/1`
+  checks).
+  """
+  @spec add_character(Scope.t() | nil, Part.t(), map()) ::
+          {:ok, Character.t()} | {:error, :unauthorized | Ecto.Changeset.t()}
+  def add_character(scope, %Part{} = part, attrs) do
+    with :ok <- Scope.require_editor(scope) do
+      attrs = Map.new(attrs, fn {name, value} -> {to_string(name), value} end)
+      key = attrs["key"]
+
+      key =
+        if is_binary(key) and String.trim(key) != "",
+          do: key,
+          else: derive_key(part.key, to_string(attrs["label"]))
+
+      Repo.transact(fn ->
+        attrs
+        |> Map.take(~w(property_id label unit))
+        |> Map.merge(%{"part_id" => part.id, "key" => key, "position" => next_position(part)})
+        |> create_character()
+      end)
+    end
+  end
+
+  defp next_position(part) do
+    from(c in Character, where: c.part_id == ^part.id, select: max(c.position))
+    |> Repo.one()
+    |> case do
+      nil -> 0
+      last -> last + 1
+    end
+  end
+
+  @doc """
+  What uses a part: its child parts and characters, the material links
+  placing material at it, and the source text fields the workbench shows
+  at it (`Oaks.Workbench.Fields`), whose places are keys in code.
+  """
+  @spec part_usage(Part.t()) :: %{
+          children: non_neg_integer(),
+          characters: non_neg_integer(),
+          material: non_neg_integer(),
+          fields: [atom()]
+        }
+  def part_usage(%Part{} = part) do
+    %{
+      children: Repo.aggregate(from(p in Part, where: p.parent_id == ^part.id), :count),
+      characters: Repo.aggregate(from(c in Character, where: c.part_id == ^part.id), :count),
+      material: Materials.count_placed({:part, part.id}),
+      fields: Fields.fields_at({:part, part.key})
+    }
+  end
+
+  @doc """
+  What uses a character: the claims filling it (any source's, so the
+  citations of and to them too), the material links placing material at
+  it, and the source text fields the workbench shows at it.
+  """
+  @spec character_usage(Character.t()) :: %{
+          claims: non_neg_integer(),
+          material: non_neg_integer(),
+          fields: [atom()]
+        }
+  def character_usage(%Character{} = character) do
+    %{
+      claims: Claims.count_for_character(character.id),
+      material: Materials.count_placed({:character, character.id}),
+      fields: Fields.fields_at({:character, character.key})
+    }
+  end
+
+  @doc """
+  Deletes a part, for an editor's `scope`, refusing while anything uses it
+  (`part_usage/1`), with what does.
+  """
+  @spec delete_part(Scope.t() | nil, Part.t()) ::
+          {:ok, Part.t()} | {:error, :unauthorized | {:in_use, map()} | Ecto.Changeset.t()}
+  def delete_part(scope, %Part{} = part), do: delete_unused(scope, part, &part_usage/1)
+
+  @doc """
+  Deletes a character, for an editor's `scope`, refusing while anything
+  uses it (`character_usage/1`), with what does.
+  """
+  @spec delete_character(Scope.t() | nil, Character.t()) ::
+          {:ok, Character.t()} | {:error, :unauthorized | {:in_use, map()} | Ecto.Changeset.t()}
+  def delete_character(scope, %Character{} = character),
+    do: delete_unused(scope, character, &character_usage/1)
+
+  defp delete_unused(scope, row, usage_of) do
+    with :ok <- Scope.require_editor(scope),
+         do: Repo.transact(fn -> delete_if_unused(row, usage_of.(row)) end)
+  end
+
+  defp delete_if_unused(row, usage) do
+    if Enum.all?(Map.values(usage), &(&1 in [0, []])),
+      do: Repo.delete(row),
+      else: {:error, {:in_use, usage}}
   end
 
   @doc "Creates a term mapping, whose term must belong to its property."

@@ -10,6 +10,7 @@ defmodule OaksWeb.Workbench.Components do
   alias Oaks.Workbench
   alias Oaks.Workbench.Fields
   alias OaksWeb.Workbench, as: Paths
+  alias OaksWeb.Workbench.{TraitEditor, Writes}
 
   @doc "A species name, italic, with the genus abbreviated (`Q. nigra`)."
   attr :name, :string, required: true
@@ -741,4 +742,117 @@ defmodule OaksWeb.Workbench.Components do
   defp marker_title(:oak_compendium), do: "Oak Compendium has a claim"
   defp marker_title(:others), do: "Only other sources"
   defp marker_title(_none), do: "Nothing yet"
+
+  # -- External links --
+
+  @doc """
+  A list of external links (`Oaks.Links`) as a form, saved with one
+  button: one row per link (name, URL, source) with a remove checkbox, and
+  an empty row to add one. A species' external links and a taxon's links
+  both use it; `links_params/1` reads what it sends and `link_errors/2`
+  names the row a bad link is on.
+  """
+  attr :id, :string, required: true
+  attr :event, :string, required: true
+  attr :links, :list, required: true, doc: "the saved `Oaks.Links`"
+  attr :field, :atom, required: true, doc: "the list's field, for its errors"
+  attr :save_error, :map, required: true
+
+  def links_form(assigns) do
+    assigns = assign(assigns, :rows, Enum.with_index((assigns.links || []) ++ [%Oaks.Links{}]))
+
+    ~H"""
+    <form id={@id} phx-submit={@event}>
+      <table class="w-full">
+        <thead class="text-left text-xs text-ink-3">
+          <tr>
+            <th class="font-normal">Name</th>
+            <th class="font-normal">URL</th>
+            <th class="font-normal">Source</th>
+            <th class="font-normal">Remove</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr :for={{link, i} <- @rows} data-link={i}>
+            <td>
+              <input
+                name={"links[#{i}][name]"}
+                value={link.name}
+                class="w-full border border-ink-3/50 bg-white px-1"
+              />
+            </td>
+            <td>
+              <input
+                name={"links[#{i}][url]"}
+                value={link.url}
+                class="w-full border border-ink-3/50 bg-white px-1"
+              />
+            </td>
+            <td>
+              <input
+                name={"links[#{i}][source]"}
+                value={link.source}
+                class="w-24 border border-ink-3/50 bg-white px-1"
+              />
+            </td>
+            <td class="text-center">
+              <input
+                :if={link.url}
+                type="checkbox"
+                name={"links[#{i}][remove]"}
+                value="true"
+                aria-label={"Remove #{link.name}"}
+              />
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="text-xs text-ink-3">
+        The last row adds a link. <button type="submit" class="ml-1 text-pencil">Save links</button>
+      </p>
+      <TraitEditor.field_error save_error={@save_error} field={@field} />
+    </form>
+    """
+  end
+
+  @doc """
+  The links `links_form/1` sent, in order, as attrs for the list's
+  `cast_embed`, which replaces it whole: rows marked remove, and empty
+  ones, are left out.
+  """
+  @spec links_params(map() | nil) :: [map()]
+  def links_params(rows) when is_map(rows) do
+    rows
+    |> Enum.sort_by(fn {i, _row} -> OaksWeb.Params.int(i) || 0 end)
+    |> Enum.map(fn {_i, row} -> row end)
+    |> Enum.reject(&(&1["remove"] == "true" or blank_link?(&1)))
+    |> Enum.map(&Map.take(&1, ~w(name url source)))
+  end
+
+  def links_params(_rows), do: []
+
+  defp blank_link?(row), do: Enum.all?(~w(name url source), &(String.trim(row[&1] || "") == ""))
+
+  @doc """
+  Why a changeset that replaced a list of links wasn't saved, under the
+  list's `field`: a link's error is inside its embed, so it is named by its
+  place in the list ("link 2: url is invalid"; the links it replaces are
+  left out). Any other error is the changeset's own.
+  """
+  @spec link_errors(Ecto.Changeset.t(), atom()) :: {:error, atom(), String.t()}
+  def link_errors(changeset, field) do
+    rows =
+      for row <- Ecto.Changeset.get_change(changeset, field, []),
+          row.action != :replace,
+          do: row
+
+    case changeset.errors == [] and Enum.find_index(rows, &(not &1.valid?)) do
+      i when is_integer(i) ->
+        {:error, _field, message} = Writes.errors({:error, Enum.at(rows, i)})
+        {:error, field, "link #{i + 1}: #{message}"}
+
+      _ ->
+        Writes.errors({:error, changeset})
+    end
+  end
 end
