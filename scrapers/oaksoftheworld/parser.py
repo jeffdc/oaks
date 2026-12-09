@@ -270,7 +270,9 @@ def extract_table_data(soup):
         for row in rows:
             cells = row.find_all('td')
             if len(cells) >= 2:
-                label = cells[0].get_text(strip=True).lower()
+                # Labels break across lines in the page's HTML ("Bark, twigs
+                # and<br>buds"), so join their words with single spaces.
+                label = ' '.join(cells[0].get_text(' ', strip=True).lower().split())
                 # Use separator to preserve spaces between elements
                 value = cells[1].get_text(separator=' ', strip=True)
 
@@ -386,7 +388,7 @@ def parse_species_page(html, species_name, is_hybrid, stored_author=None, stored
         'leaves': table_data.get('leaves'),
         'flowers': table_data.get('flowers'),
         'fruits': table_data.get('fruits'),
-        'bark_twigs_buds': table_data.get('bark, twigs and'),
+        'bark_twigs_buds': table_data.get('bark, twigs and buds'),
         'hardiness_habitat': table_data.get('hardiness zone, habitat'),
         'miscellaneous': table_data.get('miscellaneous'),
         'subspecies_varieties': split_list_field(table_data.get('subspecies and varieties', ''))
