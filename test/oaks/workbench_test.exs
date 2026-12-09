@@ -689,6 +689,15 @@ defmodule Oaks.WorkbenchTest do
       assert Workbench.context(ws, {:entry, "range"}).claims == %{here: [], others: []}
     end
 
+    test "a conclusion with no values yet groups as such, not as an empty value", ctx do
+      conclusion_fixture(species_id: ctx.species.id, character_id: ctx.domatia.id)
+      ws = Workbench.species_workspace(ctx.species.scientific_name)
+      context = Workbench.context(ws, {:character, "leaf.lower-surface.domatia"})
+
+      assert [%{oak_compendium: [%{value: "no value yet", claims: [%{as_written: nil}]}]}] =
+               context.claims.here
+    end
+
     test "a conclusion shows its values, with nothing as written", ctx do
       conclusion = conclusion_fixture(species_id: ctx.species.id, character_id: ctx.domatia.id)
       [term | _] = Oaks.Vocabulary.list_terms(ctx.domatia.property_id)

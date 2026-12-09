@@ -78,6 +78,10 @@ defmodule OaksWeb.Workbench.Components do
   attr :descriptions, :list, required: true
   attr :species, :string, default: nil, doc: "a species name to show with each, for a peek"
 
+  attr :extract, :boolean,
+    default: false,
+    doc: "offer to extract selected words into the source's claim on the selected character"
+
   def descriptions(assigns) do
     ~H"""
     <p :if={@descriptions == []} class="text-ink-3">No source describes this.</p>
@@ -99,8 +103,18 @@ defmodule OaksWeb.Workbench.Components do
         </a>
         <span :if={!d.row.url} class="text-ink-2">{source_label(d.source)}</span>
         · {Fields.label(d.field)}
+        <button
+          :if={@extract and d.source.kind != "oak_compendium"}
+          type="button"
+          data-extract-button
+          data-source={d.source.id}
+          class="ml-1 text-pencil"
+          title="Select words in the text first"
+        >
+          extract selection
+        </button>
       </p>
-      <p class="mt-0.5 whitespace-pre-line">{d.text}</p>
+      <p class="mt-0.5 whitespace-pre-line" data-description-text>{d.text}</p>
     </article>
     """
   end
@@ -114,6 +128,7 @@ defmodule OaksWeb.Workbench.Components do
   """
   attr :groups, :list, required: true
   attr :empty, :string, default: nil
+  slot :actions, doc: "under each claim, given the claim item (the trait editor's buttons)"
 
   def claim_groups(assigns) do
     ~H"""
@@ -123,14 +138,16 @@ defmodule OaksWeb.Workbench.Components do
       class="mb-1 border border-rule bg-white px-2 py-1"
       data-claim-group={group.value}
     >
-      <summary class="cursor-pointer">
+      <summary class="cursor-pointer" data-cite={"claim:#{hd(group.claims).claim.id}"}>
         <span class="whitespace-pre-line">{group.value}</span>
         <span class="text-ink-2">· {source_label(hd(group.claims).source)}</span>
         <span :if={length(group.claims) > 1} class="text-ink-3">
           and {length(group.claims) - 1} more say the same
         </span>
       </summary>
-      <.claim :for={item <- group.claims} item={item} />
+      <.claim :for={item <- group.claims} item={item}>
+        <:actions :if={@actions != []}>{render_slot(@actions, item)}</:actions>
+      </.claim>
     </details>
     """
   end
@@ -142,10 +159,19 @@ defmodule OaksWeb.Workbench.Components do
   """
   attr :item, :map, required: true
   attr :label, :string, default: nil, doc: "the character, for a claim shown on its own"
+  slot :actions, doc: "below the claim (the trait editor's buttons)"
 
   def claim(assigns) do
     ~H"""
-    <div class="mt-1 border-l border-rule pl-2" data-claim={@item.claim.id}>
+    <div
+      class="mt-1 border-l border-rule pl-2 focus:bg-pencil/10 focus:outline-none"
+      data-claim={@item.claim.id}
+      tabindex="0"
+      data-cite={"claim:#{@item.claim.id}"}
+      data-use={
+        @item.claim.values != [] && @item.source.kind != "oak_compendium" && "#{@item.claim.id}"
+      }
+    >
       <p class="text-xs text-ink-3">
         <a
           :if={@item.claim.url}
@@ -176,6 +202,7 @@ defmodule OaksWeb.Workbench.Components do
       <p :if={@item.claim.note} class="whitespace-pre-line text-ink-2">
         Note: {@item.claim.note}
       </p>
+      {render_slot(@actions)}
     </div>
     """
   end
@@ -273,6 +300,7 @@ defmodule OaksWeb.Workbench.Components do
   attr :home, :any, required: true
   attr :keys, :any, required: true, doc: "the keys of every material on this page"
   attr :empty, :string, default: "None."
+  attr :cite, :boolean, default: false, doc: "offer to cite each item (an editor is open)"
 
   def material_list(assigns) do
     filtered = Workbench.filter_material(assigns.items, assigns.filter)
@@ -289,7 +317,7 @@ defmodule OaksWeb.Workbench.Components do
       <p :if={@live == [] and @apart == []} class="text-ink-3">
         {if @items == [], do: @empty, else: "None match the filters."}
       </p>
-      <.material_item :for={item <- @shown} item={item} home={@home} keys={@keys} />
+      <.material_item :for={item <- @shown} item={item} home={@home} keys={@keys} cite={@cite} />
       <button
         :if={length(@live) > @limit}
         type="button"
@@ -305,6 +333,7 @@ defmodule OaksWeb.Workbench.Components do
           item={item}
           home={@home}
           keys={@keys}
+          cite={@cite}
         />
         <button
           :if={length(@apart) > @limit}
@@ -327,17 +356,31 @@ defmodule OaksWeb.Workbench.Components do
   attr :item, :map, required: true
   attr :home, :any, default: nil
   attr :keys, :any, default: nil
+  attr :cite, :boolean, default: false, doc: "offer to cite it, whole or by a selected passage"
 
   def material_item(assigns) do
     ~H"""
     <article
       class={[
-        "mb-1.5 border border-rule px-2 py-1.5",
+        "mb-1.5 border border-rule px-2 py-1.5 focus:outline-pencil",
         if(@item.material.set_aside, do: "bg-paper-2", else: "bg-white")
       ]}
       data-material={@item.material.external_key || @item.material.id}
+      tabindex={@cite && "0"}
+      data-cite={@cite && "material:#{@item.material.id}"}
     >
       <.material_head material={@item.material} role={@item.role} places={@item.places} />
+      <p :if={@cite} class="text-xs">
+        <OaksWeb.Workbench.TraitEditor.cite_button
+          cited={"material:#{@item.material.id}"}
+          label="cite (or the selected passage)"
+        />
+        <OaksWeb.Workbench.TraitEditor.cite_button
+          :if={@item.material.inat_observation_id}
+          cited={"observation:#{@item.material.inat_observation_id}"}
+          label="cite observation"
+        />
+      </p>
       <.material_text material={@item.material} home={@home} keys={@keys} />
       <details :if={@item.duplicates != []} class="mt-1">
         <summary class="cursor-pointer text-xs text-ink-3">
@@ -402,13 +445,13 @@ defmodule OaksWeb.Workbench.Components do
     assigns = assign(assigns, :parts, Enum.map(parts, &{&1, MapSet.member?(assigns.keys, &1)}))
 
     ~H"""
-    <p phx-no-format class="mt-0.5 whitespace-pre-wrap"><%= for {part, linked} <- @parts do %><.link :if={linked} patch={Paths.material_path(@home, part)} class="text-pencil">{part}</.link><%= if !linked, do: part %><% end %></p>
+    <p phx-no-format class="mt-0.5 whitespace-pre-wrap" data-material-text={@material.id}><%= for {part, linked} <- @parts do %><.link :if={linked} patch={Paths.material_path(@home, part)} class="text-pencil">{part}</.link><%= if !linked, do: part %><% end %></p>
     """
   end
 
   defp material_text(assigns) do
     ~H"""
-    <p phx-no-format class="mt-0.5 whitespace-pre-wrap">{@material.text}</p>
+    <p phx-no-format class="mt-0.5 whitespace-pre-wrap" data-material-text={@material.id}>{@material.text}</p>
     """
   end
 

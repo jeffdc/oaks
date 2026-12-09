@@ -156,6 +156,15 @@ const Hooks = {
   // clicked here so its tab opens from the key press), Shift+Enter shows
   // the item in the context panel, Esc closes. In any other field, Esc
   // leaves it.
+  // With the trait editor open (its root carries data-cite-target): c cites
+  // the passage selected in a material's text (data-material-text), else
+  // the focused claim or material (data-cite); u uses the focused source
+  // claim (data-use); e goes to the editor's first field; # to the focused
+  // value's tag field; @ opens the cite picker, where Enter cites the first
+  // result. A cite button (data-cite-button) and an extract button
+  // (data-extract-button) send their event from here, so they can read the
+  // selection. A passage's start is the codepoint length of the text
+  // before it, which the server locates exactly (Oaks.Citations.locate/3).
   // It also keeps the species recently opened in this browser
   // (localStorage, most recent first): a species page names its species in
   // data-opened, and the index (data-wants-recent) is sent the list.
@@ -164,6 +173,8 @@ const Hooks = {
       this.keys = JSON.parse(this.el.dataset.keys)
       this.onKey = e => this.key(e)
       window.addEventListener("keydown", this.onKey)
+      this.onClick = e => this.click(e)
+      this.el.addEventListener("click", this.onClick)
       this.remember()
       if (this.el.hasAttribute("data-wants-recent")) this.pushEvent("wb:recent", {names: this.recent()})
     },
@@ -177,11 +188,19 @@ const Hooks = {
       const names = [name, ...this.recent().filter(n => n !== name)].slice(0, 10)
       try { localStorage.setItem("workbench:recent", JSON.stringify(names)) } catch (_e) { /* storage off */ }
     },
-    destroyed() { window.removeEventListener("keydown", this.onKey) },
+    destroyed() {
+      window.removeEventListener("keydown", this.onKey)
+      this.el.removeEventListener("click", this.onClick)
+    },
     key(e) {
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || e.isComposing) return
       const target = e.target
       if (target.closest?.("[data-palette-input]")) return this.palette(e)
+      if (target.closest?.("[data-cite-picker-input]")) {
+        if (e.key === "Enter") { e.preventDefault(); document.querySelector("[data-cite-result]")?.click() }
+        else if (e.key === "Escape") { e.preventDefault(); this.pushEvent("wb:escape", {}) }
+        return
+      }
       if (target.closest?.("input, textarea, select, [contenteditable]")) {
         if (e.key === "Escape") target.blur()
         return
@@ -203,6 +222,59 @@ const Hooks = {
       else if (action === "select") {
         const row = document.activeElement?.closest("[data-nav-row]")
         if (row) { e.preventDefault(); row.click() }
+      }
+      else if (action === "cite") { if (this.cite(document.activeElement?.closest("[data-cite]")?.dataset.cite)) e.preventDefault() }
+      else if (action === "use") {
+        const claim = document.activeElement?.closest("[data-use]")?.dataset.use
+        if (claim && this.target()) { e.preventDefault(); this.pushEvent("w:use", {claim}) }
+      }
+      else if (action === "edit") {
+        const first = document.querySelector("#trait-editor [data-editor-first]")
+        if (first) { e.preventDefault(); first.focus() }
+      }
+      else if (action === "tag") {
+        const input = document.activeElement?.closest("[data-value]")?.querySelector("[data-tag-input]")
+        if (input) { e.preventDefault(); input.focus() }
+      }
+      else if (action === "cite_picker") {
+        if (this.target()) { e.preventDefault(); this.pushEvent("wb:cite_picker", {}) }
+      }
+    },
+    // The open editor's citation target (claim:<id> or character:<key>).
+    target() { return document.querySelector("[data-cite-target]")?.dataset.citeTarget },
+    // Cites into the open editor: the passage selected in a material's
+    // text when there is one (within `scope`, when given), else `cited`.
+    cite(cited, scope) {
+      const target = this.target()
+      if (!target) return false
+      const passage = this.passage(scope)
+      if (passage) this.pushEvent("w:cite", {target, ...passage})
+      else if (cited) this.pushEvent("w:cite", {target, cited})
+      else return false
+      return true
+    },
+    passage(scope) {
+      const sel = window.getSelection()
+      if (!sel || sel.isCollapsed || !sel.rangeCount) return null
+      const range = sel.getRangeAt(0)
+      const text = range.startContainer.parentElement?.closest("[data-material-text]")
+      if (!text || (scope && !scope.contains(text)) || !text.contains(range.endContainer)) return null
+      const before = document.createRange()
+      before.setStart(text, 0)
+      before.setEnd(range.startContainer, range.startOffset)
+      return {cited: "material:" + text.dataset.materialText, quote: range.toString(), hint: Array.from(before.toString()).length}
+    },
+    click(e) {
+      const cite = e.target.closest?.("[data-cite-button]")
+      if (cite) { e.preventDefault(); return this.cite(cite.dataset.cited, cite.closest("[data-material]")) }
+      const extract = e.target.closest?.("[data-extract-button]")
+      if (extract) {
+        e.preventDefault()
+        const text = extract.closest("[data-description]")?.querySelector("[data-description-text]")
+        const sel = window.getSelection()
+        const character = document.querySelector("[data-cite-target]")?.dataset.character
+        if (!text || !character || !sel || sel.isCollapsed || !text.contains(sel.anchorNode)) return
+        this.pushEvent("w:extract", {source: extract.dataset.source, character, words: sel.toString()})
       }
     },
     // Select the next or previous navigator row, starting from the focused
@@ -237,7 +309,9 @@ const Hooks = {
           e.preventDefault()
           const value = this.el.value.trim().replace(/,+$/, "")
           if (value) {
-            this.pushEvent(this.el.dataset.addEvent, {value: value})
+            // data-params (JSON) names what the tag is for, beside its value.
+            const params = this.el.dataset.params ? JSON.parse(this.el.dataset.params) : {}
+            this.pushEvent(this.el.dataset.addEvent, {...params, value: value})
             this.el.value = ""
           }
         }

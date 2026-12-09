@@ -1,33 +1,58 @@
 defmodule OaksWeb.Workbench.SpeciesLive do
   @moduledoc """
-  `/workbench/:species`: one species' workspace, read-only (wireframe
-  frame A): the header with its taxon path, the source its public page
-  shows and the external references; the navigator (entries, the traits
-  outline with markers, hybrids, material, photos); and the context panel,
+  `/workbench/:species`: one species' workspace (wireframe frame A): the
+  header with its taxon path, the source its public page shows and the
+  external references; the navigator (entries, the traits outline with
+  markers, hybrids, material, photos); the trait editor, when a character
+  is selected (`OaksWeb.Workbench.TraitEditor`); and the context panel,
   which follows the selection in the URL (`?c=`, `?p=`, `?e=`).
 
   The workspace loads once on mount; a selection is filtered from it in
   memory. A character shows its sources' claims grouped by value (Jeff's
-  own sources first, each group's sources named on expand), then its
-  part's other characters' claims, folded, then descriptions. Jeff's
-  material shows below: a character's, then its parts', then the rest one
-  click away (the material entry), with the Shell's filters; `?m=<key>` on
-  the material entry finds one item. Nothing here writes. Oak Compendium's
-  trait editor (step 2) and the problems list (step 5) say "none yet"
-  where they will be.
+  own sources first, each group's sources named on expand), each with
+  "use", "cite" and "edit", then its part's other characters' claims,
+  folded, then descriptions (with "extract"). Jeff's material shows below,
+  citable whole or by a selected passage: a character's, then its parts',
+  then the rest one click away (the material entry), with the Shell's
+  filters; `?m=<key>` on the material entry finds one item.
+
+  Writing events (`w:`) pass `OaksWeb.Workbench.Writes`, which calls
+  `refresh/1` after each write and broadcasts it; another tab on the same
+  species refreshes on the broadcast. `derive/1` is the one place the
+  context and the editor are worked out, for a selection and after a
+  write, so a write keeps the open palette peek and the "show more" limit.
+  The problems list (step 5) says "none yet" where it will be.
   """
 
   use OaksWeb, :live_view
 
+  alias Oaks.Claims
+  alias Oaks.Sources
   alias Oaks.Workbench
+  alias Oaks.Workbench.Traits
+  alias OaksWeb.Params
   alias OaksWeb.Workbench, as: Paths
-  alias OaksWeb.Workbench.{Components, Shell}
+  alias OaksWeb.Workbench.{Components, Shell, TraitEditor, Writes}
 
   on_mount OaksWeb.Workbench.Shell
+  on_mount OaksWeb.Workbench.Writes
 
   @impl true
-  def mount(_params, _session, socket),
-    do: {:ok, assign(socket, workspace: nil, nav_filter: :data)}
+  def mount(_params, _session, socket) do
+    {:ok,
+     assign(socket,
+       workspace: nil,
+       nav_filter: :data,
+       editor: nil,
+       claim_editor: nil,
+       editing_claim: nil,
+       term_offer: nil,
+       confirm: nil,
+       warning: nil,
+       cite_picker: nil,
+       value_tags: Claims.list_value_tags()
+     )}
+  end
 
   @impl true
   def handle_params(%{"species" => name} = params, _uri, socket) do
@@ -43,13 +68,61 @@ defmodule OaksWeb.Workbench.SpeciesLive do
      socket
      |> assign(
        selection: selection,
-       context: Workbench.context(socket.assigns.workspace, selection),
        escape_path: selection && Paths.species_path(name, nil),
        peek: nil,
-       material_limit: 100
+       material_limit: 100,
+       term_offer: nil,
+       confirm: nil,
+       editing_claim: nil,
+       cite_picker: nil
      )
+     |> derive()
      |> Shell.find_material(params["m"])}
   end
+
+  # The context panel and the trait editor for the selection, and the open
+  # source claim's form: worked out here alone, after a selection and after
+  # a write.
+  defp derive(socket) do
+    %{workspace: workspace, selection: selection} = socket.assigns
+    context = Workbench.context(workspace, selection)
+
+    editor =
+      case context do
+        %{row: %{type: :character} = row} -> Traits.editor(workspace, row)
+        _ -> nil
+      end
+
+    assign(socket,
+      context: context,
+      editor: editor,
+      claim_editor:
+        socket.assigns.editing_claim &&
+          Traits.claim_editor(workspace, socket.assigns.editing_claim),
+      warning:
+        case socket.assigns.confirm do
+          {:delete, id} -> Traits.delete_warning(workspace, id)
+          _ -> nil
+        end
+    )
+  end
+
+  @doc """
+  Reloads what a write changes (`Oaks.Workbench.reload/2`) and works out
+  the panel and editor again, keeping the peek and the material limit:
+  `OaksWeb.Workbench.Writes` calls it after a write, and the page on
+  another tab's.
+  """
+  @spec refresh(Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
+  def refresh(socket) do
+    socket
+    |> assign(:workspace, Workbench.reload(socket.assigns.workspace, :claims))
+    |> assign(:value_tags, Claims.list_value_tags())
+    |> derive()
+  end
+
+  @impl true
+  def handle_info({Writes, :claims}, socket), do: {:noreply, refresh(socket)}
 
   defp load(socket, name) do
     case Workbench.species_workspace(name) do
@@ -57,6 +130,9 @@ defmodule OaksWeb.Workbench.SpeciesLive do
         raise OaksWeb.NotFoundError, kind: :species, query: name
 
       workspace ->
+        if connected?(socket),
+          do: Phoenix.PubSub.subscribe(Oaks.PubSub, Writes.topic(workspace.species.id))
+
         assign(socket,
           workspace: workspace,
           page_title: "#{name} · Workbench",
@@ -77,6 +153,49 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     next = %{data: :all, all: :empty, empty: :data}
     {:noreply, update(socket, :nav_filter, &Map.fetch!(next, &1))}
   end
+
+  # The inline confirms: delete a claim (naming what goes with it), and
+  # switching a hybrid's values between stated and relative. Keep (or Esc)
+  # drops it.
+  def handle_event("wb:confirm", %{"what" => "delete", "claim" => id}, socket) do
+    case Params.int(id) do
+      nil -> {:noreply, socket}
+      id -> {:noreply, socket |> assign(:confirm, {:delete, id}) |> derive()}
+    end
+  end
+
+  def handle_event("wb:confirm", %{"what" => "relative"} = params, socket),
+    do: {:noreply, assign(socket, :confirm, {:relative, params["relation"], params["parent"]})}
+
+  def handle_event("wb:confirm", %{"what" => "stated"}, socket),
+    do: {:noreply, assign(socket, :confirm, :stated)}
+
+  def handle_event("wb:keep", _params, socket),
+    do: {:noreply, assign(socket, confirm: nil, warning: nil)}
+
+  # A source's claim's edit form: open one, or close it.
+  def handle_event("wb:edit_claim", params, socket) do
+    id = Params.int(params["claim"])
+    id = if id == socket.assigns.editing_claim, do: nil, else: id
+
+    {:noreply, socket |> assign(editing_claim: id, confirm: nil) |> derive()}
+  end
+
+  def handle_event("wb:term_offer_cancel", _params, socket),
+    do: {:noreply, assign(socket, :term_offer, nil)}
+
+  # The `@` key: the cite picker, into the open editor.
+  def handle_event("wb:cite_picker", _params, %{assigns: %{editor: nil}} = socket),
+    do: {:noreply, socket}
+
+  def handle_event("wb:cite_picker", _params, socket),
+    do: {:noreply, assign(socket, :cite_picker, cite_picker(socket, ""))}
+
+  def handle_event("wb:cite_query", %{"q" => query}, socket),
+    do: {:noreply, assign(socket, :cite_picker, cite_picker(socket, query))}
+
+  defp cite_picker(socket, query),
+    do: %{query: query, result: Workbench.cite_lookup(socket.assigns.workspace, query)}
 
   @doc """
   The palette's choice (`OaksWeb.Workbench.Shell`): an item on this
@@ -119,8 +238,19 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     ~H"""
     <div class="flex flex-1 flex-col">
       <.species_header workspace={@workspace} references={@references} />
-      <div class="grid flex-1 md:grid-cols-[17rem_minmax(0,1fr)]">
+      <div class={[
+        "grid flex-1 md:grid-cols-[17rem_minmax(0,1fr)]",
+        @editor && "lg:grid-cols-[17rem_minmax(0,1fr)_minmax(0,1fr)]"
+      ]}>
         <.navigator workspace={@workspace} selection={@selection} filter={@nav_filter} />
+        <TraitEditor.editor
+          :if={@editor}
+          editor={@editor}
+          save_error={@save_error}
+          term_offer={@term_offer}
+          confirm={@confirm}
+          warning={@warning}
+        />
         <section
           id="context-panel"
           class="order-first min-w-0 bg-white px-4 py-3 md:order-none"
@@ -134,9 +264,23 @@ defmodule OaksWeb.Workbench.SpeciesLive do
             material_filter={@material_filter}
             material_limit={@material_limit}
             material_keys={@material_keys}
+            writing={
+              %{
+                editor: @editor,
+                claim_editor: @claim_editor,
+                save_error: @save_error,
+                term_offer: @term_offer,
+                confirm: @confirm,
+                warning: @warning
+              }
+            }
           />
         </section>
       </div>
+      <datalist id="value-tags">
+        <option :for={tag <- @value_tags} value={tag} />
+      </datalist>
+      <.cite_picker :if={@cite_picker && @editor} picker={@cite_picker} target={@editor.target} />
       <footer class="border-t border-rule bg-paper-2 px-3 py-1.5">
         <b>Problems</b> <span class="text-ink-3">none yet (step 5)</span>
       </footer>
@@ -411,10 +555,12 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   attr :material_filter, :map, required: true
   attr :material_limit, :integer, required: true
   attr :material_keys, :any, required: true
+  attr :writing, :map, default: %{editor: nil}
 
   defp panel(%{context: %{selection: {type, _key}, row: row}} = assigns)
        when type in [:part, :character] do
-    assigns = assign(assigns, row: row, title: trait_title(row))
+    assigns =
+      assign(assigns, row: row, title: trait_title(row), cite: assigns.writing.editor != nil)
 
     ~H"""
     <h2 class="text-base font-semibold">{@title}</h2>
@@ -426,11 +572,12 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       claims={@context.claims}
       row={@row}
       species={@workspace.species.scientific_name}
+      writing={@writing}
     />
     <Components.heading title="Descriptions">
       <:note>{length(@context.descriptions)}</:note>
     </Components.heading>
-    <Components.descriptions descriptions={@context.descriptions} />
+    <Components.descriptions descriptions={@context.descriptions} extract={@cite} />
     <Components.heading title="Material">
       <:note>{length(@context.material.here)}</:note>
     </Components.heading>
@@ -443,6 +590,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       home={{:species, @workspace.species.scientific_name}}
       keys={@material_keys}
       empty={"None linked to this #{@row.type}."}
+      cite={@cite}
     />
     <%= if @context.material.above != [] do %>
       <Components.heading title={"On #{parts_above(@row)}"}>
@@ -455,6 +603,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
         limit={@material_limit}
         home={{:species, @workspace.species.scientific_name}}
         keys={@material_keys}
+        cite={@cite}
       />
     <% end %>
     <.more_material workspace={@workspace} rest={@context.material.rest} />
@@ -554,9 +703,11 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   attr :claims, :map, required: true
   attr :row, :map, required: true
   attr :species, :string, required: true
+  attr :writing, :map, default: %{editor: nil}
 
-  # A character's claims: Oak Compendium's, the other sources' grouped by
-  # value, then its part's other characters' claims, folded. A part's:
+  # A character's claims: Oak Compendium's (in the trait editor when it is
+  # open), the other sources' grouped by value, each with use, cite and
+  # edit, then its part's other characters' claims, folded. A part's:
   # every character's at or under it, each under its label.
   defp claims(%{row: %{type: :character}} = assigns) do
     others = assigns.claims.others
@@ -570,14 +721,24 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       )
 
     ~H"""
-    <Components.heading title="Oak Compendium">
-      <:note>the trait editor comes in step 2</:note>
-    </Components.heading>
-    <Components.claim_groups groups={@own.oak_compendium} empty="None yet." />
+    <%= if !@writing.editor do %>
+      <Components.heading title="Oak Compendium" />
+      <Components.claim_groups groups={@own.oak_compendium} empty="None yet." />
+    <% end %>
     <Components.heading title="Sources' claims">
       <:note>{Components.claim_count(@claims.here, :sources)}</:note>
     </Components.heading>
-    <Components.claim_groups groups={@own.sources} empty="No source's claims." />
+    <Components.claim_groups groups={@own.sources} empty="No source's claims.">
+      <:actions :let={item}>
+        <.claim_actions :if={@writing.editor} item={item} writing={@writing} />
+      </:actions>
+    </Components.claim_groups>
+    <TraitEditor.new_claim_form
+      :if={@writing.editor}
+      character={@row.key}
+      sources={writable_sources()}
+      save_error={@writing.save_error}
+    />
     <details :if={@claims.others != []} id="part-claims" class="mt-1.5">
       <summary class="cursor-pointer text-ink-2">
         {List.last(@row.chain).name}'s other characters ({claims_label(@others_count)})
@@ -595,7 +756,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   defp claims(assigns) do
     ~H"""
     <Components.heading title="Oak Compendium">
-      <:note>the trait editor comes in step 2</:note>
+      <:note>select a character to edit</:note>
     </Components.heading>
     <Components.none_yet :if={Components.claim_count(@claims.here, :oak_compendium) == 0}>
       None yet.
@@ -608,6 +769,127 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       No source's claims.
     </Components.none_yet>
     <Components.character_claims entries={@claims.here} which={:sources} species={@species} />
+    """
+  end
+
+  attr :item, :map, required: true
+  attr :writing, :map, required: true
+
+  # Under a source's claim, while an editor is open: use (when it has
+  # parsed values), cite and edit, and its edit form when open.
+  defp claim_actions(assigns) do
+    assigns =
+      assign(assigns,
+        editing:
+          assigns.writing.claim_editor &&
+            assigns.writing.claim_editor.item.claim.id == assigns.item.claim.id
+      )
+
+    ~H"""
+    <p class="text-xs">
+      <button
+        :if={@item.claim.values != []}
+        type="button"
+        phx-click="w:use"
+        phx-value-claim={@item.claim.id}
+        class="text-pencil"
+      >
+        use
+      </button>
+      <TraitEditor.cite_button cited={"claim:#{@item.claim.id}"} />
+      <button
+        type="button"
+        phx-click="wb:edit_claim"
+        phx-value-claim={@item.claim.id}
+        class="ml-1 text-pencil"
+      >
+        {if @editing, do: "close", else: "edit"}
+      </button>
+    </p>
+    <TraitEditor.claim_form
+      :if={@editing}
+      claim_editor={@writing.claim_editor}
+      save_error={@writing.save_error}
+      term_offer={@writing.term_offer}
+      confirm={@writing.confirm}
+      warning={@writing.warning}
+    />
+    """
+  end
+
+  # The sources whose claims are entered here: every one but Oak
+  # Compendium, whose claims are conclusions.
+  defp writable_sources,
+    do: Enum.reject(Sources.list_sources(), &(&1.kind == "oak_compendium"))
+
+  attr :picker, :map, required: true
+  attr :target, :string, required: true
+
+  # The cite picker (the `@` key): an observation, sources' claims and
+  # Jeff's material, each a button that cites it into the open editor.
+  defp cite_picker(assigns) do
+    ~H"""
+    <div
+      id="cite-picker"
+      class="fixed inset-0 z-40 flex items-start justify-center bg-black/20 px-4 pt-[8vh]"
+      phx-click-away={JS.push("wb:escape")}
+    >
+      <div class="w-full max-w-2xl border border-ink-3 bg-white p-3" role="dialog" aria-label="Cite">
+        <form id="cite-picker-form" phx-change="wb:cite_query" phx-submit="wb:cite_query">
+          <input
+            name="q"
+            value={@picker.query}
+            type="search"
+            autocomplete="off"
+            phx-debounce="150"
+            phx-mounted={JS.focus()}
+            data-cite-picker-input
+            placeholder="Cite: words of a claim or material, or an observation's number or URL"
+            class="w-full border border-ink-3/50 px-1.5 py-1"
+          />
+        </form>
+        <ul class="mt-2">
+          <li :if={@picker.result.observation}>
+            <.cite_result target={@target} cited={"observation:#{@picker.result.observation}"}>
+              iNat observation {@picker.result.observation}
+            </.cite_result>
+          </li>
+          <li :for={item <- @picker.result.claims}>
+            <.cite_result target={@target} cited={"claim:#{item.claim.id}"}>
+              <span class="text-ink-2">{item.source.name}:</span> {item.shown}
+            </.cite_result>
+          </li>
+          <li :for={item <- @picker.result.material}>
+            <.cite_result target={@target} cited={"material:#{item.material.id}"}>
+              <span class="font-mono text-ink-3">
+                {item.material.external_key || "##{item.material.id}"}
+              </span>
+              {String.slice(item.material.text, 0, 120)}
+            </.cite_result>
+          </li>
+        </ul>
+        <p class="mt-1 text-ink-3">Enter cites the first · Esc closes</p>
+      </div>
+    </div>
+    """
+  end
+
+  attr :target, :string, required: true
+  attr :cited, :string, required: true
+  slot :inner_block, required: true
+
+  defp cite_result(assigns) do
+    ~H"""
+    <button
+      type="button"
+      phx-click="w:cite"
+      phx-value-target={@target}
+      phx-value-cited={@cited}
+      data-cite-result
+      class="w-full py-0.5 text-left hover:bg-paper-2 focus:bg-pencil/15 focus:outline-none"
+    >
+      {render_slot(@inner_block)}
+    </button>
     """
   end
 

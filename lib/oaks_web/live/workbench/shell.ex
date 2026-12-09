@@ -4,9 +4,11 @@ defmodule OaksWeb.Workbench.Shell do
   the `?` key list and Esc, driven by the `WorkbenchKeys` hook's events.
 
     * `"wb:palette"` opens the palette, `"wb:keys"` toggles the key list.
-    * `"wb:escape"` closes the palette, the key list or a peek, in that
-      order; with none open, it goes to the page's `:escape_path` (a species
-      page's path without its selection), if it has one.
+    * `"wb:escape"` closes the palette, the key list, the cite picker, a
+      material dialog, an inline confirm (keeping what it asked about) or a
+      peek, in that order; with none open, it goes to the page's
+      `:escape_path` (a species page's path without its selection), if it
+      has one.
     * The palette's choice arrives as `{OaksWeb.Workbench.Palette, action,
       item}`: `:go` navigates to the item's address (`to`); `:peek` shows it in the
       page's context panel. A page that handles either itself defines
@@ -60,7 +62,9 @@ defmodule OaksWeb.Workbench.Shell do
     cond do
       palette -> {:halt, assign(socket, :palette_open, false)}
       keys -> {:halt, assign(socket, :keys_open, false)}
+      socket.assigns[:cite_picker] -> {:halt, assign(socket, :cite_picker, nil)}
       socket.assigns.material_dialog -> {:halt, assign(socket, :material_dialog, nil)}
+      socket.assigns[:confirm] -> {:halt, assign(socket, confirm: nil, warning: nil)}
       peek -> {:halt, assign(socket, :peek, nil)}
       path -> {:halt, push_patch(socket, to: path)}
       true -> {:halt, socket}

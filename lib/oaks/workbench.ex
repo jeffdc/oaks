@@ -12,7 +12,8 @@ defmodule Oaks.Workbench do
       its material.
     * `context/2`: what the context panel shows for a selection.
     * `filter_material/2`: the material panels' filters.
-    * `lookup/2`: the palette's query.
+    * `lookup/2`: the palette's query; `cite_lookup/2`, the cite picker's.
+    * `reload/2`: a workspace's claims and citations again, after a write.
 
   Sources' descriptions are read in place from `species_sources`, each
   field shown whole and verbatim where `Oaks.Workbench.Fields` places it
@@ -20,10 +21,13 @@ defmodule Oaks.Workbench do
   is private: this module and `OaksWeb.Workbench.*` are the only callers of
   `Oaks.Materials` (section 6). Sources' claims are grouped by value, so
   that many sources saying the same thing don't swamp the panel, with
-  Jeff's own sources first (section 5). Step 1 is read-only: nothing here
-  writes.
+  Jeff's own sources first (section 5). Nothing here writes: the
+  workbench's writes are `Oaks.Workbench.Editing`'s and the contexts'
+  (docs/facts-expansion/workbench-v1-step2.md), and `reload/2` refreshes
+  what they change.
   """
 
+  alias Oaks.Citations
   alias Oaks.Claims
   alias Oaks.Claims.Claim
   alias Oaks.Images
@@ -227,6 +231,8 @@ defmodule Oaks.Workbench do
         shown_source: Species.default_source(rows),
         descriptions: descriptions,
         claims: claims,
+        citations: citations_of(claims),
+        tree: tree,
         outline: outline,
         markers: markers(outline, descriptions, claims),
         material: material,
@@ -235,6 +241,32 @@ defmodule Oaks.Workbench do
         photo_count: species |> Images.count_by_status() |> Map.get("ready", 0)
       }
     end
+  end
+
+  @doc """
+  Refreshes what a write changes in a species workspace: its claims (with
+  the markers they set) and the citations of Oak Compendium's conclusions.
+  Everything else, the material above all, stays as loaded.
+  """
+  @spec reload(map(), :claims) :: map()
+  def reload(%{species: species, tree: tree} = workspace, :claims) do
+    claims = claim_items(Claims.list_for_species(species.id), species, tree)
+
+    %{
+      workspace
+      | claims: claims,
+        citations: citations_of(claims),
+        markers: markers(workspace.outline, workspace.descriptions, claims)
+    }
+  end
+
+  # The citations of Oak Compendium's conclusions, keyed by claim id.
+  defp citations_of(claims) do
+    ids = for item <- claims, item.source.kind == "oak_compendium", do: item.claim.id
+
+    %{claims: ids, sections: []}
+    |> Citations.list_for()
+    |> Map.new(fn {{:claim, id}, citations} -> {id, citations} end)
   end
 
   defp descriptions(rows) do
@@ -338,7 +370,8 @@ defmodule Oaks.Workbench do
 
     shown =
       case Enum.map(claim.values, &value_text(&1, terms, parents)) do
-        [] -> written
+        # A conclusion made by its first citation or note has neither yet.
+        [] -> if written == "", do: "no value yet", else: written
         values -> Enum.join(values, "; ")
       end
 
@@ -374,13 +407,57 @@ defmodule Oaks.Workbench do
   """
   @spec value_text(Oaks.Claims.ClaimValue.t(), map(), map()) :: String.t()
   def value_text(value, terms, parents) do
-    text = base_text(value, terms, parents)
+    text = value_label(value, terms, parents)
 
     case value.tags do
       [_ | _] = tags -> text <> " [" <> Enum.map_join(tags, ", ", & &1.tag) <> "]"
       _ -> text
     end
   end
+
+  @doc """
+  A measure spelled out, as the trait editor shows its parse beside the
+  field: `"abs min 2 · 3–4 · abs max 5 cm"`.
+  """
+  @spec measure_spelled(Oaks.Claims.ClaimValue.t()) :: String.t()
+  def measure_spelled(v) do
+    parts = measure_parts(v)
+
+    [
+      parts.abs_min && "abs min #{parts.abs_min}",
+      parts.core,
+      parts.abs_max && "abs max #{parts.abs_max}"
+    ]
+    |> Enum.filter(& &1)
+    |> Enum.join(" · ")
+    |> Kernel.<>(if v.unit, do: " " <> v.unit, else: "")
+  end
+
+  # A measure's numbers as text: its range (`3–4`, `9`, `to 5`, `from 2`),
+  # and its absolute extremes where they differ from it.
+  defp measure_parts(v) do
+    core =
+      case {v.min, v.max} do
+        {min, max} when min == max -> number(min)
+        {nil, max} -> "to " <> number(max)
+        {min, nil} -> "from " <> number(min)
+        {min, max} -> number(min) <> "–" <> number(max)
+      end
+
+    %{
+      core: core,
+      abs_min: v.abs_min && v.abs_min != v.min && number(v.abs_min),
+      abs_max: v.abs_max && v.abs_max != v.max && number(v.abs_max)
+    }
+  end
+
+  @doc """
+  A value as `value_text/3` writes it, without its tags: what the trait
+  editor shows beside a value's own tags, and, for a measure, the notation
+  `Oaks.Claims.parse_measure/2` reads back.
+  """
+  @spec value_label(Oaks.Claims.ClaimValue.t(), map(), map()) :: String.t()
+  def value_label(value, terms, parents), do: base_text(value, terms, parents)
 
   defp base_text(%{kind: "term", term_id: id}, terms, _parents) do
     case terms[id] do
@@ -390,18 +467,12 @@ defmodule Oaks.Workbench do
   end
 
   defp base_text(%{kind: "measure"} = v, _terms, _parents) do
-    core =
-      case {v.min, v.max} do
-        {min, max} when min == max -> number(min)
-        {nil, max} -> "to " <> number(max)
-        {min, nil} -> "from " <> number(min)
-        {min, max} -> number(min) <> "–" <> number(max)
-      end
+    parts = measure_parts(v)
 
     [
-      v.abs_min && v.abs_min != v.min && "(#{number(v.abs_min)})",
-      core,
-      v.abs_max && v.abs_max != v.max && "(#{number(v.abs_max)})",
+      parts.abs_min && "(#{parts.abs_min})",
+      parts.core,
+      parts.abs_max && "(#{parts.abs_max})",
       v.unit
     ]
     |> Enum.filter(& &1)
@@ -1045,5 +1116,67 @@ defmodule Oaks.Workbench do
   defp scope_species_ids({:taxon, taxon}, species) do
     ids = MapSet.new(Taxonomy.subtree_ids(taxon))
     for sp <- species, MapSet.member?(ids, sp.taxon_id), do: sp.id
+  end
+
+  # -- The cite picker --
+
+  @doc """
+  The cite picker's query in a species workspace, in memory: an iNat
+  observation (the query as its number or its URL), then the sources'
+  claims (not Oak Compendium's) whose value, words or source name hold
+  every word, then Jeff's material whose text does. Each list shows its
+  first #{@max_shown}. Claims and material cite whole; a passage is cited
+  by selecting it on its card.
+  """
+  @spec cite_lookup(map(), String.t()) :: %{
+          observation: pos_integer() | nil,
+          claims: [claim_item()],
+          material: [material_item()]
+        }
+  def cite_lookup(workspace, query) do
+    words = String.split(query)
+
+    %{
+      observation: observation_id(query),
+      claims:
+        workspace.claims
+        |> Enum.filter(&(&1.source.kind != "oak_compendium" and claim_says?(&1, words)))
+        |> Enum.take(@max_shown),
+      material:
+        workspace.material
+        |> Enum.filter(&(words != [] and Like.contains_all?(&1.material.text, words)))
+        |> Enum.take(@max_shown)
+    }
+  end
+
+  defp claim_says?(_item, []), do: false
+
+  defp claim_says?(item, words),
+    do:
+      Like.contains_all?(
+        Enum.join([item.shown, item.as_written || "", item.source.name], " "),
+        words
+      )
+
+  @doc """
+  An iNat observation's number from a query, the number itself or an
+  observation's URL (`Oaks.INaturalist.parse_observation_id/1`), as an
+  integer, or nil.
+
+      iex> Oaks.Workbench.observation_id("https://www.inaturalist.org/observations/12345")
+      12345
+      iex> Oaks.Workbench.observation_id("12345")
+      12345
+      iex> Oaks.Workbench.observation_id("nigra")
+      nil
+  """
+  @spec observation_id(String.t()) :: pos_integer() | nil
+  def observation_id(query) do
+    with {:ok, digits} <- Oaks.INaturalist.parse_observation_id(query),
+         n when n > 0 <- String.to_integer(digits) do
+      n
+    else
+      _ -> nil
+    end
   end
 end
