@@ -101,6 +101,7 @@ defmodule OaksWeb.HeaderTest do
       {:ok, view, _html} = live(conn, ~p"/")
 
       refute has_element?(view, "#editor-menu")
+      refute has_element?(view, "#site-header a[href='/workbench']")
       refute has_element?(view, ".oc-who")
     end
 
@@ -109,6 +110,7 @@ defmodule OaksWeb.HeaderTest do
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/")
 
       assert has_element?(view, "#editor-menu summary", "Editor")
+      assert has_element?(view, "#editor-menu li:first-child a[href='/workbench']", "Workbench")
       assert has_element?(view, "#editor-menu a[href='/species/new']", "Add species")
       assert has_element?(view, "#editor-menu a[href='/settings']", "Settings")
       assert has_element?(view, "#editor-menu a[href='/users/log-out'][data-method='delete']")

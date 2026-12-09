@@ -79,6 +79,7 @@ defmodule OaksWeb.Layouts do
           >
             <summary aria-current={editor_current(@current_path)}><span>Editor</span></summary>
             <ul class="oc-mast-menu-list">
+              <li><.link href={~p"/workbench"}>Workbench</.link></li>
               <li><.link navigate={~p"/species/new"}>Add species</.link></li>
               <li><.link navigate={~p"/settings"}>Settings</.link></li>
               <li><.link href={~p"/users/log-out"} method="delete">Log out</.link></li>

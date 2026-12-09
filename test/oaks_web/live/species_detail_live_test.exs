@@ -551,10 +551,17 @@ defmodule OaksWeb.SpeciesDetailLiveTest do
       {:ok, view, _html} = live(conn, ~p"/species/#{alba}")
       refute has_element?(view, "#species-edit-menu")
       refute has_element?(view, "#source-data-menu")
+      refute has_element?(view, "a[href^='/workbench']")
     end
 
     test "the title row's Edit menu holds every species action", %{conn: conn, alba: alba} do
       {:ok, view, _html} = conn |> log_in_user(user_fixture()) |> live(~p"/species/#{alba}")
+
+      assert has_element?(
+               view,
+               ~s(#species-edit-menu #open-in-workbench-btn[href="/workbench/#{alba}"]),
+               "Open in workbench"
+             )
 
       assert has_element?(
                view,

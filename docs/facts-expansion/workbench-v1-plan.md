@@ -1,6 +1,6 @@
 # Workbench v1
 
-The plan for the first version of Jeff's [species workbench](workbench.md), on the [species model](species-model.md). Approved by Jeff on 2026-12-02; nothing here is built yet. v1 is expected to be wrong in ways only daily use will show, so it is built as usable steps, each something Jeff uses on real data, and changed as he learns what he needs (Jeff: "until I use it I will not really know for sure").
+The plan for the first version of Jeff's [species workbench](workbench.md), on the [species model](species-model.md). Approved by Jeff on 2026-12-02. **Status (2026-12-09):** steps 0, 1 and 2 are built and deployed (#62, #63), and their loads applied in production: the vocabulary (24 parts, 34 properties, 75 characters, 174 terms), Jeff's material (5,371 materials, 8,833 links), the spreadsheet (403 claims, 167 values, 12 new sources) and Oak Compendium's text (319 sections, 178 flagged as agent text). Jeff works in it in production from here; the integration branch is retired, and usability fixes go to main as small PRs. Next: step 3 (comparisons), with the bulk extraction of sources' text planned beside it. v1 is expected to be wrong in ways only daily use will show, so it is built as usable steps, each something Jeff uses on real data, and changed as he learns what he needs (Jeff: "until I use it I will not really know for sure").
 
 ## Decisions
 

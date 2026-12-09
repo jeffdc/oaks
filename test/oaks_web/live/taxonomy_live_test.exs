@@ -197,6 +197,32 @@ defmodule OaksWeb.TaxonomyLiveTest do
     end
   end
 
+  describe "Open in workbench" do
+    test "links an editor to the taxon's workspace", %{conn: conn} = ctx do
+      conn = log_in_user(conn, user_fixture())
+
+      {:ok, view, _html} = live(conn, ~p"/taxonomy")
+
+      assert has_element?(
+               view,
+               ~s(#taxon-edit-menu #open-in-workbench-btn[href="/workbench/taxa"]),
+               "Open in workbench"
+             )
+
+      {:ok, view, _html} = live(conn, ~p"/taxonomy/#{ctx.q}/#{ctx.q}/#{ctx.st}")
+
+      assert has_element?(
+               view,
+               ~s(#taxon-edit-menu #open-in-workbench-btn[href="/workbench/taxa/#{ctx.q}/#{ctx.q}/#{ctx.st}"])
+             )
+    end
+
+    test "is not there for a visitor", %{conn: conn} = ctx do
+      {:ok, view, _html} = live(conn, ~p"/taxonomy/#{ctx.q}")
+      refute has_element?(view, "a[href^='/workbench']")
+    end
+  end
+
   describe "a sub-taxon's editor actions" do
     test "sit in a quiet Edit menu named for the taxon", %{conn: conn} = ctx do
       conn = log_in_user(conn, user_fixture())

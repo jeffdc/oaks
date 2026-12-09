@@ -164,6 +164,9 @@ defmodule OaksWeb.TaxonomyLive do
           <:meta>{@species_count} species</:meta>
           <:actions :if={@current_scope}>
             <.edit_menu id="taxon-edit-menu">
+              <:item href={OaksWeb.Workbench.taxon_path(@taxonomy_path)} id="open-in-workbench-btn">
+                Open in workbench
+              </:item>
               <:item navigate={create_taxon_path(@child_level, @current_taxon)} id="create-taxon-btn">
                 Create taxon
               </:item>
