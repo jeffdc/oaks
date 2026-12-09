@@ -169,19 +169,59 @@ defmodule Oaks.SourcesTest do
     end
   end
 
-  describe "delete_source/1" do
+  describe "delete_source/2" do
     test "returns an error while species have data from the source", %{ootw: ootw} do
-      assert {:error, changeset} = Sources.delete_source(ootw)
-      assert changeset.errors[:id]
+      assert {:error, changeset} = Sources.delete_source(editor_scope_fixture(), ootw)
+      assert %{id: ["has species data"]} = errors_on(changeset)
       assert Sources.get_source(ootw.id)
     end
 
     test "deletes a source with no species data" do
-      {:ok, source} =
-        Sources.create_source(%{name: "Unused", source_type: "website", kind: "website"})
-
-      assert {:ok, _} = Sources.delete_source(source)
+      source = source_fixture()
+      assert {:ok, _} = Sources.delete_source(editor_scope_fixture(), source)
       refute Sources.get_source(source.id)
+    end
+
+    test "refuses the site's own two, even with nothing using them" do
+      for source <- [oak_compendium_fixture(), jeff_research_fixture()] do
+        assert {:error, changeset} = Sources.delete_source(editor_scope_fixture(), source)
+        assert %{id: ["is the site's own source"]} = errors_on(changeset)
+        assert Sources.get_source(source.id)
+      end
+    end
+  end
+
+  describe "update_source/3" do
+    test "the site's own two keep their kind; their other fields change" do
+      for source <- [oak_compendium_fixture(), jeff_research_fixture()] do
+        assert {:error, changeset} =
+                 Sources.update_source(editor_scope_fixture(), source, %{kind: "book"})
+
+        assert %{kind: ["can't change: the site finds " <> _]} = errors_on(changeset)
+        assert Sources.get_source(source.id).kind == source.kind
+
+        assert {:ok, %{author: "Jeff Clark"}} =
+                 Sources.update_source(editor_scope_fixture(), source, %{author: "Jeff Clark"})
+      end
+    end
+
+    test "another source can't take a one-of kind that is taken" do
+      oak_compendium_fixture()
+      source = source_fixture()
+
+      assert {:error, changeset} =
+               Sources.update_source(editor_scope_fixture(), source, %{kind: "oak_compendium"})
+
+      assert %{kind: ["there is already a source of this kind"]} = errors_on(changeset)
+    end
+  end
+
+  describe "count_rows_by_source/0" do
+    test "counts each source's species rows; one with none is absent", ctx do
+      counts = Sources.count_rows_by_source()
+      assert counts[ctx.ootw.id] == 2
+      assert counts[ctx.compendium.id] == 1
+      refute Map.has_key?(counts, source_fixture().id)
     end
   end
 

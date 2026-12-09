@@ -176,7 +176,7 @@ defmodule Oaks.SectionsTest do
                Taxonomy.delete_taxon(editor_scope_fixture(), taxon)
 
       source = oak_compendium_fixture()
-      assert {:error, changeset} = Sources.delete_source(source)
+      assert {:error, changeset} = Sources.delete_source(editor_scope_fixture(), source)
       assert %{id: [_]} = errors_on(changeset)
       assert Sections.from_source?(source.id)
     end

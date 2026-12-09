@@ -10,6 +10,7 @@ defmodule Oaks.Workbench do
       on it, and the vocabulary as the navigator's outline.
     * `taxon_workspace/1`: a higher taxon, its member taxa and species, and
       its material.
+    * `sources/0`: every source and what uses it, for the sources page.
     * `context/2`: what the context panel shows for a selection.
     * `filter_material/2`: the material panels' filters.
     * `lookup/2`: the palette's query; `cite_lookup/3`, the cite picker's.
@@ -41,13 +42,21 @@ defmodule Oaks.Workbench do
   alias Oaks.Materials.Material
   alias Oaks.Sections
   alias Oaks.Sources
-  alias Oaks.Sources.SpeciesSource
+  alias Oaks.Sources.{Source, SpeciesSource}
   alias Oaks.Species
   alias Oaks.Species.Species, as: SpeciesSchema
   alias Oaks.Taxonomy
   alias Oaks.Taxonomy.Taxon
   alias Oaks.Vocabulary
   alias Oaks.Workbench.Fields
+
+  @typedoc "A source on the sources page, with how many species rows, claims and sections it has."
+  @type source_row :: %{
+          source: Source.t(),
+          species: non_neg_integer(),
+          claims: non_neg_integer(),
+          sections: non_neg_integer()
+        }
 
   @typedoc "A navigator selection: a part or character by key, or an entry."
   @type selection :: {:part, String.t()} | {:character, String.t()} | {:entry, String.t()} | nil
@@ -164,7 +173,7 @@ defmodule Oaks.Workbench do
     material = Materials.count_by_species()
     claims = Claims.count_by_species()
     sections = Sections.count_by_species()
-    own = for s <- Sources.list_sources(), own_source?(s), into: MapSet.new(), do: s.id
+    own = for s <- Sources.list_sources(), Source.own?(s), into: MapSet.new(), do: s.id
 
     species =
       Enum.map(Species.list_all_species(), fn sp ->
@@ -282,8 +291,8 @@ defmodule Oaks.Workbench do
   (`:claims`), a species' or taxon's sections and their citations
   (`:sections`), or the species record and its sources' text, with the
   markers the text sets, or a taxon's record with its path, ancestors,
-  member taxa and species, after a rename or a move (`:record`; nil when
-  the species or taxon is gone). Everything else, the material above all,
+  member taxa and species, after a rename or a move, or the sources and
+  their counts (`:record`; nil when the species or taxon is gone). Everything else, the material above all,
   stays as loaded. A species' workspace loads whole again after a part or
   character changes (`:vocabulary`).
   """
@@ -312,6 +321,8 @@ defmodule Oaks.Workbench do
         unchecked: Claims.count_unchecked(species.id)
     }
   end
+
+  def reload(%{subject: {:sources, :all}}, :record), do: sources()
 
   def reload(%{subject: {:taxon, id}} = workspace, :record) do
     with %Taxon{} = taxon <- Taxonomy.get_taxon_by_id(id) do
@@ -476,7 +487,7 @@ defmodule Oaks.Workbench do
     %{
       claim: claim,
       source: source,
-      own: own_source?(source),
+      own: Source.own?(source),
       place: claim.character_id && {:character, keys.characters[claim.character_id]},
       shown: shown,
       # A conclusion has values and no wording: nothing as written.
@@ -494,8 +505,6 @@ defmodule Oaks.Workbench do
 
   defp formatting(text),
     do: text |> String.downcase() |> String.replace("–", "-") |> String.replace(~r/\s+/u, "")
-
-  defp own_source?(source), do: source.kind in ~w(oak_compendium jeff_research)
 
   @doc """
   A claim's value as text: a term's name, a measure as "(2) 3–4 (5) cm"
@@ -945,6 +954,33 @@ defmodule Oaks.Workbench do
     }
   end
 
+  # -- The sources --
+
+  @doc """
+  The sources page's workspace: every source by name, with its authored
+  date (`Source.with_authored/1`), and how many species rows, claims and
+  sections it has (`source_row/0`s). Its `subject` is `{:sources, :all}`.
+  """
+  @spec sources() :: %{subject: {:sources, :all}, sources: [source_row()]}
+  def sources do
+    rows = Sources.count_rows_by_source()
+    claims = Claims.count_by_source()
+    sections = Sections.count_by_source()
+
+    %{
+      subject: {:sources, :all},
+      sources:
+        for source <- Sources.list_sources() do
+          %{
+            source: Source.with_authored(source),
+            species: Map.get(rows, source.id, 0),
+            claims: Map.get(claims, source.id, 0),
+            sections: Map.get(sections, source.id, 0)
+          }
+        end
+    }
+  end
+
   # -- The palette --
 
   @max_shown 8
@@ -963,9 +999,10 @@ defmodule Oaks.Workbench do
   Returns the scope used, the other words, and each group's first
   #{@max_shown} items with its total:
 
-    * `go_to`: taxa and species whose name matches, and the scoped
-      species' parts and characters whose path, label or key matches (the
-      scope itself when there are no other words);
+    * `go_to`: taxa and species whose name matches, the scoped species'
+      parts and characters whose path, label or key matches, and the
+      sources whose name matches, with the sources page when the words
+      match "sources" (the scope itself when there are no other words);
     * `sections`: Oak Compendium's sections within the scope (about the
       scoped species, or the scoped taxon, its taxa or its species) whose
       text contains every word, each with what it is about;
@@ -1113,7 +1150,8 @@ defmodule Oaks.Workbench do
         Enum.filter(species, &Like.contains_all?(&1.scientific_name, words)),
         &species_item/1
       ) ++
-      trait_items(scope, words, outline)
+      trait_items(scope, words, outline) ++
+      source_items(words)
   end
 
   defp trait_items({:species, sp}, words, outline) do
@@ -1132,6 +1170,15 @@ defmodule Oaks.Workbench do
   end
 
   defp trait_items(_scope, _words, _outline), do: []
+
+  defp source_items(words) do
+    page = if Like.contains_all?("sources", words), do: [%{type: :sources}], else: []
+
+    page ++
+      for source <- Sources.list_sources(),
+          Like.contains_all?(source.name, words),
+          do: %{type: :source, source: source}
+  end
 
   defp trait_label(%{type: :part, chain: chain}), do: Enum.map_join(chain, " › ", & &1.name)
 

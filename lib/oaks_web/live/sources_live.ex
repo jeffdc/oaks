@@ -3,75 +3,23 @@ defmodule OaksWeb.SourcesLive do
   LiveView for browsing all data sources.
 
   Displays sources in a card list with name, type, description,
-  and species count. Each source links to its detail page.
+  and species count. Each source links to its detail page. Sources are
+  edited in the workbench (docs/facts-expansion/workbench-editing-step3.md):
+  an editor's Edit menu has only Open in workbench.
   """
 
   use OaksWeb, :live_view
 
   alias Oaks.Sources
+  alias Oaks.Sources.Source
 
   @impl true
   def mount(_params, _session, socket) do
-    sources = Sources.list_sources_with_species_count()
-
     {:ok,
-     socket
-     |> assign(
+     assign(socket,
        page_title: "Data sources",
-       sources: sources,
-       show_delete_confirm: false,
-       delete_source: nil
+       sources: Sources.list_sources_with_species_count()
      )}
-  end
-
-  @impl true
-  def handle_event("request_delete", %{"id" => id_str}, socket) do
-    if socket.assigns[:current_scope] do
-      {id, ""} = Integer.parse(id_str)
-      source = Sources.get_source(id)
-      species = Sources.get_species_for_source(id)
-
-      {:noreply,
-       assign(socket,
-         show_delete_confirm: true,
-         delete_source: source,
-         delete_species_count: length(species)
-       )}
-    else
-      {:noreply, socket}
-    end
-  end
-
-  def handle_event("cancel_delete", _params, socket) do
-    {:noreply, assign(socket, show_delete_confirm: false, delete_source: nil)}
-  end
-
-  def handle_event("confirm_delete", _params, socket) do
-    source = socket.assigns.delete_source
-
-    if socket.assigns[:current_scope] && source do
-      case Sources.delete_source(source) do
-        {:ok, _} ->
-          sources = Sources.list_sources_with_species_count()
-
-          {:noreply,
-           socket
-           |> put_flash(:info, "Source \"#{source.name}\" deleted.")
-           |> assign(
-             sources: sources,
-             show_delete_confirm: false,
-             delete_source: nil
-           )}
-
-        {:error, _changeset} ->
-          {:noreply,
-           socket
-           |> put_flash(:error, "Can't delete: species have data from this source.")
-           |> assign(show_delete_confirm: false, delete_source: nil)}
-      end
-    else
-      {:noreply, socket}
-    end
   end
 
   @impl true
@@ -87,7 +35,9 @@ defmodule OaksWeb.SourcesLive do
           </:subtitle>
           <:actions :if={@current_scope}>
             <.edit_menu id="sources-edit-menu">
-              <:item navigate={~p"/sources/new"} id="create-source-btn">Create source</:item>
+              <:item href={OaksWeb.Workbench.sources_path()} id="open-in-workbench-btn">
+                Open in workbench
+              </:item>
             </.edit_menu>
           </:actions>
         </.header>
@@ -96,18 +46,8 @@ defmodule OaksWeb.SourcesLive do
       <p :if={@sources == []} class="py-s7 font-serif italic text-ink-3">No sources found.</p>
 
       <div :if={@sources != []} class="sources-grid">
-        <.source_card
-          :for={source <- @sources}
-          source={source}
-          editor={@current_scope != nil}
-        />
+        <.source_card :for={source <- @sources} source={source} />
       </div>
-
-      <.delete_confirm_modal
-        :if={@show_delete_confirm && @delete_source}
-        source={@delete_source}
-        species_count={assigns[:delete_species_count] || 0}
-      />
     </.page>
     """
   end
@@ -115,9 +55,10 @@ defmodule OaksWeb.SourcesLive do
   # -- Components --
 
   attr :source, :map, required: true
-  attr :editor, :boolean, default: false
 
   defp source_card(assigns) do
+    assigns = assign(assigns, :year, Source.authored_year(assigns.source))
+
     ~H"""
     <div class="source-card">
       <.link
@@ -129,16 +70,7 @@ defmodule OaksWeb.SourcesLive do
         <div class="source-card-header">
           <h2 class="source-card-name">{@source.name}</h2>
           <div class="source-card-header-right">
-            <.edit_menu
-              :if={@editor}
-              id={"source-#{@source.id}-menu"}
-              quiet
-              aria_label={"Edit #{@source.name}"}
-            >
-              <:item navigate={~p"/sources/#{@source.id}/edit"}>Edit source</:item>
-              <:item click="request_delete" values={%{id: @source.id}}>Delete source</:item>
-            </.edit_menu>
-            <span :if={!@editor} class="source-card-arrow" aria-hidden="true"></span>
+            <span class="source-card-arrow" aria-hidden="true"></span>
           </div>
         </div>
         <p :if={@source.description} class="source-card-desc">
@@ -149,9 +81,9 @@ defmodule OaksWeb.SourcesLive do
             <.status_tag :if={@source.source_type} class="capitalize">
               {@source.source_type}
             </.status_tag>
-            <span :if={@source.author || @source.year} class="source-card-author">
+            <span :if={@source.author || @year} class="source-card-author">
               {@source.author}
-              <span :if={@source.year}>({@source.year})</span>
+              <span :if={@year}>({@year})</span>
             </span>
           </div>
           <span :if={@source.species_count > 0} class="source-card-count">
@@ -162,38 +94,4 @@ defmodule OaksWeb.SourcesLive do
     </div>
     """
   end
-
-  # -- Delete confirmation modal --
-
-  attr :source, :any, required: true
-  attr :species_count, :integer, required: true
-
-  defp delete_confirm_modal(assigns) do
-    ~H"""
-    <.modal
-      id="delete-source-modal"
-      show
-      on_cancel={JS.push("cancel_delete")}
-      cancel={if @species_count > 0, do: "Close", else: "Cancel"}
-    >
-      <:title>{if @species_count > 0, do: "Can't delete source", else: "Delete source"}</:title>
-      <p :if={@species_count == 0}>
-        Delete <strong>{@source.name}</strong> from the Compendium?
-      </p>
-      <p :if={@species_count > 0}>
-        {species_have(@species_count)} data from <strong>{@source.name}</strong>.
-      </p>
-      <:note :if={@species_count > 0}>Delete that data on each species' page first.</:note>
-      <:note :if={@species_count == 0}><strong>This can't be undone.</strong></:note>
-      <:actions :if={@species_count == 0}>
-        <.button variant="danger" phx-click="confirm_delete" id="confirm-delete-source-btn">
-          Delete source
-        </.button>
-      </:actions>
-    </.modal>
-    """
-  end
-
-  defp species_have(1), do: "1 species has"
-  defp species_have(n), do: "#{n} species have"
 end

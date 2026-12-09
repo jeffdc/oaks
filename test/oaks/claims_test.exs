@@ -133,7 +133,7 @@ defmodule Oaks.ClaimsTest do
       source = source_fixture()
       claim_fixture(source_id: source.id)
 
-      assert {:error, changeset} = Sources.delete_source(source)
+      assert {:error, changeset} = Sources.delete_source(editor_scope_fixture(), source)
       assert %{id: ["has claims"]} = errors_on(changeset)
     end
   end

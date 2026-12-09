@@ -477,9 +477,9 @@ defmodule OaksWeb.CoreComponents do
         <:item click="open_manage_photos" note="1 failed">Manage photos…</:item>
       </.edit_menu>
 
-      <.edit_menu id="source-12-menu" quiet aria_label="Edit Sibley">
-        <:item navigate={~p"/sources/12/edit"}>Edit source</:item>
-        <:item click="request_delete" values={%{id: 12}}>Delete source</:item>
+      <.edit_menu id="article-oak-galls-menu" quiet aria_label="Edit Oak galls">
+        <:item navigate={~p"/articles/oak-galls/edit"}>Edit article</:item>
+        <:item click="request_delete" values={%{slug: "oak-galls"}}>Delete article</:item>
       </.edit_menu>
   """
   attr :id, :string, required: true
@@ -866,8 +866,8 @@ defmodule OaksWeb.CoreComponents do
 
       <.page width="form">
         <:head>
-          <.back navigate={~p"/sources"}>Back to sources</.back>
-          <.header>Edit source</.header>
+          <.back navigate={~p"/articles/oak-galls"}>Back to article</.back>
+          <.header>Edit article</.header>
         </:head>
         <.form ...>...</.form>
       </.page>

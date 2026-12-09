@@ -48,6 +48,7 @@ defmodule OaksWeb.WorkbenchLiveTest do
       for path <- [
             ~p"/workbench",
             ~p"/workbench/taxa",
+            ~p"/workbench/sources",
             Workbench.taxon_path([tree.subgenus.name]),
             Workbench.species_path(species.scientific_name, {:part, "leaf"})
           ] do
@@ -604,8 +605,7 @@ defmodule OaksWeb.WorkbenchLiveTest do
         )
 
       jeff =
-        Oaks.Sources.get_source_by_kind("jeff_research") ||
-          source_fixture(name: "Jeff Clark (field research)", kind: "jeff_research")
+        jeff_research_fixture()
 
       other = source_fixture(name: "Sibley #{System.unique_integer([:positive])}", kind: "book")
 

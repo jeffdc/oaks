@@ -57,7 +57,13 @@ defmodule Oaks.ImportTest do
   end
 
   defp source!(name) do
-    {:ok, source} = Sources.create_source(%{source_type: "book", kind: "book", name: name})
+    {:ok, source} =
+      Sources.create_source(editor_scope_fixture(), %{
+        source_type: "book",
+        kind: "book",
+        name: name
+      })
+
     source
   end
 

@@ -5,9 +5,11 @@ defmodule Oaks.Sources do
   Provides functions for querying data sources and species-source
   junction records.
 
-  A species' source rows are written in the workbench
-  (docs/facts-expansion/workbench-editing-step1.md): each write takes the
-  scope first and refuses without an editor's. Oak Compendium's text is
+  Sources and a species' source rows are written in the workbench
+  (docs/facts-expansion/workbench-editing-step1.md and step3.md): each
+  write takes the scope first and refuses without an editor's. The site's
+  own two sources, Oak Compendium and Jeff's research (`Source.own?/1`),
+  keep their kind and are never deleted. Oak Compendium's text is
   written as sections, so its row is never created or deleted here and its
   ten text fields never change; its common names, URL and preferred flag
   do. A species has at most one preferred row: setting one clears the
@@ -56,7 +58,7 @@ defmodule Oaks.Sources do
         name: s.name,
         description: s.description,
         author: s.author,
-        year: s.year,
+        authored_date: s.authored_date,
         url: s.url,
         species_count: count(ss.id)
       }
@@ -97,6 +99,17 @@ defmodule Oaks.Sources do
       select: sp
     )
     |> Repo.all()
+  end
+
+  @doc """
+  How many species rows each source has, keyed by source id; a source with
+  none is absent.
+  """
+  @spec count_rows_by_source() :: %{integer() => pos_integer()}
+  def count_rows_by_source do
+    from(ss in SpeciesSource, group_by: ss.source_id, select: {ss.source_id, count(ss.id)})
+    |> Repo.all()
+    |> Map.new()
   end
 
   @doc """
@@ -290,47 +303,75 @@ defmodule Oaks.Sources do
   # -- Mutations --
 
   @doc """
-  Creates a new source with the given attributes.
+  Creates a new source, for an editor's `scope`.
   """
-  @spec create_source(map()) :: {:ok, Source.t()} | {:error, Ecto.Changeset.t()}
-  def create_source(attrs) do
-    %Source{}
-    |> Source.changeset(attrs)
-    |> Repo.insert()
+  @spec create_source(Scope.t() | nil, map()) ::
+          {:ok, Source.t()} | {:error, :unauthorized | Ecto.Changeset.t()}
+  def create_source(scope, attrs) do
+    with :ok <- Scope.require_editor(scope) do
+      %Source{}
+      |> Source.changeset(attrs)
+      |> Repo.insert()
+    end
   end
 
   @doc """
-  Updates a source with the given attributes.
+  Updates a source, for an editor's `scope`. The site's own two keep their
+  kind: the site finds each by it.
   """
-  @spec update_source(Source.t(), map()) :: {:ok, Source.t()} | {:error, Ecto.Changeset.t()}
-  def update_source(%Source{} = source, attrs) do
-    source
-    |> Source.changeset(attrs)
-    |> Repo.update()
+  @spec update_source(Scope.t() | nil, Source.t(), map()) ::
+          {:ok, Source.t()} | {:error, :unauthorized | Ecto.Changeset.t()}
+  def update_source(scope, %Source{} = source, attrs) do
+    with :ok <- Scope.require_editor(scope) do
+      source
+      |> Source.changeset(attrs)
+      |> keep_own_kind(source)
+      |> Repo.update()
+    end
+  end
+
+  defp keep_own_kind(changeset, source) do
+    if Source.own?(source) and Ecto.Changeset.changed?(changeset, :kind) do
+      Ecto.Changeset.add_error(
+        changeset,
+        :kind,
+        "can't change: the site finds #{Source.kind_label(source.kind)} by its kind"
+      )
+    else
+      changeset
+    end
   end
 
   @doc """
-  Deletes a source. Returns an error changeset while species have data from
-  it (and so names, which need it), or it makes claims (`Oaks.Claims`) or
-  has sections (`Oaks.Sections`).
+  Deletes a source, for an editor's `scope`. Returns an error changeset
+  for the site's own two, and while species have data from it (and so
+  names, which need it), or it makes claims (`Oaks.Claims`) or has
+  sections (`Oaks.Sections`).
   """
-  @spec delete_source(Source.t()) :: {:ok, Source.t()} | {:error, Ecto.Changeset.t()}
-  def delete_source(%Source{} = source) do
-    Repo.transaction(fn ->
-      cond do
-        Repo.exists?(from(ss in SpeciesSource, where: ss.source_id == ^source.id)) ->
-          refuse_delete(source, "has species data")
+  @spec delete_source(Scope.t() | nil, Source.t()) ::
+          {:ok, Source.t()} | {:error, :unauthorized | Ecto.Changeset.t()}
+  def delete_source(scope, %Source{} = source) do
+    with :ok <- Scope.require_editor(scope),
+         do: Repo.transaction(fn -> delete_unused(source) end)
+  end
 
-        Claims.from_source?(source.id) ->
-          refuse_delete(source, "has claims")
+  defp delete_unused(source) do
+    cond do
+      Source.own?(source) ->
+        refuse_delete(source, "is the site's own source")
 
-        Sections.from_source?(source.id) ->
-          refuse_delete(source, "has sections")
+      Repo.exists?(from(ss in SpeciesSource, where: ss.source_id == ^source.id)) ->
+        refuse_delete(source, "has species data")
 
-        true ->
-          delete_or_rollback(source)
-      end
-    end)
+      Claims.from_source?(source.id) ->
+        refuse_delete(source, "has claims")
+
+      Sections.from_source?(source.id) ->
+        refuse_delete(source, "has sections")
+
+      true ->
+        delete_or_rollback(source)
+    end
   end
 
   defp refuse_delete(source, message) do
@@ -494,7 +535,7 @@ defmodule Oaks.Sources do
       name: source.name,
       description: source.description,
       author: source.author,
-      year: source.year,
+      year: Source.authored_year(source),
       url: source.url,
       isbn: source.isbn,
       doi: source.doi,
