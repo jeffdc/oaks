@@ -1,6 +1,6 @@
 # Source extraction
 
-How a source's prose becomes claims: a general, repeatable tool Jeff runs with an agent, outside the app, for every source he has and every new one he gets. Planned with Jeff on 2026-12-09. **Status:** draft, nothing built.
+How a source's prose becomes claims: a general, repeatable tool Jeff runs with an agent, outside the app, for every source he has and every new one he gets. Planned with Jeff on 2026-12-09. **Status:** draft; built on the integration branch `workbench-2` with the [editing move](workbench-editing-plan.md), deployed together.
 
 Entering a source means extracting its facts into claims ([species model](species-model.md), Jeff, 2026-12-08). The first sources through it are those whose prose the site already holds (Oaks of the World, Sibley, Sargent) and the spreadsheet cells whose words the step 1 load couldn't parse. The public site keeps showing a source's text until a species' facts replace it.
 
