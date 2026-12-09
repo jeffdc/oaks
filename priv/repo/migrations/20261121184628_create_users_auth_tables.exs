@@ -6,7 +6,7 @@ defmodule Oaks.Repo.Migrations.CreateUsersAuthTables do
   # recovery codes. See Oaks.Accounts.
   def change do
     create table(:users) do
-      add :email, :string, null: false, collate: :nocase
+      add :email, :string, null: false, collation: :nocase
       # Both stay null until the user finishes setup from a setup link.
       add :hashed_password, :string
       # Encrypted with the login encryption key (Oaks.Accounts.SecretBox).
