@@ -1,0 +1,7 @@
+{
+ "slug": "oaks-of-the-world",
+ "description": "Oaks of the World (oaksoftheworld.fr): fields of semicolon clauses, metric units written in the clause.",
+ "source_names": ["Oaks of the World"],
+ "separators": [";"],
+ "default_unit": null
+}

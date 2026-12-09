@@ -1,0 +1,142 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://oakcompendium.org/tools/extract/mapping.schema.json",
+ "title": "One line of mappings.jsonl: the agent's reading of one open clause",
+ "type": "object",
+ "additionalProperties": false,
+ "required": ["clause_id", "text", "made_by", "items"],
+ "properties": {
+  "clause_id": {"type": "string", "minLength": 1, "description": "The clause's id in clauses.jsonl."},
+  "text": {"type": "string", "minLength": 1, "description": "The clause's text, copied exactly from clauses.jsonl, so a stale mapping is caught."},
+  "made_by": {"const": "agent"},
+  "items": {
+   "type": "array",
+   "minItems": 1,
+   "description": "What the clause says, one item per character it describes, theme with no character, or part that is not a trait. Every word of the clause belongs to some item.",
+   "items": {"$ref": "#/$defs/item"}
+  },
+  "note": {"type": "string", "maxLength": 500, "description": "Optional: anything Jeff should know about this reading."}
+ },
+ "$defs": {
+  "item": {
+   "oneOf": [
+    {"$ref": "#/$defs/character_item"},
+    {"$ref": "#/$defs/no_character_item"},
+    {"$ref": "#/$defs/not_a_trait_item"}
+   ]
+  },
+  "character_item": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["kind", "character", "values"],
+   "properties": {
+    "kind": {"const": "character"},
+    "character": {"type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)*$", "description": "An existing character's key (vocabulary-snapshot.json)."},
+    "values": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/value"}}
+   }
+  },
+  "no_character_item": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["kind", "theme", "wording"],
+   "properties": {
+    "kind": {"const": "no_character"},
+    "theme": {"type": "string", "minLength": 1, "maxLength": 60, "pattern": "^[a-z0-9][a-z0-9 ,/'-]*$", "description": "What it is about, lowercase: crown shape, hardiness, growth rate."},
+    "wording": {"type": "string", "minLength": 1, "description": "The words of the clause it covers."},
+    "proposal": {"$ref": "#/$defs/proposal"}
+   }
+  },
+  "not_a_trait_item": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["kind", "reason", "wording"],
+   "properties": {
+    "kind": {"const": "not_a_trait"},
+    "reason": {"enum": ["comparison", "range", "cultivation", "taxonomy", "naming", "abundance", "unclear", "other"]},
+    "wording": {"type": "string", "minLength": 1}
+   }
+  },
+  "proposal": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["character", "values"],
+   "description": "The character the theme would be, and this clause's values on it, so the claims step can use them once Jeff approves it.",
+   "properties": {
+    "character": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["key", "label", "part", "property"],
+     "properties": {
+      "key": {"type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)*$"},
+      "label": {"type": "string", "minLength": 1},
+      "part": {"type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)*$"},
+      "property": {"type": "string", "minLength": 1},
+      "unit": {"enum": ["mm", "cm", "m", "in", "ft", "fraction"]}
+     }
+    },
+    "property": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["name", "kind"],
+     "description": "Only when the property is new.",
+     "properties": {
+      "name": {"type": "string", "minLength": 1},
+      "kind": {"enum": ["categorical", "measure", "count", "presence"]},
+      "unit": {"enum": ["mm", "cm", "m", "in", "ft", "fraction"]},
+      "definition": {"type": "string"}
+     }
+    },
+    "part": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["key", "name"],
+     "description": "Only when the part is new.",
+     "properties": {
+      "key": {"type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)*$"},
+      "name": {"type": "string", "minLength": 1},
+      "parent": {"type": ["string", "null"]}
+     }
+    },
+    "values": {"type": "array", "items": {"$ref": "#/$defs/value"}}
+   }
+  },
+  "value": {
+   "oneOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["term", "wording"],
+     "properties": {
+      "term": {"type": "string", "minLength": 1, "description": "A term name of the character's property; a name the vocabulary lacks is proposed as a new term."},
+      "wording": {"type": "string", "minLength": 1, "description": "The source's words for this value, without qualifiers: 'hairless' for glabrous."},
+      "tags": {"$ref": "#/$defs/tags"}
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["measure", "wording"],
+     "properties": {
+      "measure": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "abs_min": {"type": "number"},
+        "min": {"type": "number"},
+        "max": {"type": "number"},
+        "abs_max": {"type": "number"},
+        "unit": {"enum": ["mm", "cm", "m", "in", "ft", "fraction"]}
+       }
+      },
+      "wording": {"type": "string", "minLength": 1},
+      "tags": {"$ref": "#/$defs/tags"}
+     }
+    }
+   ]
+  },
+  "tags": {
+   "type": "array",
+   "items": {"type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-z0-9][a-z0-9 ,/'()-]*$"}
+  }
+ }
+}

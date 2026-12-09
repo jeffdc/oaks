@@ -1,0 +1,7 @@
+{
+ "slug": "spreadsheet-cells",
+ "description": "The research spreadsheet's cells, as claims' words (adapter b). Jeff typed each in its column's unit, which is the claim's character's.",
+ "source_names": [],
+ "separators": [";"],
+ "default_unit": null
+}
