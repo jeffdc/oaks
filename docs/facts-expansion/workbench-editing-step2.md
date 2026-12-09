@@ -37,7 +37,7 @@ The taxon page gains two blocks in its main column, above and below the section 
 
 `content` becomes editable here: the rendered text as now, and "edit" opening a textarea of its Markdown with Save and Cancel (a long text the public page shows: it saves with a button, not on each pause). Saving stamps `content_updated_at` (`update_taxon/3`), shown in the summary as today. Empty text clears it; the public page then shows nothing for it.
 
-**From `content` to sections** (Jeff's decision; see open question 1). In the textarea, "new section from the selection" makes an Oak Compendium section on this taxon whose text is the selected Markdown, verbatim, as "new section from this" does for material: provenance `site_text_2026_11` (it is the site's text; `sections_provenance` can't take a new value without rebuilding `sections`, which `citations` cascade from), agent text as the taxon's overview section is (its prose is the 2026-11 pass's), after the taxon's other sections, and opened in the editor. The selection must be inside the saved `content` (the handler checks it is a substring, as `Citations.locate/3` checks a quote), so unsaved edits are saved first. `content` itself doesn't change.
+**From `content` to sections** (Jeff's decision 1). In the textarea, "new section from the selection" makes an Oak Compendium section on this taxon whose text is the selected Markdown, verbatim, as "new section from this" does for material: provenance `site_text_2026_11` (it is the site's text; `sections_provenance` can't take a new value without rebuilding `sections`, which `citations` cascade from), agent text as the taxon's overview section is (its prose is the 2026-11 pass's), after the taxon's other sections, and opened in the editor. The selection must be inside the saved `content` (the handler checks it is a substring, as `Citations.locate/3` checks a quote), so unsaved edits are saved first. `content` itself doesn't change.
 
 ### New taxon
 
@@ -111,13 +111,13 @@ Fixtures pass an editor scope. No test reads seed rows.
 3. **The genus** has no Edit or Delete on the public page today, but `/taxonomy/<genus id>/edit` opens the form, which would let its name change. The spec gives the genus author, links and content only.
 4. **`content` already became sections** for all 12 taxa that have it (v1 step 2's load), one whole-text section each. So "build the taxon's sections from it" means reworking those sections at least as much as making new ones (open question 1).
 
-## Open questions for Jeff
+## Decided (Jeff, 2026-12-09)
 
-1. **From `content` to sections.** All 12 taxa with content already have it as one whole-text `overview` section, flagged as agent text. Recommended: "new section from the selection" in the content editor (section 1), as material has, so a passage of the old prose starts a new section; he then trims the overview section. The alternative is "split this section here" in the section editor, cutting the overview section in two at the caret, which keeps one copy of the text. Which, or both?
-2. **A section made from content:** provenance `site_text_2026_11` and agent text as the overview section's (recommended: the CHECK can't take a new provenance without a table rebuild), or `typed` and not agent text (his own prose)?
-3. **Content saves with a button** (recommended, as it did on the site), or on each pause like a section's text?
-4. **New taxon from the index and taxon pages only** (recommended), or also in the Editor menu beside Add species?
-5. **The genus:** author, links and content only (recommended), or its name too?
+1. **From `content` to sections:** "new section from the selection" in the content editor (section 1), as material has; Jeff then trims the overview section. No "split this section here".
+2. **A section made from content** has provenance `site_text_2026_11` and is flagged as agent text, as the overview section is, until he reworks it.
+3. **Content saves with a button.**
+4. **New taxon** from the index and taxon pages only; the Editor menu keeps only Add species.
+5. **The genus:** author, links and content only; its name doesn't change.
 
 ## Not in this step
 
