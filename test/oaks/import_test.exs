@@ -1629,23 +1629,98 @@ defmodule Oaks.ImportTest do
                  action: "merge",
                  id: id,
                  changes: %{
-                   "from" => "acidic",
-                   "into" => %{"name" => "acidic soil"},
+                   "from" => %{"id" => from_id, "name" => "acidic"},
+                   "into" => %{"id" => into_id, "name" => "acidic soil"},
                    "claim_values_moved" => 1,
                    "claim_values_merged" => 0,
                    "term_mappings_moved" => 0,
-                   "narrower_terms_moved" => 0
+                   "narrower_terms_moved" => 0,
+                   "wording_added" => true,
+                   "definition_taken" => false
                  }
                }
              ] = report.records
 
-      assert id == ctx.acidic.id
+      assert id == ctx.acidic.id and from_id == ctx.acidic.id and into_id == ctx.soil.id
       assert Vocabulary.get_term(ctx.acidic.id)
 
       apply!(body)
       assert Vocabulary.get_term(ctx.acidic.id) == nil
       assert [%{term_id: term_id}] = Claims.get_claim(ctx.claim.id).values
       assert term_id == ctx.soil.id
+      assert ["acidic"] == wordings(ctx.soil)
+    end
+
+    defp wordings(term),
+      do: Repo.all(from m in TermMapping, where: m.term_id == ^term.id, select: m.wording)
+
+    test "merges chain in one body, each after the one before", ctx do
+      wet = term_fixture(property_id: ctx.habitat.id, name: "wet soil", position: 2)
+      body = merge_body(ctx, "acidic", "acidic soil")
+      [chained] = merge_body(ctx, "acidic soil", "wet soil")["term_merges"]
+      body = %{"term_merges" => body["term_merges"] ++ [chained]}
+
+      assert %{summary: %{"term_merges" => %{merge: 2}}} = apply!(body)
+      assert Vocabulary.get_term(ctx.acidic.id) == nil
+      assert Vocabulary.get_term(ctx.soil.id) == nil
+      assert [%{term_id: term_id}] = Claims.get_claim(ctx.claim.id).values
+      assert term_id == wet.id
+      assert ["acidic", "acidic soil"] == Enum.sort(wordings(wet))
+    end
+
+    test "a merge into a term an earlier merge deleted fails, and nothing is written", ctx do
+      clay = term_fixture(property_id: ctx.habitat.id, name: "clay", position: 2)
+      [first] = merge_body(ctx, "acidic", "acidic soil")["term_merges"]
+      [second] = merge_body(ctx, "clay", "acidic")["term_merges"]
+      body = %{"term_merges" => [first, second]}
+
+      assert [%{table: "term_merges", index: 1, field: "into_id", message: message}] =
+               errors(body)
+
+      assert message =~ "matches no terms record"
+
+      assert {:error, [_]} = Import.apply(body, hash(body), :crypto.hash(:sha256, "any"))
+      assert Vocabulary.get_term(ctx.acidic.id) && Vocabulary.get_term(clay.id)
+      assert [] == wordings(ctx.soil)
+    end
+
+    test "a merge into a term made in the same body applies as its dry run showed", ctx do
+      body = %{
+        "terms" => [
+          %{
+            "$ref" => "neutral",
+            "property_id" => ctx.habitat.id,
+            "name" => "neutral",
+            "position" => 2
+          }
+        ],
+        "term_merges" => [
+          %{
+            "from_id" => %{"$find" => %{"property_id" => ctx.habitat.id, "name" => "acidic"}},
+            "into_id" => %{"$ref" => "neutral"}
+          }
+        ]
+      }
+
+      {dry, _digest} = dry_run!(body)
+      assert [_term, %{changes: %{"into" => %{"id" => %{"$ref" => "neutral"}}}}] = dry.records
+
+      applied = apply!(body)
+      assert [%{id: neutral_id}, %{action: "merge"}] = applied.records
+      assert [%{term_id: ^neutral_id}] = Claims.get_claim(ctx.claim.id).values
+    end
+
+    test "a merge in a body that fails elsewhere writes nothing", ctx do
+      body =
+        merge_body(ctx, "acidic", "acidic soil")
+        |> Map.put("terms", [%{"property_id" => ctx.habitat.id, "position" => 5}])
+
+      assert [%{table: "terms", field: "name"}] = errors(body)
+      assert {:error, [_]} = Import.apply(body, hash(body), :crypto.hash(:sha256, "any"))
+      assert Vocabulary.get_term(ctx.acidic.id)
+      assert [%{term_id: term_id}] = Claims.get_claim(ctx.claim.id).values
+      assert term_id == ctx.acidic.id
+      assert [] == wordings(ctx.soil)
     end
 
     test "is refused into itself, across properties, or as an update of a row", ctx do
