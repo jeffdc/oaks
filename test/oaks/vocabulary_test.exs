@@ -325,6 +325,97 @@ defmodule Oaks.VocabularyTest do
     end
   end
 
+  describe "merging terms" do
+    setup do
+      habitat = property_fixture()
+      character = character_fixture(property_id: habitat.id)
+
+      [acidic, acidic_soil, very] =
+        for {name, i} <- [{"acidic", 0}, {"acidic soil", 1}, {"very acidic", 2}],
+            do: term_fixture(property_id: habitat.id, name: name, position: i)
+
+      Repo.update!(Ecto.Changeset.change(very, broader_id: acidic.id))
+
+      {:ok, mapping} =
+        Vocabulary.create_term_mapping(%{
+          property_id: habitat.id,
+          wording: "acid",
+          term_id: acidic.id
+        })
+
+      %{
+        scope: editor_scope_fixture(),
+        habitat: habitat,
+        character: character,
+        acidic: acidic,
+        acidic_soil: acidic_soil,
+        very: very,
+        mapping: mapping
+      }
+    end
+
+    defp term_claim(ctx, terms_and_tags) do
+      claim = extracted_claim_fixture(character_id: ctx.character.id)
+
+      for {term, tags} <- terms_and_tags do
+        value = claim_value_fixture(claim_id: claim.id, kind: "term", term_id: term.id)
+
+        for tag <- tags, do: {:ok, _} = Oaks.Claims.add_tag(ctx.scope, value.id, tag)
+      end
+
+      Oaks.Claims.get_claim(claim.id)
+    end
+
+    test "moves values, wordings and narrower terms to the kept term, then deletes the other",
+         ctx do
+      only = term_claim(ctx, [{ctx.acidic, ["often"]}])
+      both = term_claim(ctx, [{ctx.acidic_soil, ["rarely"]}, {ctx.acidic, ["rarely", "locally"]}])
+
+      assert {:ok, merge} = Vocabulary.merge_terms(ctx.scope, ctx.acidic.id, ctx.acidic_soil.id)
+
+      assert %{values_moved: 1, values_merged: 1, mappings: 1, narrower: 1} = merge
+      assert merge.old.id == ctx.acidic.id and merge.kept.id == ctx.acidic_soil.id
+      assert Vocabulary.get_term(ctx.acidic.id) == nil
+
+      shown = fn claim ->
+        for v <- Oaks.Claims.get_claim(claim.id).values,
+            do: {v.term_id, v.tags |> Enum.map(& &1.tag) |> Enum.sort()}
+      end
+
+      assert [{ctx.acidic_soil.id, ["often"]}] == shown.(only)
+      assert [{ctx.acidic_soil.id, ["locally", "rarely"]}] == shown.(both)
+
+      # What the claims say hasn't changed, so neither has whether they were checked.
+      assert Oaks.Claims.get_claim(both.id).checked_at == both.checked_at
+
+      assert Repo.reload!(ctx.mapping).term_id == ctx.acidic_soil.id
+      assert Repo.reload!(ctx.very).broader_id == ctx.acidic_soil.id
+    end
+
+    test "a term narrower than the merged one, kept, has no broader term after", ctx do
+      assert {:ok, %{narrower: 0}} = Vocabulary.merge_terms(ctx.scope, ctx.acidic.id, ctx.very.id)
+      assert Repo.reload!(ctx.very).broader_id == nil
+    end
+
+    test "is refused into itself, across properties, for a missing term, or without an editor",
+         ctx do
+      other = term_fixture(property_id: property_fixture().id, name: "acidic")
+
+      assert {:error, "a term can't be merged into itself"} =
+               Vocabulary.merge_terms(ctx.scope, ctx.acidic.id, ctx.acidic.id)
+
+      assert {:error, "acidic and acidic are terms of different properties"} =
+               Vocabulary.merge_terms(ctx.scope, ctx.acidic.id, other.id)
+
+      assert {:error, "no term has id 0"} = Vocabulary.merge_terms(ctx.scope, 0, ctx.acidic.id)
+
+      assert {:error, :unauthorized} =
+               Vocabulary.merge_terms(nil, ctx.acidic.id, ctx.acidic_soil.id)
+
+      assert Vocabulary.get_term(ctx.acidic.id)
+    end
+  end
+
   describe "editing parts and characters from the workbench" do
     setup do
       scope = editor_scope_fixture()

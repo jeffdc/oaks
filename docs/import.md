@@ -55,7 +55,7 @@ A JSON object with one key per table, each a list of records, and an optional `i
 }
 ```
 
-Tables are processed in this order, whatever order the keys are in, and the records of each table in array order: `sources`, `taxa`, `species`, `species_sources`, `names`, `parts`, `properties`, `characters`, `terms`, `term_mappings`, `claims`, `claim_values`, `value_tags`, `materials`, `material_links`, `sections`. A taxon's parent, a species' taxon, parents and names, a part's parent, a term's broader term, a claim's values and their tags and a duplicate material's original must therefore appear before the record that points at them, in the same table or an earlier one. Field names and types are exactly those of the Ecto schemas named below; unknown tables, unknown fields and unknown `$` keys are errors.
+Tables are processed in this order, whatever order the keys are in, and the records of each table in array order: `sources`, `taxa`, `species`, `species_sources`, `names`, `parts`, `properties`, `characters`, `terms`, `term_mappings`, `claims`, `claim_values`, `value_tags`, `materials`, `material_links`, `sections`, and last `term_merges`. A taxon's parent, a species' taxon, parents and names, a part's parent, a term's broader term, a claim's values and their tags and a duplicate material's original must therefore appear before the record that points at them, in the same table or an earlier one. Field names and types are exactly those of the Ecto schemas named below; unknown tables, unknown fields and unknown `$` keys are errors.
 
 ### Tables and fields
 
@@ -78,13 +78,15 @@ Tables are processed in this order, whatever order the keys are in, and the reco
 
 Names are rows, not list fields: send one record per synonym or common name, in the order they should show (`position`).
 
+- `term_merges` (`Oaks.Vocabulary.TermMerge`; not a table): `from_id` and `into_id` (required), two terms of the same property. Each record merges the near-duplicate `from_id` into `into_id` and deletes it (`Oaks.Vocabulary.merge_terms/3`): its claim values move to the kept term, a claim that already holds the kept term keeps that value with the other's tags added, and its term mappings and narrower terms point at the kept term. The claims aren't marked checked or unchecked, since what they say hasn't changed. A merge record has no `id` or `$find`; find the terms by property and name, `{"$find": {"property_id": 27, "name": "acidic"}}`. Merges run after every other table, in array order, so one can follow another (`a` into `b`, then `b` into `c`).
+
 ### Create or update
 
 - A record with neither `id` nor `$find` creates a row.
 - `"id": 12` updates the existing row with that id.
 - `"$find": {"field": value, ...}` updates the one existing row whose fields equal those values. Matching no row or more than one is an error.
 
-An update changes only the fields you give. If they already have those values, the record is reported as `unchanged` and nothing is written. There is no upsert and no delete.
+An update changes only the fields you give. If they already have those values, the record is reported as `unchanged` and nothing is written. There is no upsert, and no delete except a term merge (`term_merges`).
 
 Renames are refused: an update can't change a species' `scientific_name`, a taxon's `name` or `level`, a part's or character's `key`, a property's `kind`, a character's or term's `property_id`, a material's `text` or `external_key`, a claim's `character_id` (its values were checked against it; make the claim again on the right character), a claim value's `claim_id`, a link's `material_id`, or a section's `external_key`, `source_id`, `species_id`, `taxon_id`, `kind` or `provenance`. Rename species and taxa in the app; a part's or character's key never changes once set, and nor does a material's text.
 
@@ -115,14 +117,14 @@ A dry run (200):
 }
 ```
 
-Creates list the fields they set; a foreign key to a record in the body shows as `{"$ref": "name"}`. Updates list each changed field's `from` and `to`, except in `materials` and `material_links`, whose updates list only `to`: the report never shows material's stored values. An apply (200) returns the same report with `"status": "applied"` and the `id` of every created row.
+Creates list the fields they set; a foreign key to a record in the body shows as `{"$ref": "name"}`. A term merge is counted under `merge` (`"term_merges": {"merge": 2}`), with `"action": "merge"`, the merged term's `id`, and as its changes the term merged (`from`), the term kept (`into`, its `id` and `name`) and how many claim values moved, were merged into one their claim had, and how many term mappings and narrower terms moved. Updates list each changed field's `from` and `to`, except in `materials` and `material_links`, whose updates list only `to`: the report never shows material's stored values. An apply (200) returns the same report with `"status": "applied"` and the `id` of every created row.
 
 Errors (422) list every problem found, one entry per message, and nothing is written:
 
 ```json
 {"errors": [
   {"table": "species", "index": 1, "ref": null, "field": "conservation_status", "message": "is invalid"},
-  {"table": null, "index": null, "ref": null, "field": null, "message": "\"articles\" is not a table the import accepts (sources, taxa, species, species_sources, names, parts, properties, characters, terms, term_mappings, claims, claim_values, value_tags, materials, material_links, sections)"}
+  {"table": null, "index": null, "ref": null, "field": null, "message": "\"articles\" is not a table the import accepts (sources, taxa, species, species_sources, names, parts, properties, characters, terms, term_mappings, claims, claim_values, value_tags, materials, material_links, sections, term_merges)"}
 ]}
 ```
 

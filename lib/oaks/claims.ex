@@ -431,6 +431,52 @@ defmodule Oaks.Claims do
   # -- Writing values and tags --
 
   @doc """
+  Moves every value of term `old_id` to term `kept_id`, for a merge of the
+  two (`Oaks.Vocabulary.merge_terms/3`), in the caller's transaction. A
+  claim that already holds the kept term keeps that value, which takes the
+  other's tags, and loses the other. The claims aren't touched: what they
+  say hasn't changed, so neither has whether Jeff checked them. Returns how
+  many values moved, and how many were folded into one their claim had.
+  """
+  @spec retarget_term(integer(), integer()) :: %{
+          moved: non_neg_integer(),
+          merged: non_neg_integer()
+        }
+  def retarget_term(old_id, kept_id) do
+    values = Repo.all(from(v in ClaimValue, where: v.term_id == ^old_id, preload: :tags))
+    claim_ids = Enum.map(values, & &1.claim_id)
+
+    kept =
+      from(v in ClaimValue, where: v.term_id == ^kept_id and v.claim_id in ^claim_ids)
+      |> Repo.all()
+      |> Map.new(&{&1.claim_id, &1})
+
+    Enum.reduce(values, %{moved: 0, merged: 0}, fn value, counts ->
+      case kept[value.claim_id] do
+        nil ->
+          Repo.update_all(from(v in ClaimValue, where: v.id == ^value.id),
+            set: [term_id: kept_id]
+          )
+
+          %{counts | moved: counts.moved + 1}
+
+        keep ->
+          fold_value(value, keep)
+          %{counts | merged: counts.merged + 1}
+      end
+    end)
+  end
+
+  # A merged term's value on a claim that holds the kept one too: its tags
+  # go to the kept value, and it goes.
+  defp fold_value(value, keep) do
+    for tag <- value.tags,
+        do: Repo.insert!(%ValueTag{claim_value_id: keep.id, tag: tag.tag}, on_conflict: :nothing)
+
+    Repo.delete!(value)
+  end
+
+  @doc """
   Adds a value to a claim, after its others: it must fit the claim's
   character and, with the others, make several terms, or one measure, or
   one relative value (a relative one names a hybrid's parents: `t:value_opts/0`).

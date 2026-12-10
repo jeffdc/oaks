@@ -1600,4 +1600,70 @@ defmodule Oaks.ImportTest do
       assert [%{field: "lock_version", message: "is not a field of sections"}] = errors(locked)
     end
   end
+
+  describe "term merges" do
+    setup do
+      habitat = property_fixture()
+      character = character_fixture(property_id: habitat.id)
+      acidic = term_fixture(property_id: habitat.id, name: "acidic", position: 0)
+      soil = term_fixture(property_id: habitat.id, name: "acidic soil", position: 1)
+      claim = extracted_claim_fixture(character_id: character.id)
+      claim_value_fixture(claim_id: claim.id, kind: "term", term_id: acidic.id)
+      %{habitat: habitat, acidic: acidic, soil: soil, claim: claim}
+    end
+
+    defp merge_body(ctx, from, into) do
+      term = fn name -> %{"$find" => %{"property_id" => ctx.habitat.id, "name" => name}} end
+      %{"term_merges" => [%{"from_id" => term.(from), "into_id" => term.(into)}]}
+    end
+
+    test "a dry run reports what moves and keeps the term; the apply merges it", ctx do
+      body = merge_body(ctx, "acidic", "acidic soil")
+      {report, _digest} = dry_run!(body)
+
+      assert report.summary == %{"term_merges" => %{merge: 1}}
+
+      assert [
+               %{
+                 table: "term_merges",
+                 action: "merge",
+                 id: id,
+                 changes: %{
+                   "from" => "acidic",
+                   "into" => %{"name" => "acidic soil"},
+                   "claim_values_moved" => 1,
+                   "claim_values_merged" => 0,
+                   "term_mappings_moved" => 0,
+                   "narrower_terms_moved" => 0
+                 }
+               }
+             ] = report.records
+
+      assert id == ctx.acidic.id
+      assert Vocabulary.get_term(ctx.acidic.id)
+
+      apply!(body)
+      assert Vocabulary.get_term(ctx.acidic.id) == nil
+      assert [%{term_id: term_id}] = Claims.get_claim(ctx.claim.id).values
+      assert term_id == ctx.soil.id
+    end
+
+    test "is refused into itself, across properties, or as an update of a row", ctx do
+      assert [%{table: "term_merges", message: "a term can't be merged into itself"}] =
+               errors(merge_body(ctx, "acidic", "acidic"))
+
+      other = term_fixture(property_id: property_fixture().id, name: "acidic soil")
+      across = %{"term_merges" => [%{"from_id" => ctx.acidic.id, "into_id" => other.id}]}
+
+      assert [%{message: "acidic and acidic soil are terms of different properties"}] =
+               errors(across)
+
+      as_update = %{"term_merges" => [%{"id" => 1, "from_id" => 1, "into_id" => 2}]}
+
+      assert [%{message: "a merge updates no row: give from_id and into_id alone"}] =
+               errors(as_update)
+
+      assert Vocabulary.get_term(ctx.acidic.id)
+    end
+  end
 end
