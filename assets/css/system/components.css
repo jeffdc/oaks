@@ -2125,6 +2125,92 @@
   }
   .oc-title-sub a { color: var(--color-ink); }
 
+  /* Trait rows (DesignComponents.trait_rows): Oak Compendium's
+     conclusions for one part. The part's label in the subhead voice, then
+     a 132px trait name beside its values on hairlines: the values in the
+     frame face with lining figures, comma-separated, each value's tags in
+     small ink-3, the certainty word in ink-3 capitals after them, the
+     note under them in the serif. One column on phones. */
+  .oc-traits + .oc-traits { margin-top: var(--spacing-s5); }
+  .oc-traits-label {
+    margin: 0;
+    padding-bottom: var(--spacing-s1);
+    font: 800 13px/1.3 var(--font-frame);
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--color-ink);
+  }
+  .oc-traits ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .oc-trait {
+    display: grid;
+    grid-template-columns: 132px minmax(0, 1fr);
+    align-items: baseline;
+    gap: 2px var(--spacing-s4);
+    padding: var(--spacing-s2) 0;
+    border-bottom: 1px solid var(--color-rule);
+  }
+  .oc-trait:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+  .oc-trait-name {
+    font: 600 14px/1.45 var(--font-frame);
+    color: var(--color-ink-2);
+  }
+  .oc-trait-values {
+    font: 700 15px/1.45 var(--font-frame);
+    color: var(--color-ink);
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+  /* Each value, and each part of one, is a flex item, so the template's
+     whitespace never sets a space before a tag or a comma; the comma ends
+     the value before it. */
+  .oc-trait-run {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+  }
+  .oc-trait-value {
+    display: inline-flex;
+    align-items: baseline;
+  }
+  .oc-trait-value:not(:last-child) { margin-right: 0.35em; }
+  .oc-trait-value:not(:last-child)::after { content: ","; }
+  .oc-trait-tag {
+    margin-left: 0.35em;
+    font: 500 13px/1 var(--font-frame);
+    color: var(--color-ink-3);
+  }
+  .oc-trait-certainty {
+    margin-left: var(--spacing-s3);
+    font: 700 11px/1 var(--font-frame);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-ink-3);
+    white-space: nowrap;
+  }
+  .oc-trait-note {
+    grid-column: 2;
+    max-width: 62ch;
+    margin: 2px 0 0;
+    font: 400 16px/1.55 var(--font-serif);
+    color: var(--color-ink-2);
+    white-space: pre-line;
+    font-variant-numeric: oldstyle-nums proportional-nums;
+  }
+  @media (max-width: 760px) {
+    .oc-trait {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+    }
+    .oc-trait-name { font-size: 13px; }
+    .oc-trait-note { grid-column: 1; }
+  }
+
   /* ---------------------------------------------------------------------
      Figures. The font shorthand above resets font-variant-numeric, so the
      Two Figures Rule is restated last: lining tabular figures for table

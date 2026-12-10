@@ -1834,4 +1834,83 @@ defmodule OaksWeb.DesignComponents do
     </p>
     """
   end
+
+  @doc """
+  Renders Oak Compendium's conclusions for one part of the plant (DESIGN.md,
+  Ruled Lists: the distinguishing-trait row, in its plain first form): the
+  part's label in the subhead voice, then one row per character on
+  hairlines, a 132px trait name beside its values. A row's inner block is
+  its values, each a `trait_value/1`, in the frame face with lining
+  figures, comma-separated; then its certainty word in small ink-3
+  capitals (none when sure or unset); then its note under the values, in
+  the serif, as plain text with its line breaks. On phones each row is one
+  column, the name above its values.
+
+  A switched species' Traits field holds one per root part, in part order.
+
+  ## Examples
+
+      <.trait_rows id="traits-leaf" label="Leaf">
+        <:row name="Length"><.trait_value>(2) 5–10 (15) cm</.trait_value></:row>
+        <:row name="Shape">
+          <.trait_value>obovate</.trait_value>
+          <.trait_value tags={["often"]}>spatulate</.trait_value>
+        </:row>
+        <:row name="Lower surface: domatia" certainty="probable" note="Not diagnostic.">
+          <.trait_value like="shumardii" />
+        </:row>
+      </.trait_rows>
+  """
+  attr :id, :string, default: nil
+  attr :label, :string, required: true, doc: "the part's name, such as Leaf"
+
+  slot :row, required: true, doc: "one character's conclusion; its inner block is its values" do
+    attr :name, :string, required: true, doc: "the trait's name, such as Lobes per side"
+    attr :certainty, :string, doc: "the certainty word (probable, tentative, unconfirmed)"
+    attr :note, :string, doc: "the note: plain text, its line breaks kept"
+  end
+
+  def trait_rows(assigns) do
+    ~H"""
+    <div id={@id} class="oc-traits">
+      <h4 class="oc-traits-label">{@label}</h4>
+      <ul>
+        <li :for={row <- @row} class="oc-trait">
+          <span class="oc-trait-name">{row.name}</span>
+          <span class="oc-trait-values">
+            <span class="oc-trait-run">{render_slot(row)}</span>
+            <span :if={row[:certainty]} class="oc-trait-certainty">{row[:certainty]}</span>
+          </span>
+          <p :if={row[:note]} class="oc-trait-note">{row[:note]}</p>
+        </li>
+      </ul>
+    </div>
+    """
+  end
+
+  @doc """
+  Renders one value in a `trait_rows/1` row: a term or a measure ("(2)
+  3–4 (5) cm") as its inner block, plain text; or, with `like`, a hybrid's
+  value like one parent, "like Q. rubra" (the name as `sci_name/1`). Its
+  tags follow it in small ink-3. The value is one inline flex box, so the
+  template's whitespace never stands before its tags or its comma.
+
+  ## Examples
+
+      <.trait_value tags={["in age"]}>furrowed</.trait_value>
+      <.trait_value like="shumardii" tags={["often"]} />
+  """
+  attr :tags, :list, default: [], doc: "the value's tags, such as often or in age"
+  attr :like, :string, default: nil, doc: "the parent a hybrid's value is like"
+  slot :inner_block
+
+  def trait_value(assigns) do
+    ~H"""
+    <span class="oc-trait-value">
+      <span :if={@like}>like <.sci_name name={@like} abbreviate weight="regular" /></span>
+      {if !@like, do: render_slot(@inner_block)}
+      <span :for={tag <- @tags} class="oc-trait-tag">{tag}</span>
+    </span>
+    """
+  end
 end
