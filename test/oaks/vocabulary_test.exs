@@ -9,7 +9,7 @@ defmodule Oaks.VocabularyTest do
 
   alias Oaks.Repo
   alias Oaks.Vocabulary
-  alias Oaks.Vocabulary.{Character, Part, Property}
+  alias Oaks.Vocabulary.{Character, Part, Property, TermMapping}
 
   doctest Oaks.Vocabulary
 
@@ -282,7 +282,14 @@ defmodule Oaks.VocabularyTest do
 
       assert {:ok, %{id: id}} = Vocabulary.add_term(scope, property.id, "Sparse")
       assert id == sparse.id
-      assert ["glabrous", "sparse"] == Enum.map(Vocabulary.list_terms(property.id), & &1.name)
+      # The same name as the picker's (same_name?/2): spacing and hyphens too.
+      assert {:ok, %{id: ^id}} = Vocabulary.add_term(scope, property.id, " SPARSE ")
+      {:ok, very} = Vocabulary.add_term(scope, property.id, "very-sparse")
+      assert {:ok, %{id: very_id}} = Vocabulary.add_term(scope, property.id, "very  sparse")
+      assert very_id == very.id
+
+      assert ["glabrous", "sparse", "very-sparse"] ==
+               Enum.map(Vocabulary.list_terms(property.id), & &1.name)
 
       assert {:error, :unauthorized} = Vocabulary.add_term(nil, property.id, "hairy")
     end
@@ -395,6 +402,51 @@ defmodule Oaks.VocabularyTest do
     test "a term narrower than the merged one, kept, has no broader term after", ctx do
       assert {:ok, %{narrower: 0}} = Vocabulary.merge_terms(ctx.scope, ctx.acidic.id, ctx.very.id)
       assert Repo.reload!(ctx.very).broader_id == nil
+    end
+
+    test "a kept term narrower at any depth takes the merged one's place, with no cycle", ctx do
+      top = term_fixture(property_id: ctx.habitat.id, name: "soil", position: 3)
+      Repo.update!(Ecto.Changeset.change(ctx.acidic, broader_id: top.id))
+      grandchild = term_fixture(property_id: ctx.habitat.id, name: "pH 4", position: 4)
+      Repo.update!(Ecto.Changeset.change(grandchild, broader_id: ctx.very.id))
+
+      # soil > acidic > very acidic > pH 4, and pH 4 is kept.
+      assert {:ok, %{narrower: 1}} =
+               Vocabulary.merge_terms(ctx.scope, ctx.acidic.id, grandchild.id)
+
+      # soil > pH 4 > very acidic.
+      assert Repo.reload!(grandchild).broader_id == top.id
+      assert Repo.reload!(ctx.very).broader_id == grandchild.id
+    end
+
+    test "the merged name becomes a wording of the kept term, which takes its definition", ctx do
+      Repo.update!(Ecto.Changeset.change(ctx.acidic, definition: "pH below 7"))
+
+      assert {:ok, %{wording_added: true, definition_taken: true}} =
+               Vocabulary.merge_terms(ctx.scope, ctx.acidic.id, ctx.acidic_soil.id)
+
+      kept = Vocabulary.get_term(ctx.acidic_soil.id)
+      assert kept.definition == "pH below 7"
+
+      wordings =
+        Repo.all(from m in TermMapping, where: m.term_id == ^kept.id, select: m.wording)
+
+      assert Enum.sort(wordings) == ["acid", "acidic"]
+
+      # A wording the property maps already is left alone, as is a definition.
+      {:ok, _} =
+        Vocabulary.create_term_mapping(%{
+          property_id: ctx.habitat.id,
+          wording: "Acidic Soil",
+          term_id: ctx.very.id
+        })
+
+      Repo.update!(Ecto.Changeset.change(ctx.very, definition: "pH below 5"))
+
+      assert {:ok, %{wording_added: false, definition_taken: false}} =
+               Vocabulary.merge_terms(ctx.scope, ctx.acidic_soil.id, ctx.very.id)
+
+      assert Vocabulary.get_term(ctx.very.id).definition == "pH below 5"
     end
 
     test "is refused into itself, across properties, for a missing term, or without an editor",

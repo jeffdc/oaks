@@ -19,6 +19,7 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
   alias Oaks.Vocabulary
   alias OaksWeb.Workbench
   alias OaksWeb.Workbench.Keys
+  alias OaksWeb.Workbench.Writes
 
   # An astral character and a combining accent before the passage, so the
   # browser's offset (UTF-16) and the stored one (codepoints) differ.
@@ -220,10 +221,21 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
       assert has_element?(view, ~s|[role="option"][aria-selected="true"]|, "glabrous")
       assert has_element?(view, ~s|[role="option"]|, "Add 'a' as a new term…")
 
-      render_hook(view, "wb:pick_move", %{"picker" => input, "by" => 1})
+      # A move sent before the picker shows what it was typed after is dropped.
+      render_hook(view, "wb:pick_move", %{"picker" => input, "by" => 1, "query" => "ai"})
+      assert has_element?(view, ~s|[role="option"][aria-selected="true"]|, "glabrous")
+
+      render_hook(view, "wb:pick_move", %{"picker" => input, "by" => 1, "query" => "a "})
       assert has_element?(view, ~s|[role="option"][aria-selected="true"]|, "hairy")
 
-      # Enter blurs the input first: the options hide, the highlight stays.
+      assert has_element?(
+               view,
+               ~s|[id="#{input}"][aria-expanded="true"][aria-activedescendant="#{input}-option-1"]|
+             )
+
+      assert has_element?(view, ~s|[id="#{input}-option-1"][aria-selected="true"]|)
+
+      # Esc: the options hide, the highlight stays for Enter.
       render_hook(view, "wb:pick_close", %{"picker" => input})
       refute has_element?(view, ~s|[role="listbox"]|)
       view |> form(picker, %{"term" => "a"}) |> render_submit()
@@ -231,6 +243,48 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
       assert id == ctx.hairy.id
       refute has_element?(view, ~s|[role="listbox"]|)
       refute has_element?(view, ~s|[data-picker-input][value]|)
+      # The page can't empty a focused input: the hook does.
+      assert_push_event(view, "picker:clear", %{id: ^input})
+
+      assert has_element?(
+               view,
+               ~s|[id="#{input}"][aria-expanded="false"]:not([aria-activedescendant])|
+             )
+    end
+
+    test "an option clicked sends itself, whatever the options are by then", ctx do
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+      picker = "#term-picker-conclusion-leaf\\.vestiture"
+      input = "term-input-conclusion-leaf.vestiture"
+
+      view |> form(picker, %{"term" => "a"}) |> render_change()
+      view |> element(~s|[role="option"]|, "Add 'a' as a new term") |> render_click()
+      assert has_element?(view, "#term-offer", "Add 'a'")
+      assert conclusion(ctx, ctx.hairs) == nil
+
+      view |> form(picker, %{"term" => "a"}) |> render_change()
+      view |> element(~s|[role="option"]|, "hairy") |> render_click()
+      assert [%{term_id: id}] = conclusion(ctx, ctx.hairs).values
+      assert id == ctx.hairy.id
+      assert_push_event(view, "picker:clear", %{id: ^input})
+    end
+
+    test "leaving the input drops the query its debounce flushes until it is focused", ctx do
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+      picker = "#term-picker-conclusion-leaf\\.vestiture"
+      input = "term-input-conclusion-leaf.vestiture"
+
+      render_hook(view, "wb:pick_close", %{"picker" => input, "blur" => true})
+      view |> form(picker, %{"term" => "hai"}) |> render_change()
+      refute has_element?(view, ~s|[role="listbox"]|)
+
+      render_hook(view, "wb:pick_focus", %{"picker" => input})
+      view |> form(picker, %{"term" => "hai"}) |> render_change()
+      assert has_element?(view, ~s|[role="option"]|, "hairy")
+
+      # Any other picker event is ignored.
+      render_hook(view, "wb:pick_nothing", %{})
+      assert has_element?(view, ~s|[role="option"]|, "hairy")
     end
 
     test "a new term is offered, never added by Enter, with the close ones to pick first", ctx do
@@ -246,6 +300,11 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
       assert has_element?(view, ~s|[data-picker-input][value="glabrouss"]|)
       assert has_element?(view, "#term-offer", "Add 'glabrouss' anyway to vestiture's terms")
 
+      # A second Enter offers it again.
+      view |> form(picker, %{"term" => "glabrouss"}) |> render_submit()
+      assert has_element?(view, "#term-offer", "Add 'glabrouss' anyway")
+      refute has_element?(view, ~s|[data-field-error="term"]|)
+
       view
       |> element(~s|#term-offer button[phx-click="w:term_pick"]|, "glabrous")
       |> render_click()
@@ -255,7 +314,7 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
       assert ["glabrous", "hairy"] == Enum.map(Vocabulary.list_terms(ctx.vestiture.id), & &1.name)
       refute has_element?(view, "#term-offer")
 
-      render_hook(view, "wb:pick_move", %{"picker" => input, "to" => "5"})
+      assert_push_event(view, "picker:clear", %{id: ^input})
       view |> form(picker, %{"term" => "glabrouss"}) |> render_submit()
       view |> element("#term-offer button", "Cancel") |> render_click()
       refute has_element?(view, "#term-offer")
@@ -279,6 +338,8 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
       view |> form(picker, %{"value" => "zig"}) |> render_submit()
       assert has_element?(view, "#trait-editor [data-tag]", "zigzaggy")
 
+      view |> form(picker, %{"value" => "zigzagy"}) |> render_submit()
+      assert has_element?(view, "#tag-offer", "Add the tag 'zigzagy' anyway")
       view |> form(picker, %{"value" => "zigzagy"}) |> render_submit()
       assert has_element?(view, "#tag-offer", "Add the tag 'zigzagy' anyway")
       view |> element("#tag-offer button", "Add the tag") |> render_click()
@@ -566,7 +627,46 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
     end
   end
 
+  describe "forged picks" do
+    test "a term of another property, or a tag picker's option, adds nothing", ctx do
+      other = term_fixture(property_id: property_fixture().id, name: "elsewhere", position: 0)
+      claim = conclusion_fixture(species_id: ctx.species.id, character_id: ctx.hairs.id)
+      value = claim_value_fixture(claim_id: claim.id, kind: "term", term_id: ctx.glabrous.id)
+      {:ok, _} = Claims.add_tag(Oaks.AccountsFixtures.editor_scope_fixture(), value.id, "zigzag")
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+      target = "character:leaf.vestiture"
+
+      render_hook(view, "w:term_pick", %{"target" => target, "term_id" => to_string(other.id)})
+      assert has_element?(view, ~s|[data-field-error="term"]|, "isn't a term of this property")
+
+      # The tag picker's options are tags: Enter in the term picker sent
+      # with its id picks none of them.
+      tag_input = "tag-input-#{value.id}"
+      view |> form("#tag-picker-#{value.id}", %{"value" => "zig"}) |> render_change()
+      render_hook(view, "w:term", %{"target" => target, "term" => "zig", "picker" => tag_input})
+      assert has_element?(view, ~s|[data-field-error="term"]|, "type a term")
+
+      assert [%{term_id: id}] = conclusion(ctx, ctx.hairs).values
+      assert id == ctx.glabrous.id
+    end
+  end
+
   describe "two tabs" do
+    test "an offer writes nothing, so nothing is sent to the other tabs", ctx do
+      Phoenix.PubSub.subscribe(
+        Oaks.PubSub,
+        Writes.topic({:species, ctx.species.id})
+      )
+
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+      view |> form(~s|form[phx-submit="w:term"]|, %{"term" => "sparse"}) |> render_submit()
+      assert has_element?(view, "#term-offer")
+      refute_received {Writes, _changed}
+
+      view |> form(~s|form[phx-submit="w:term"]|, %{"term" => "hairy"}) |> render_submit()
+      assert_received {Writes, :claims}
+    end
+
     test "a write in one reloads the other, keeping its panel", ctx do
       {:ok, one, _html} = open(ctx, "leaf.vestiture")
       {:ok, two, _html} = open(ctx, "leaf.vestiture")

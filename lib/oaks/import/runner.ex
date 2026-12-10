@@ -79,13 +79,14 @@ defmodule Oaks.Import.Runner do
   @doc """
   The digest of what a run did: each record's table, index, action, updated
   row id and changes, leaving out the ids of new rows (an apply can get
-  different ones). An apply must produce the digest its dry run did.
+  different ones) and of merged terms (one can be new; its changes name it
+  as the body does). An apply must produce the digest its dry run did.
   """
   @spec plan_digest([result()]) :: binary()
   def plan_digest(results) do
     plan =
       Enum.map(results, fn result ->
-        id = if result.action == :create, do: nil, else: result.id
+        id = if result.action in [:create, :merge], do: nil, else: result.id
         {result.table, result.index, result.action, id, result.changes}
       end)
 
@@ -131,7 +132,7 @@ defmodule Oaks.Import.Runner do
       changeset = changeset(record, row, action, fk_ids)
 
       if Map.has_key?(record.table, :merge),
-        do: merge(changeset, record, state, error),
+        do: merge(changeset, record, fk_shown, state, error),
         else: write(changeset, record, row, action, fk_shown, state, error)
     else
       {:error, errors} -> fail(state, record, errors)
@@ -139,22 +140,26 @@ defmodule Oaks.Import.Runner do
   end
 
   # A term merge (`term_merges`): reported by what it moved, under the
-  # merged term's id.
-  defp merge(%Ecto.Changeset{valid?: false} = changeset, record, state, error),
+  # merged term's id. Its terms show as the body names them, as a write's
+  # foreign keys do, so a term made in the body shows the same in the dry
+  # run and the apply.
+  defp merge(%Ecto.Changeset{valid?: false} = changeset, record, _shown, state, error),
     do: fail(state, record, changeset_errors(changeset, error))
 
-  defp merge(changeset, record, state, error) do
+  defp merge(changeset, record, shown, state, error) do
     %{from_id: from_id, into_id: into_id} = Ecto.Changeset.apply_changes(changeset)
 
     case record.table.merge.(from_id, into_id) do
       {:ok, merged} ->
         changes = %{
-          "from" => merged.old.name,
-          "into" => %{"id" => merged.kept.id, "name" => merged.kept.name},
+          "from" => %{"id" => shown.from_id, "name" => merged.old.name},
+          "into" => %{"id" => shown.into_id, "name" => merged.kept.name},
           "claim_values_moved" => merged.values_moved,
           "claim_values_merged" => merged.values_merged,
           "term_mappings_moved" => merged.mappings,
-          "narrower_terms_moved" => merged.narrower
+          "narrower_terms_moved" => merged.narrower,
+          "wording_added" => merged.wording_added,
+          "definition_taken" => merged.definition_taken
         }
 
         succeed(state, record, from_id, :merge, changes)

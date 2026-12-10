@@ -69,6 +69,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
        claim_editor: nil,
        editing_claim: nil,
        picker: nil,
+       picker_blurred: nil,
        warning: nil,
        record_options: nil,
        properties: nil,
