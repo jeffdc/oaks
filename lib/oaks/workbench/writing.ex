@@ -25,13 +25,16 @@ defmodule Oaks.Workbench.Writing do
 
   @typedoc """
   A row of the fact sheet: one character, with any claim (or, narrowed to
-  a section's kind, with none: `empty`). Oak Compendium's conclusion and
-  its citations as chips when there is one; the other sources' claims,
-  also grouped by value; and the material linked to the character.
+  a section's kind, with none: `empty`). Its title (the navigator's) and
+  label (the character's own, which a value inserted into a section's text
+  is named by); Oak Compendium's conclusion and its citations as chips
+  when there is one; the other sources' claims, also grouped by value; and
+  the material linked to the character.
   """
   @type sheet_row :: %{
           key: String.t(),
           title: String.t(),
+          label: String.t(),
           empty: boolean(),
           conclusion: Workbench.claim_item() | nil,
           chips: [Traits.chip()],
@@ -210,6 +213,7 @@ defmodule Oaks.Workbench.Writing do
     %{
       key: row.key,
       title: Workbench.row_title(row),
+      label: row.label,
       empty: claims == [],
       conclusion: conclusion,
       chips: Traits.chips(workspace, conclusion),
@@ -217,6 +221,56 @@ defmodule Oaks.Workbench.Writing do
       groups: Workbench.group_claims(others),
       material: Enum.filter(workspace.material, &(place in &1.places))
     }
+  end
+
+  @doc """
+  The text a claim inserts into a section's text at the cursor: the
+  trait's name (its character's label, which names its part) and the value
+  the fact sheet shows for the claim, on one line (docs/facts-expansion/
+  section-kinds-plan.md, "Insert at the cursor"); nil for a conclusion with
+  no value yet.
+
+      iex> Oaks.Workbench.Writing.insert_text("leaf length", %{
+      ...>   claim: %{values: [%{}], value_as_written: nil},
+      ...>   shown: "10–20 cm"
+      ...> })
+      "leaf length 10–20 cm"
+
+      iex> Oaks.Workbench.Writing.insert_text("leaf shape", %{
+      ...>   claim: %{values: [], value_as_written: "obovate;\\n  elliptic "},
+      ...>   shown: "obovate;\\n  elliptic "
+      ...> })
+      "leaf shape obovate; elliptic"
+
+      iex> Oaks.Workbench.Writing.insert_text("leaf shape", %{
+      ...>   claim: %{values: [], value_as_written: nil},
+      ...>   shown: "no value yet"
+      ...> })
+      nil
+  """
+  @spec insert_text(String.t(), Workbench.claim_item() | map()) :: String.t() | nil
+  def insert_text(_label, %{claim: %{values: [], value_as_written: written}})
+      when written in [nil, ""],
+      do: nil
+
+  def insert_text(label, %{shown: shown}),
+    do: String.trim(label <> " " <> String.replace(shown, ~r/\s+/u, " "))
+
+  @doc """
+  The text the species' claim `claim_id` inserts into a section's text
+  (`insert_text/2`), named by its character's label; nil when the
+  workspace has no such claim on a character, or it says nothing yet.
+  """
+  @spec insert_text_for(map(), integer()) :: String.t() | nil
+  def insert_text_for(workspace, claim_id) do
+    with %{place: {:character, key}} = item <-
+           Enum.find(Map.get(workspace, :claims, []), &(&1.claim.id == claim_id)),
+         %{label: label} <-
+           Enum.find(workspace.outline, &(&1.type == :character and &1.key == key)) do
+      insert_text(label, item)
+    else
+      _ -> nil
+    end
   end
 
   @doc """

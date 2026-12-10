@@ -89,6 +89,8 @@ defmodule OaksWeb.Workbench.WritingTest do
         )
       )
 
+  defp shape_id(ctx), do: ctx.flora_claim.character_id
+
   defp text_form(view, section, text) do
     view
     |> form("#section-text-form", %{"text" => text})
@@ -456,6 +458,69 @@ defmodule OaksWeb.Workbench.WritingTest do
       assert has_element?(view, "#fact-sheet", "Geographic range has no traits.")
       view |> element("#fact-sheet-view button", "all traits") |> render_click()
       assert sheet_row(view, "bark.color")
+    end
+  end
+
+  describe "inserting a value into the open section" do
+    defp section_cites(section),
+      do:
+        Citations.list_for(%{claims: [], sections: [section.id]})
+        |> Map.get({:section, section.id}, [])
+
+    test "sends the trait and value to the text's caret, and the section cites it once", ctx do
+      {:ok, view, _html} = write(ctx)
+      insert = ~s|[data-sheet-details="leaf.shape"] [data-insert="#{ctx.flora_claim.id}"]|
+
+      view |> element(insert) |> render_click()
+      assert_push_event(view, "section:insert", %{section: id, text: "shape obovate"})
+      assert id == ctx.section.id
+      assert [%{cited_claim_id: cited}] = section_cites(ctx.section)
+      assert cited == ctx.flora_claim.id
+      assert has_element?(view, "#section-editor", "cites: 1")
+
+      view |> element(insert) |> render_click()
+      assert_push_event(view, "section:insert", %{text: "shape obovate"})
+      assert [_] = section_cites(ctx.section)
+
+      # Oak Compendium's conclusion too; the text's hook is there to take it.
+      view
+      |> element(~s|[data-sheet-details="leaf.vestiture"] [data-insert="#{ctx.conclusion.id}"]|)
+      |> render_click()
+
+      assert_push_event(view, "section:insert", %{text: "vestiture hairy"})
+      assert [_, _] = section_cites(ctx.section)
+      assert has_element?(view, ~s|#section-editor textarea[phx-hook="SectionText"]|)
+    end
+
+    test "another species' claim, or one with nothing to say, isn't inserted or cited", ctx do
+      {:ok, view, _html} = write(ctx)
+      empty = conclusion_fixture(species_id: ctx.species.id, character_id: shape_id(ctx))
+
+      for claim <- [claim_fixture(), empty] do
+        render_click(view, "w:section_insert", %{"section" => ctx.section.id, "claim" => claim.id})
+
+        assert has_element?(view, "[data-field-error=cite]")
+      end
+
+      refute_push_event(view, "section:insert", %{})
+      assert section_cites(ctx.section) == []
+      refute has_element?(view, ~s|[data-insert="#{empty.id}"]|)
+    end
+
+    test "with no section open there is nothing to insert into", ctx do
+      species = species_fixture()
+
+      claim_fixture(
+        source_id: ctx.flora.id,
+        species_id: species.id,
+        character_id: shape_id(ctx),
+        value_as_written: "elliptic"
+      )
+
+      {:ok, view, _html} = write(%{ctx | species: species})
+      view |> element(~s|[data-sheet-row="leaf.shape"] button|) |> render_click()
+      assert has_element?(view, ~s|[data-sheet-details="leaf.shape"]|, "elliptic")
+      refute has_element?(view, "[data-insert]")
     end
   end
 

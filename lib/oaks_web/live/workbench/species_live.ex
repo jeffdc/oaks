@@ -500,6 +500,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
             open={@sheet_open}
             folded={@sheet_folded}
             section_kind={@section_editor && @section_editor.section.kind}
+            into={@section_editor && @section_editor.section.id}
             filter={@sheet_filter}
             which={@sheet_which}
             pinned={MapSet.new(@pins, & &1.ref)}

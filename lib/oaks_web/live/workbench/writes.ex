@@ -59,7 +59,7 @@ defmodule OaksWeb.Workbench.Writes do
                    w:claim_update w:claim_create w:extract w:check w:check_source)
 
   @section_events ~w(w:section_add w:section_text w:section_agent w:section_delete
-                     w:section_from_material)
+                     w:section_from_material w:section_insert)
 
   # The species record and its sources' text (docs/facts-expansion/
   # workbench-editing-step1.md); a new species is made from the index.
