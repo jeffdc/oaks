@@ -22,26 +22,27 @@ The starting list is the old site fields (`species_sources`' text columns), whic
 | # | Kind (key) | Label | Traits |
 |---|---|---|---|
 | 1 | `range` | Geographic range | none (ranges wait for the place scheme, [Ranges and maps](ranges-and-maps.md)) |
-| 2 | `growth_habit` | Growth habit | plant: growth form, height, plant size (relative), crown shape, crown density, growth rate; trunk; branch |
-| 3 | `leaves` | Leaves | leaf; plant: leaf-out time, fall color |
-| 4 | `flowers` | Flowers | flower; plant: flowering time |
+| 2 | `growth_habit` | Growth habit | plant: growth form, height, plant size (relative), crown shape, crown density, growth rate; trunk |
+| 3 | `leaves` | Leaves | leaf; plant: fall color |
+| 4 | `flowers` | Flowers | flower |
 | 5 | `fruits` | Fruits (acorns) | acorn |
 | 6 | `bark` | Bark | bark |
-| 7 | `twigs` | Twigs | twig |
+| 7 | `twigs` | Twigs and branches | twig; branch |
 | 8 | `buds` | Buds | bud |
 | 9 | `hardiness_habitat` | Hardiness and habitat | plant: habitat, hardiness, hardiness zones |
-| 10 | `miscellaneous` | Additional information | every trait |
+| 10 | `phenology` | Phenology | plant: leaf-out time, flowering time |
+| 11 | `notes` | Notes | every trait |
 | | `overview` | Overview | taxa only; no traits |
 
-Placements to confirm: trunk and branch under growth habit (or bark and twigs); leaf-out time and fall color under leaves; flowering time under flowers. Whether `miscellaneous` should be renamed (Notes?) now that its label is no longer the old field's.
+Jeff, 2026-12-10: phenology is a new kind, with leaf-out time and flowering time; trunk goes with growth habit; branch goes with twigs, so that kind is "Twigs and branches"; fall color goes with leaves; miscellaneous becomes Notes. Phenology's place in the order, and the "Twigs and branches" label, are for Jeff to confirm.
 
-**Every character belongs somewhere.** A test fails when a character is in no kind but `miscellaneous`: one under a mapped part never is, so only a new plant character needs a decision.
+**Every character belongs somewhere.** A test fails when a character is in no kind but `notes`: one under a mapped part never is, so only a new plant character needs a decision.
 
 ## The data
 
 - **`sections.kind`**, text, not null, one of the keys above. Checked by the changeset, not by a CHECK constraint: SQLite can't change a CHECK without rebuilding the table, and a new kind is a deploy anyway.
 - **One per kind:** unique indexes on `(species_id, kind)` and `(taxon_id, kind)`.
-- **The migration sets `kind` from the section's one tag.** On the production copy of 2026-12-10, all 319 sections have exactly one tag, each an old field name or `overview`, and no species has two of a kind. Sections Jeff has added since, untagged or tagged otherwise, would stop the migration; check a fresh production copy before deploy and settle any by hand in the workbench first.
+- **The migration sets `kind` from the section's one tag,** with `miscellaneous` becoming `notes`; no section starts as `phenology`. On the production copy of 2026-12-10, all 319 sections have exactly one tag, each an old field name or `overview`, and no species has two of a kind. Sections Jeff has added since, untagged or tagged otherwise, would stop the migration; check a fresh production copy before deploy and settle any by hand in the workbench first.
 - **`section_tags` is dropped,** with `Oaks.Sections.SectionTag` (a retirement), `Sections.list_tags/0`, `add_tag/3` and `remove_tag/2`. **`position` is dropped** with `Sections.move/3`: the kind's place in the list orders sections.
 - **`kind` never changes** once a section is made, like its subject and provenance.
 - **The import** takes `kind` on `sections` and loses `section_tags` ([docs/import.md](../import.md)).
@@ -64,7 +65,7 @@ Placements to confirm: trunk and branch under growth habit (or bark and twigs); 
 - each row shows sources' values open, not folded;
 - the filter box and "mine / all sources" still work within it.
 
-**Insert at the cursor.** Each value in the trait list (Oak Compendium's conclusion, or a source's claim) can be inserted into the text where the cursor is, as written in the list ("10–20 cm", "obovate; elliptic"), and the section cites that claim. The text editor keeps its cursor through the insert, and the insert saves like typing.
+**Insert at the cursor.** Each value in the trait list (Oak Compendium's conclusion, or a source's claim) can be inserted into the text where the cursor is, as the trait's name and value ("leaf length 10–20 cm", "leaf shape obovate; elliptic"; Jeff, 2026-12-10), and the section cites that claim. The text editor keeps its cursor through the insert, and the insert saves like typing.
 
 **Draft from traits.** A button on a section assembles its kind's conclusions, in navigator order, into starter text (one line per trait: "Leaf length 10–20 cm."), inserted at the cursor, each line's claim cited. Only conclusions, not sources' claims. Generated words are not Jeff's, so a draft sets the section's "agent text" flag until he marks it reworked.
 
@@ -79,6 +80,5 @@ Each is a piece branch merged into `workbench-2`, or into its successor if `work
 
 ## Open
 
-- The list of kinds, their labels and their traits (above).
+- Phenology's place in the order, and the label "Twigs and branches".
 - Whether the agent text flag is the right mark for a draft, or whether a draft wants its own ("assembled, not yet written").
-- What the inserted text says: the value alone, or the trait's name with it ("leaf length 10–20 cm").
