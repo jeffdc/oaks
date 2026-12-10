@@ -49,8 +49,8 @@ The tab's `:field`s in order:
 
 1. **Common names:** Oak Compendium's (the `names` rows of source 3), as today.
 2. **Its sections**, in Jeff's order (position), one `:field` each. The label is the first tag (table below), and the text is Markdown through `Oaks.Markdown` in `oc-prose`, as today's fields are. A section with blank text doesn't show. The provenance and agent-text flag never show: an agent-assembled section shows as today's text does, and stays on the workbench's problems list (the model).
-3. **Traits:** its conclusions, in vocabulary order, in one `:field` "Traits", grouped by root part (leaf, acorn, bud, twig, bark, flower, plant…, in part order). Each row is a character: its name as the workbench titles it below the root part ("upper surface: vestiture", "cup scale color"), then its values in order, each with its tags; then the certainty word unless it is sure or unset ("probable", "tentative", "unconfirmed"); then the note in serif, as plain text with its line breaks. Values read as the workbench writes them: a term's name; a measure as "(2) 3–4 (5) cm"; a hybrid's relative value as "intermediate between the parents", "beyond the parents" or "like *Q. alba*" (the parent through `<.sci_name>`). A conclusion with no values and no note doesn't show, and a group with no rows doesn't show. Traits come after the sections (decision 3).
-4. **References:** what the entry's conclusions and sections cite that can be public. These are the source of each cited claim, once each, by name (Jeff's research source as "Field research", decision 6; `<.work_title>`, linked to its page on the site), and each cited iNat observation ("iNaturalist observation 123456", linked to iNat). A citation of material shows nothing at all: no quote, no count, no mention. A quote is material text and stays private. The model leaves "which material is ever public" open, and this step makes none public.
+3. **Traits:** its conclusions, in vocabulary order, in one `:field` "Traits", grouped by root part in the vocabulary's part order (`parts.position`: plant, bark, branch, twig, bud, leaf, flower, acorn, trunk today). Each row is a character: its label with the root part's word dropped (decision 9: "Length" under LEAF; "Cup scale color" under ACORN; a label that is only the part's word keeps it), then its values in order on one line, comma-separated (decision 8), each with its tags; then the certainty word unless it is sure or unset ("probable", "tentative", "unconfirmed"); then the note in serif, as plain text with its line breaks. Values read as the workbench writes them: a term's name; a measure as "(2) 3–4 (5) cm"; a hybrid's relative value as "intermediate between the parents", "beyond the parents" or "like *Q. alba*" (the parent through `<.sci_name>`). A conclusion with no values and no note doesn't show, and a group with no rows doesn't show. Traits come after the sections (decision 3).
+4. **References:** what the entry's conclusions and sections cite that can be public. These are the source of each cited claim, once each, by its name (decision 6; `<.work_title>`, linked to its page on the site), sorted by name, then each cited iNat observation ("iNaturalist observation 123456", linked to iNat). A citation of material shows nothing at all: no quote, no count, no mention. A quote is material text and stays private. The model leaves "which material is ever public" open, and this step makes none public.
 
 The tab's icon link and its empty state are as today. A switched species with no common names, sections or traits (the four with no text) reads "No text from Oak Compendium yet.", and the page opens on the next tab with content.
 
@@ -69,7 +69,7 @@ The tab's icon link and its empty state are as today. A switched species with no
 **The page around the tabs** follows the same rule. Each item below is about the tabs shown:
 
 - **Title common name:** the first common name in the shown tabs, in their order (a species not switched skips Oak Compendium's).
-- **Not-covered notice:** it shows unless the species is switched and its entry has a section or a trait. The four empty switched species keep the notice, as today.
+- **Not-covered notice:** it shows unless the species is switched and its entry has a section, a trait or a common name of Oak Compendium's. The four switched species with no text but Oak Compendium common names (× *deamii*, *dumosa*, *parvula*, *wislizeni*) show no notice, as today (decision 11).
 - **Opening tab:** the address's `?source=`, else the first tab with content.
 - **Sources section:** it lists the shown tabs' sources.
 
@@ -222,8 +222,14 @@ Then `workbench-2` ships.
 3. **Traits stand after the sections** in Oak Compendium's tab, grouped by part, then References. The decision page still shows the interleaved alternative for comparison.
 4. **The cut-over is all at once,** by the rule: the 120 species with Oak Compendium preferred switch at the ship, after Jeff reads the cut-over report beside the preview.
 5. **Taxon pages show their sections** in place of `taxa.content` in this pass.
-6. **The research source shows under a neutral label in References:** "Field research", never Jeff's name, following Phase 4's rule that the site doesn't label its own data with his name. The label belongs to the source's kind (`jeff_research`), so it holds if the source is renamed; the public sources pages keep the source's own name until Jeff renames it.
+6. **Jeff's name never labels the research source.** He renamed it "Field Research" in production (2026-12-09, import `rename-field-research-1`), so References shows it by its name like any source, linked to its page; no label is tied to its kind.
 7. **No tag keeps a section off the site:** every section of a switched species shows.
+8. **A trait's values** show on one line, comma-separated.
+9. **A trait's name** drops its root part's word under the part's heading ("Length" under LEAF).
+10. **References** are one column (`<.ruled_rows columns={1}>`), sources by name, then observations.
+11. **Covered:** a switched species counts as covered when its entry has a section, a trait or an Oak Compendium common name, so the four switched species with only common names show no not-covered notice, as today; their Oak Compendium tab shows their common names.
+12. **The design** is the decision page's recommended state on every choice (design/prototype/species-today.html, commit 688c40c): traits after the sections, the interleaved alternative rejected; a taxon's later sections use `<.section_heading level="h3">`.
+
 
 ## Not in this step
 
