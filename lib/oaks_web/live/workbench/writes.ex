@@ -161,8 +161,12 @@ defmodule OaksWeb.Workbench.Writes do
   defp dispatch(event, params, socket) do
     case route(event, params, socket) do
       {handler, changed} ->
-        with {:ok, socket} <- handler.handle_write(event, params, socket),
-             do: {:ok, socket, changed}
+        case handler.handle_write(event, params, socket) do
+          {:ok, socket} -> {:ok, socket, changed}
+          # It wrote nothing (an offer to add a new term or tag): nothing to reload.
+          {:noop, socket} -> {:ok, socket, nil}
+          error -> error
+        end
 
       nil ->
         {:error, :event, "isn't a writing event of this page"}

@@ -419,7 +419,8 @@ const Hooks = {
         if (e.isComposing) return
         if (e.key === "ArrowDown" || e.key === "ArrowUp") {
           e.preventDefault()
-          push("wb:pick_move", {by: e.key === "ArrowDown" ? 1 : -1})
+          // With what is typed: the server drops a move made before it shows that.
+          push("wb:pick_move", {by: e.key === "ArrowDown" ? 1 : -1, query: this.input.value})
         } else if (e.key === "Escape") {
           push("wb:pick_close", {})
         } else if (e.key === "," && "commaPicks" in this.input.dataset) {
@@ -427,17 +428,20 @@ const Hooks = {
           this.input.form.requestSubmit()
         }
       })
-      this.input.addEventListener("blur", () => push("wb:pick_close", {}))
-      // An option keeps the input focused, so picking it doesn't close it first.
+      this.input.addEventListener("blur", () => push("wb:pick_close", {blur: true}))
+      this.input.addEventListener("focus", () => push("wb:pick_focus", {}))
+      // An option keeps the input focused, so picking it doesn't close it
+      // first; its click (phx-click) sends the option itself.
       this.el.addEventListener("mousedown", (e) => {
         if (e.target.closest("[role=option]")) e.preventDefault()
       })
-      this.el.addEventListener("click", (e) => {
-        const option = e.target.closest("[role=option]")
-        if (!option) return
-        push("wb:pick_move", {to: option.dataset.index})
-        this.input.form.requestSubmit()
+      // After a pick, the input empties: the page can't patch a focused input.
+      this.handleEvent("picker:clear", ({id}) => {
+        if (id === this.input.id) this.input.value = ""
       })
+    },
+    updated() {
+      this.el.querySelector("[role=option][aria-selected=true]")?.scrollIntoView({block: "nearest"})
     }
   },
   SearchSync: {
