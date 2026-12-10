@@ -53,7 +53,7 @@ The docs are a few stable references, a backlog and short-lived plans.
 
 ## Credentials
 
-Credentials live in 1Password and are read at the point of use with its CLI, `op` (`op read "op://Private/<item>/<field>"`), so they stay out of output, files and shell history. `infra/README.md` names the items this project uses. When `op` isn't signed in, ask Jeff to run `! op signin`.
+Credentials live in 1Password and are read at the point of use with its CLI, `op` (`op read "op://Private/<item>/<field>"`), so they stay out of output, files and shell history. `infra/README.md` names the items this project uses; machine-local ones, such as the private API's agent token, are in `AGENTS.local.md` (gitignored) at the root of the main checkout, also from a worktree: `"$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/AGENTS.local.md"`. When `op` isn't signed in, ask Jeff to run `! op signin`.
 
 ## Project Overview
 
