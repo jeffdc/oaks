@@ -237,6 +237,24 @@ defmodule OaksWeb.Workbench.TaxonEditorTest do
       assert has_element?(view, "#section-editor textarea", "Bark scaly.")
     end
 
+    test "while the overview's save is refused as stale, the passage isn't added",
+         %{conn: conn} = ctx do
+      overview = section_fixture(taxon_id: ctx.subsection.id, text: "Typed.")
+      {:ok, first, _html} = open(conn, ctx.path)
+      {:ok, second, _html} = open(conn, ctx.path)
+
+      for {view, text} <- [{first, "From the first tab."}, {second, "From the second tab."}] do
+        view
+        |> form("#section-text-form", %{"text" => text})
+        |> render_change(%{"section" => overview.id})
+      end
+
+      render_hook(second, "w:section_from_content", %{"passage" => "Leaves lobed."})
+
+      assert has_element?(second, "#section-saved-state", "load the saved text before adding")
+      assert %{text: "From the first tab.", agent_text: false} = Sections.get_section(overview.id)
+    end
+
     test "a passage not in the text is refused, and nothing changes", %{conn: conn} = ctx do
       {:ok, view, _html} = open(conn, ctx.path)
       view |> element("#on-the-site button", "edit") |> render_click()

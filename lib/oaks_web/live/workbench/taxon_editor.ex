@@ -66,24 +66,8 @@ defmodule OaksWeb.Workbench.TaxonEditor do
     content = params["content"]
     opts = if is_binary(content), do: [content: content], else: []
 
-    socket.assigns.current_scope
-    |> Editing.section_from_content(taxon(socket).id, passage, opts)
-    |> case do
-      {:ok, section} ->
-        # The text may have been saved first: this page shows it saved.
-        socket =
-          if opts == [],
-            do: socket,
-            else: assign(socket, :workspace, Workbench.reload(socket.assigns.workspace, :record))
-
-        {:ok, Writing.open_saved(socket, section)}
-
-      {:error, :not_in_content} ->
-        {:error, :content, "select a passage of the text first"}
-
-      error ->
-        Writes.errors(error)
-    end
+    with :ok <- Writing.kept_text_saved(socket),
+         do: section_from_content(socket, passage, opts)
   end
 
   def handle_write("w:taxon_delete", _params, socket) do
@@ -117,6 +101,27 @@ defmodule OaksWeb.Workbench.TaxonEditor do
   end
 
   def handle_write(_event, _params, _socket), do: {:error, :event, "the event is missing a field"}
+
+  defp section_from_content(socket, passage, opts) do
+    socket.assigns.current_scope
+    |> Editing.section_from_content(taxon(socket).id, passage, opts)
+    |> case do
+      {:ok, section} ->
+        # The text may have been saved first: this page shows it saved.
+        socket =
+          if opts == [],
+            do: socket,
+            else: assign(socket, :workspace, Workbench.reload(socket.assigns.workspace, :record))
+
+        {:ok, Writing.open_saved(socket, section)}
+
+      {:error, :not_in_content} ->
+        {:error, :content, "select a passage of the text first"}
+
+      error ->
+        Writes.errors(error)
+    end
+  end
 
   defp update(socket, attrs) do
     socket.assigns.current_scope

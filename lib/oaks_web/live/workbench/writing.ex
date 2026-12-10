@@ -108,11 +108,17 @@ defmodule OaksWeb.Workbench.Writing do
     |> remember_lock(editor)
   end
 
-  # Another section opened: the fact sheet narrows to its kind, rows open.
+  # Another section opened: the fact sheet narrows to its kind, rows open,
+  # and a refused save of the last one's text is over, its field gone.
   defp reset_sheet_view(socket, editor) do
     if section_of(socket.assigns.section_editor) == section_of(editor),
       do: socket,
-      else: Phoenix.Component.assign(socket, sheet_all: false, sheet_folded: MapSet.new())
+      else:
+        Phoenix.Component.assign(socket,
+          sheet_all: false,
+          sheet_folded: MapSet.new(),
+          save_error: Map.delete(socket.assigns.save_error, :stale)
+        )
   end
 
   defp section_of(%{section: section}), do: section.id
@@ -306,7 +312,8 @@ defmodule OaksWeb.Workbench.Writing do
   end
 
   def handle_write("w:section_from_material", %{"material" => id, "kind" => kind}, socket) do
-    with {:ok, {:material, material_id}} <- Writes.cited(socket, %{"cited" => "material:#{id}"}),
+    with :ok <- kept_text_saved(socket),
+         {:ok, {:material, material_id}} <- Writes.cited(socket, %{"cited" => "material:#{id}"}),
          {:ok, section} <-
            socket
            |> scope()
@@ -320,7 +327,8 @@ defmodule OaksWeb.Workbench.Writing do
   # section cites the claim (once), and the text goes to the browser, whose
   # `SectionText` hook inserts it and saves it as typing.
   def handle_write("w:section_insert", %{"section" => id, "claim" => claim}, socket) do
-    with {:ok, section} <- section_here(socket, id),
+    with :ok <- kept_text_saved(socket),
+         {:ok, section} <- section_here(socket, id),
          {:ok, {:claim, claim_id} = cited} <- Writes.cited(socket, %{"cited" => "claim:#{claim}"}),
          text when is_binary(text) <- View.insert_text_for(socket.assigns.workspace, claim_id),
          {:ok, _citation} <-
@@ -335,7 +343,8 @@ defmodule OaksWeb.Workbench.Writing do
   # A draft from traits at the cursor, by the same way as an insert: the
   # section cites each line's conclusion (once) and is flagged agent text.
   def handle_write("w:section_draft", %{"section" => id}, socket) do
-    with {:ok, section} <- section_here(socket, id),
+    with :ok <- kept_text_saved(socket),
+         {:ok, section} <- section_here(socket, id),
          [_ | _] = lines <- View.draft(socket.assigns.workspace, section.kind),
          {:ok, _section} <-
            socket
@@ -387,6 +396,21 @@ defmodule OaksWeb.Workbench.Writing do
 
   # Opens a section (nil: the first) in the page's writing view.
   defp open(socket, section_id), do: push_patch(socket, to: section_path(socket, section_id))
+
+  @doc """
+  Whether text can go into a section now: not while a save was refused
+  because another tab saved first, since the field keeps this tab's text
+  until Jeff loads the saved text, and anything added now would be lost
+  with it or saved over.
+  """
+  @spec kept_text_saved(Phoenix.LiveView.Socket.t()) :: :ok | {:error, :stale, String.t()}
+  def kept_text_saved(socket) do
+    if socket.assigns.save_error[:stale],
+      do:
+        {:error, :stale,
+         "load the saved text before adding to a section: your text is kept in the field"},
+      else: :ok
+  end
 
   @doc """
   Opens a section this tab has just added text to, with the saved text in
@@ -521,6 +545,7 @@ defmodule OaksWeb.Workbench.Writing do
           <textarea
             id={"section-text-#{@section.id}-#{@generation}"}
             name="text"
+            phx-update="ignore"
             phx-hook="SectionText"
             data-section={@section.id}
             rows="18"

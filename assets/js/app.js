@@ -147,17 +147,31 @@ const Hooks = {
   },
   // A section's text in the workbench's writing view: an insert from the
   // trait list (section:insert, naming this section in data-section) goes
-  // in at the caret, or over the selection, and the caret ends after it.
-  // The field keeps the focus, and the input event saves it as typing
-  // does (phx-change, debounced), under the same lock.
+  // in at the caret, or over the selection, and the caret ends after it; a
+  // field that hasn't had the focus yet has no caret, so it goes at the
+  // end, on a line of its own. The field keeps the focus, the insert can
+  // be undone, and the input event saves it as typing does (phx-change,
+  // debounced), under the same lock.
   SectionText: {
     mounted() {
+      this.focused = false
+      this.el.addEventListener("focus", () => { this.focused = true })
       this.handleEvent("section:insert", ({section, text}) => {
         if (this.el.dataset.section !== String(section)) return
-        const {selectionStart, selectionEnd} = this.el
-        this.el.focus()
-        this.el.setRangeText(text, selectionStart, selectionEnd, "end")
-        this.el.dispatchEvent(new Event("input", {bubbles: true}))
+        const el = this.el
+        let {selectionStart: start, selectionEnd: end} = el
+        if (!this.focused) {
+          start = end = el.value.length
+          if (el.value !== "" && !el.value.endsWith("\n")) text = "\n" + text
+        }
+        el.focus()
+        el.setSelectionRange(start, end)
+        // execCommand keeps the insert in the field's undo history (and
+        // sends the input event); where it isn't there, setRangeText.
+        if (!document.execCommand("insertText", false, text)) {
+          el.setRangeText(text, start, end, "end")
+          el.dispatchEvent(new Event("input", {bubbles: true}))
+        }
       })
     }
   },

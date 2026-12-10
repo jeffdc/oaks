@@ -138,6 +138,85 @@ defmodule OaksWeb.Workbench.WritingTest do
       assert %{text: "From the second tab, after loading."} = Sections.get_section(ctx.section.id)
     end
 
+    test "while a save is refused as stale, nothing is added to the section", ctx do
+      {:ok, first, _html} = write(ctx)
+      {:ok, second, _html} = write(ctx)
+      text_form(first, ctx.section, "From the first tab.")
+      text_form(second, ctx.section, "From the second tab.")
+      assert has_element?(second, "#section-saved-state", "another tab")
+
+      add = ~s|#fact-sheet [data-material="#{ctx.material.external_key}"] [data-add-to-section]|
+      second |> form(add) |> render_submit()
+
+      render_click(second, "w:section_insert", %{
+        "section" => ctx.section.id,
+        "claim" => ctx.conclusion.id
+      })
+
+      render_click(second, "w:section_draft", %{"section" => ctx.section.id})
+
+      refute_push_event(second, "section:insert", %{})
+      assert has_element?(second, "#section-saved-state", "load the saved text before adding")
+      assert has_element?(second, "#section-saved-state button", "Load the saved text")
+
+      assert %{text: "From the first tab.", agent_text: false} =
+               Sections.get_section(ctx.section.id)
+
+      assert Citations.list_for(%{claims: [], sections: [ctx.section.id]}) == %{}
+
+      # Once the saved text is loaded, an insert goes in.
+      second |> element("#section-saved-state button", "Load the saved text") |> render_click()
+
+      render_click(second, "w:section_insert", %{
+        "section" => ctx.section.id,
+        "claim" => ctx.conclusion.id
+      })
+
+      assert_push_event(second, "section:insert", %{text: "vestiture hairy"})
+    end
+
+    test "opening another section ends a refused save's hold", ctx do
+      bark = section_fixture(species_id: ctx.species.id, kind: "bark")
+      {:ok, first, _html} = write(ctx)
+      {:ok, second, _html} = write(ctx)
+      text_form(first, ctx.section, "From the first tab.")
+      text_form(second, ctx.section, "From the second tab.")
+
+      render_patch(
+        second,
+        Workbench.species_path(ctx.species.scientific_name, nil, write: true, section: bark.id)
+      )
+
+      refute has_element?(second, "#section-saved-state", "another tab")
+
+      render_click(second, "w:section_insert", %{
+        "section" => bark.id,
+        "claim" => ctx.conclusion.id
+      })
+
+      assert_push_event(second, "section:insert", %{section: id})
+      assert id == bark.id
+    end
+
+    test "an insert or a draft, then the save it sends, isn't stale", ctx do
+      {:ok, view, _html} = write(ctx)
+
+      render_click(view, "w:section_insert", %{
+        "section" => ctx.section.id,
+        "claim" => ctx.conclusion.id
+      })
+
+      assert_push_event(view, "section:insert", %{text: inserted})
+      text_form(view, ctx.section, "Leaves *obovate*. " <> inserted)
+      assert %{text: "Leaves *obovate*. vestiture hairy"} = Sections.get_section(ctx.section.id)
+
+      render_click(view, "w:section_draft", %{"section" => ctx.section.id})
+      assert_push_event(view, "section:insert", %{text: drafted})
+      text_form(view, ctx.section, drafted)
+      assert Sections.get_section(ctx.section.id).text == drafted
+      refute has_element?(view, "#section-saved-state", "not saved")
+    end
+
     test "the own tab's saves follow each other without a stale lock", ctx do
       {:ok, view, _html} = write(ctx)
 
