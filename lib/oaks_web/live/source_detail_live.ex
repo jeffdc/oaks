@@ -83,7 +83,7 @@ defmodule OaksWeb.SourceDetailLive do
     year = Source.authored_year(assigns.source)
 
     has_metadata =
-      assigns.source.author || year ||
+      assigns.source.author || assigns.source.publisher || year ||
         assigns.source.isbn || assigns.source.url ||
         assigns.source.description || assigns.source.notes
 
@@ -93,6 +93,7 @@ defmodule OaksWeb.SourceDetailLive do
     <section :if={@has_metadata} class="source-metadata-card">
       <dl class="source-metadata-grid">
         <.metadata_item :if={@source.author} label="Author" value={@source.author} />
+        <.metadata_item :if={@source.publisher} label="Publisher" value={@source.publisher} />
         <.metadata_item :if={@year} label="Year" value={to_string(@year)} />
         <.metadata_item :if={@source.isbn} label="ISBN" value={@source.isbn} />
         <div :if={@source.url} class="source-metadata-url">

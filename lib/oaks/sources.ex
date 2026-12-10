@@ -566,6 +566,7 @@ defmodule Oaks.Sources do
       name: source.name,
       description: source.description,
       author: source.author,
+      publisher: source.publisher,
       year: Source.authored_year(source),
       url: source.url,
       isbn: source.isbn,

@@ -300,14 +300,11 @@ defmodule Oaks.Species do
 
   # -- Source text: the data display contract (docs/species-photos-plan.md, Phase 4) --
 
-  @oak_compendium 3
-  @oaks_of_the_world 2
-
   @doc """
   Returns a species' source rows in the source order: the row marked
-  preferred, then Oak Compendium, then Oaks of the World, then the rest by
-  the source's name (ties by id, so the order is stable). Each row needs
-  its `source` preloaded, as `get_species_full/1` does.
+  preferred, then Oak Compendium (found by its kind), then the rest by the
+  source's name (ties by id, so the order is stable). Each row needs its
+  `source` preloaded, as `get_species_full/1` does.
 
   The workbench shows a species' rows in this order, and the species page
   builds its tabs on it (`Oaks.Entries.for_species/2`), opening on the
@@ -320,9 +317,8 @@ defmodule Oaks.Species do
       rank =
         cond do
           ss.is_preferred -> 0
-          ss.source_id == @oak_compendium -> 1
-          ss.source_id == @oaks_of_the_world -> 2
-          true -> 3
+          ss.source.kind == "oak_compendium" -> 1
+          true -> 2
         end
 
       {rank, String.downcase(ss.source.name), ss.source_id}

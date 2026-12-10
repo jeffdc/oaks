@@ -555,13 +555,16 @@ defmodule Oaks.SpeciesTest do
 
   # -- The data display contract (docs/species-photos-plan.md, Phase 4) --
 
-  # A source row as get_species_full/1 preloads it, without the database.
+  # A source row as get_species_full/1 preloads it, without the database;
+  # `kind:` is its source's.
   defp row(source_id, name, attrs \\ []) do
+    {kind, attrs} = Keyword.pop(attrs, :kind, "book")
+
     struct(
       %Oaks.Sources.SpeciesSource{
         id: System.unique_integer([:positive]),
         source_id: source_id,
-        source: %Oaks.Sources.Source{id: source_id, name: name}
+        source: %Oaks.Sources.Source{id: source_id, name: name, kind: kind}
       },
       attrs
     )
@@ -570,30 +573,30 @@ defmodule Oaks.SpeciesTest do
   defp names(rows), do: Enum.map(rows, & &1.source.name)
 
   describe "ordered_sources/1" do
-    test "puts the preferred row first, then Oak Compendium, Oaks of the World and the rest by name" do
+    test "puts the preferred row first, then Oak Compendium by its kind, then the rest by name" do
       rows = [
         row(10, "zeta"),
-        row(2, "Oaks of the World"),
+        row(2, "Oaks of the World", kind: "website"),
         row(11, "Alpha"),
-        row(3, "Oak Compendium"),
+        row(40, "Oak Compendium", kind: "oak_compendium"),
         row(12, "beta", is_preferred: true)
       ]
 
       assert names(Species.ordered_sources(rows)) ==
-               ["beta", "Oak Compendium", "Oaks of the World", "Alpha", "zeta"]
+               ["beta", "Oak Compendium", "Alpha", "Oaks of the World", "zeta"]
     end
 
-    test "keeps Oak Compendium ahead of Oaks of the World when neither is preferred, and is stable on ties" do
+    test "finds Oak Compendium by its kind, never its id, and is stable on ties" do
       rows = [
         row(21, "Same"),
-        row(2, "Oaks of the World"),
+        row(3, "Aardvark"),
         row(20, "Same"),
-        row(3, "Oak Compendium")
+        row(40, "Oak Compendium", kind: "oak_compendium")
       ]
 
       ordered = Species.ordered_sources(rows)
 
-      assert names(ordered) == ["Oak Compendium", "Oaks of the World", "Same", "Same"]
+      assert names(ordered) == ["Oak Compendium", "Aardvark", "Same", "Same"]
       assert Enum.map(ordered, & &1.source_id) |> Enum.take(-2) == [20, 21]
       assert Species.ordered_sources(Enum.reverse(rows)) == ordered
     end

@@ -30,7 +30,7 @@ defmodule OaksWeb.Workbench.SourceEditor do
   # The fields a source's editor saves one at a time, as `w:source_field`
   # names them.
   @fields Map.new(
-            ~w(name kind source_type author authored isbn doi license license_url url description notes),
+            ~w(name kind source_type author publisher authored isbn doi license license_url url description notes),
             &{&1, String.to_atom(&1)}
           )
 
@@ -232,6 +232,12 @@ defmodule OaksWeb.Workbench.SourceEditor do
         />
 
         <.text_field source={@source} field={:author} label="Author" save_error={@save_error} />
+        <.text_field
+          source={@source}
+          field={:publisher}
+          label="Publisher"
+          save_error={@save_error}
+        />
         <.text_field
           source={@source}
           field={:authored}

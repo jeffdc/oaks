@@ -184,6 +184,7 @@ defmodule OaksWeb.Schemas do
         name: %Schema{type: :string},
         description: %Schema{type: :string, nullable: true},
         author: %Schema{type: :string, nullable: true},
+        publisher: %Schema{type: :string, nullable: true},
         year: %Schema{type: :integer, nullable: true},
         url: %Schema{type: :string, nullable: true},
         isbn: %Schema{type: :string, nullable: true},

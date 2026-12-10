@@ -47,6 +47,7 @@ defmodule Oaks.Sources.Source do
     field :name, :string
     field :description, :string
     field :author, :string
+    field :publisher, :string
     field :year, :integer
     field :url, :string
     field :isbn, :string
@@ -107,6 +108,7 @@ defmodule Oaks.Sources.Source do
       :name,
       :description,
       :author,
+      :publisher,
       :year,
       :url,
       :isbn,
