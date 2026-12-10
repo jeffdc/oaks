@@ -122,25 +122,13 @@ defmodule OaksWeb.Workbench.IndexLive do
           class="w-64 border border-ink-3/50 bg-white px-2 py-0.5"
         />
         <span>
-          <button
-            type="button"
-            phx-click="show"
-            phx-value-which="mine"
-            aria-pressed={to_string(@show == :mine)}
-            class="aria-pressed:font-semibold"
-          >
-            Worked on ({@mine_count})
-          </button>
-          ·
-          <button
-            type="button"
-            phx-click="show"
-            phx-value-which="all"
-            aria-pressed={to_string(@show == :all)}
-            class="aria-pressed:font-semibold"
-          >
-            All ({length(@species)})
-          </button>
+          <Components.switch
+            event="show"
+            name="which"
+            choices={[mine: "Worked on (#{@mine_count})", all: "All (#{length(@species)})"]}
+            on={@show}
+            separator=" · "
+          />
         </span>
         <span class="text-ink-3">{length(@rows)} shown</span>
       </form>

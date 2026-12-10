@@ -646,17 +646,13 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       <h4 class="mt-3 mb-1 flex justify-between px-3 text-[11px] uppercase tracking-wider text-ink-3">
         <span>Traits</span>
         <span class="normal-case tracking-normal">
-          <%= for {show, label} <- [data: "has data", all: "all", empty: "empty"] do %>
-            <button
-              type="button"
-              phx-click="nav_filter"
-              phx-value-show={show}
-              aria-pressed={to_string(@filter == show)}
-              class="aria-pressed:font-semibold aria-pressed:text-ink"
-            >
-              {label}
-            </button><span :if={show != :empty}> · </span>
-          <% end %>
+          <Components.switch
+            event="nav_filter"
+            name="show"
+            choices={[data: "has data", all: "all", empty: "empty"]}
+            on={@filter}
+            separator=" · "
+          />
           <OaksWeb.Workbench.Layouts.kbd>f</OaksWeb.Workbench.Layouts.kbd>
         </span>
       </h4>

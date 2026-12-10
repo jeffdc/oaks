@@ -1232,15 +1232,11 @@ defmodule Oaks.Workbench do
         species: about.species,
         taxon: about.taxon && about.taxon.taxon,
         path: about.taxon && about.taxon.path,
-        label: section_label(section),
+        label: Kinds.label(section.kind),
         text: section.text
       }
     end
   end
-
-  @doc "A section's label: its kind's (`Kinds.label/1`)."
-  @spec section_label(Oaks.Sections.Section.t()) :: String.t()
-  def section_label(section), do: Kinds.label(section.kind)
 
   # The species and taxa a scope covers, as material and section searches
   # take them: everything, a species, or a taxon with its taxa and their

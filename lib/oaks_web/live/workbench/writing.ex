@@ -722,7 +722,7 @@ defmodule OaksWeb.Workbench.Writing do
           {@title} · <Components.sci name={@workspace.species.scientific_name} />
         </span>
         <span class="normal-case tracking-normal">
-          <.switch
+          <Components.switch
             event="wb:sheet_which"
             name="which"
             choices={[mine: "mine", all: "all sources"]}
@@ -731,7 +731,7 @@ defmodule OaksWeb.Workbench.Writing do
         </span>
       </h4>
       <p :if={@kind} id="fact-sheet-view" class="mb-1 text-xs text-ink-3">
-        <.switch
+        <Components.switch
           event="wb:sheet_view"
           name="view"
           choices={[kind: "#{@kind.label} traits", all: "all traits"]}
@@ -815,26 +815,6 @@ defmodule OaksWeb.Workbench.Writing do
         {@sheet.empty} characters have nothing yet.
       </p>
     </section>
-    """
-  end
-
-  attr :event, :string, required: true
-  attr :name, :string, required: true, doc: "the event's value's name"
-  attr :choices, :list, required: true, doc: "`{value, label}`s"
-  attr :on, :atom, required: true, doc: "the value that is on"
-
-  # Two or more choices, one on, as "a / b".
-  defp switch(assigns) do
-    ~H"""
-    <%= for {{value, label}, i} <- Enum.with_index(@choices) do %>
-      <span :if={i > 0}> / </span><button
-        type="button"
-        phx-click={@event}
-        {%{"phx-value-#{@name}" => value}}
-        aria-pressed={to_string(@on == value)}
-        class="aria-pressed:font-semibold aria-pressed:text-ink"
-      >{label}</button>
-    <% end %>
     """
   end
 
