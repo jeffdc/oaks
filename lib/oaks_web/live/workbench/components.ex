@@ -138,8 +138,11 @@ defmodule OaksWeb.Workbench.Components do
   Claims grouped by value (`Oaks.Workbench.group_claims/1`): one row per
   distinct value shown, with the first source and how many more say the
   same, folded, and how many of its claims are unchecked, so a folded
-  group doesn't hide one; each claim in full on expand.
+  group doesn't hide one; each claim in full on expand. A group stays open
+  or shut through a write: its id follows its value, under `id`, and the
+  browser owns `open`.
   """
+  attr :id, :string, required: true, doc: "unique on the page: each group's id starts with it"
   attr :groups, :list, required: true
   attr :empty, :string, default: nil
   slot :actions, doc: "under each claim, given the claim item (the trait editor's buttons)"
@@ -149,8 +152,10 @@ defmodule OaksWeb.Workbench.Components do
     <p :if={@groups == [] and @empty} class="text-ink-3">{@empty}</p>
     <details
       :for={group <- @groups}
+      id={"#{@id}-#{group.key}"}
       class="mb-1 border border-rule bg-white px-2 py-1"
       data-claim-group={group.value}
+      phx-mounted={JS.ignore_attributes(["open"])}
     >
       <summary
         class="cursor-pointer"
@@ -250,7 +255,7 @@ defmodule OaksWeb.Workbench.Components do
           {entry.row.label}
         </.link>
       </p>
-      <.claim_groups groups={groups} />
+      <.claim_groups id={"#{@which}-#{entry.row.key}"} groups={groups} />
     <% end %>
     """
   end
@@ -515,6 +520,7 @@ defmodule OaksWeb.Workbench.Components do
       </p>
       <.material_item
         :for={item <- @shown}
+        id={"#{@id}-#{item.material.id}"}
         item={item}
         home={@home}
         keys={@keys}
@@ -530,10 +536,16 @@ defmodule OaksWeb.Workbench.Components do
       >
         Show more ({length(@live) - @limit} left)
       </button>
-      <details :if={@apart != []} class="mt-2">
+      <details
+        :if={@apart != []}
+        id={"#{@id}-set-aside"}
+        class="mt-2"
+        phx-mounted={JS.ignore_attributes(["open"])}
+      >
         <summary class="cursor-pointer text-ink-3">Set aside ({length(@apart)})</summary>
         <.material_item
           :for={item <- Enum.take(@apart, @limit)}
+          id={"#{@id}-#{item.material.id}"}
           item={item}
           home={@home}
           keys={@keys}
@@ -560,6 +572,7 @@ defmodule OaksWeb.Workbench.Components do
   review note's references to material on this page link to it.
   """
   attr :item, :map, required: true
+  attr :id, :string, default: nil, doc: "unique on the page: keeps its duplicates open or shut"
   attr :home, :any, default: nil
   attr :keys, :any, default: nil
   attr :cite, :boolean, default: false, doc: "offer to cite it, whole or by a selected passage"
@@ -602,7 +615,12 @@ defmodule OaksWeb.Workbench.Components do
         </button>
       </p>
       <.material_text material={@item.material} home={@home} keys={@keys} />
-      <details :if={@item.duplicates != []} class="mt-1">
+      <details
+        :if={@item.duplicates != []}
+        id={@id && "#{@id}-duplicates"}
+        class="mt-1"
+        phx-mounted={JS.ignore_attributes(["open"])}
+      >
         <summary class="cursor-pointer text-xs text-ink-3">
           {length(@item.duplicates)} {if length(@item.duplicates) == 1,
             do: "duplicate",

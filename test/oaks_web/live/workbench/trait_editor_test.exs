@@ -362,6 +362,25 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
       assert [_, _] = Claims.get_claim(ctx.flora_claim.id).values
     end
 
+    test "their groups keep their ids through a write, and the browser keeps them open", ctx do
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+      group = ~s|#context-panel [data-claim-group="hairy"]|
+      html = view |> element(group) |> render()
+      [_, id] = Regex.run(~r/^<details[^>]* id="([^"]+)"/, html)
+      assert html =~ "ignore_attrs"
+
+      view |> form(~s|form[phx-submit="w:term"]|, %{"term" => "glabrous"}) |> render_submit()
+
+      view
+      |> element(~s|button[phx-click="wb:edit_claim"][phx-value-claim="#{ctx.flora_claim.id}"]|)
+      |> render_click()
+
+      assert has_element?(
+               view,
+               "##{id}[data-claim-group=\"hairy\"] #claim-form-#{ctx.flora_claim.id}"
+             )
+    end
+
     test "a new one is added for the character; extract makes or extends one", ctx do
       other = source_fixture(name: "Sibley #{System.unique_integer([:positive])}", kind: "book")
       {:ok, view, _html} = open(ctx, "leaf.vestiture")

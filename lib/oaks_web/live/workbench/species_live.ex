@@ -1041,11 +1041,15 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     ~H"""
     <%= if !@writing.editor do %>
       <Components.heading title="Oak Compendium" />
-      <Components.claim_groups groups={@own.oak_compendium} empty="None yet." />
+      <Components.claim_groups
+        id="oc-claims"
+        groups={@own.oak_compendium}
+        empty="None yet."
+      />
     <% end %>
     <Components.sources_heading entries={@claims.here} />
     <.check_error writing={@writing} />
-    <Components.claim_groups groups={@own.sources} empty="No source's claims.">
+    <Components.claim_groups id="source-claims" groups={@own.sources} empty="No source's claims.">
       <:actions :let={item}>
         <.claim_actions :if={@writing.editor} item={item} writing={@writing} />
       </:actions>
@@ -1056,7 +1060,12 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       sources={writable_sources()}
       save_error={@writing.save_error}
     />
-    <details :if={@claims.others != []} id="part-claims" class="mt-1.5">
+    <details
+      :if={@claims.others != []}
+      id="part-claims"
+      class="mt-1.5"
+      phx-mounted={JS.ignore_attributes(["open"])}
+    >
       <summary class="cursor-pointer text-ink-2">
         {List.last(@row.chain).name}'s other characters ({claims_label(@others_count)})
       </summary>

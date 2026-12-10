@@ -123,10 +123,11 @@ defmodule Oaks.Workbench do
 
   @typedoc """
   Claims that show the same value (ignoring case, spacing and dash style):
-  the value as the first of them shows it, and the claims, Jeff's own
-  sources first.
+  the value as the first of them shows it, a key for it that stays the
+  same while the value does (whatever the claims' order), and the claims,
+  Jeff's own sources first.
   """
-  @type claim_group :: %{value: String.t(), claims: [claim_item()]}
+  @type claim_group :: %{value: String.t(), key: String.t(), claims: [claim_item()]}
 
   @typedoc """
   One character's claims in the context panel: its outline row, Oak
@@ -567,17 +568,16 @@ defmodule Oaks.Workbench do
     items
     |> Enum.with_index()
     |> Enum.group_by(fn {item, _i} -> formatting(item.shown) end)
-    |> Map.values()
-    |> Enum.sort_by(fn [{_item, first} | _] = group ->
+    |> Enum.sort_by(fn {_key, [{_item, first} | _] = group} ->
       {not Enum.any?(group, fn {item, _} -> item.own end), -length(group), first}
     end)
-    |> Enum.map(fn [{first, _} | _] = group ->
+    |> Enum.map(fn {key, [{first, _} | _] = group} ->
       claims =
         group
         |> Enum.map(&elem(&1, 0))
         |> Enum.sort_by(&{not &1.own, String.downcase(&1.source.name)})
 
-      %{value: first.shown, claims: claims}
+      %{value: first.shown, key: key |> :erlang.phash2() |> to_string(), claims: claims}
     end)
   end
 
