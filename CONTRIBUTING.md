@@ -24,7 +24,7 @@ Open an issue with:
 ### Pull Requests
 
 1. **Fork the repository** and create a branch from `main`
-2. **Make your changes** following the rules in `docs/architecture/rules.md`, building pages from the component library (`docs/COMPONENTS.md`)
+2. **Make your changes** following the rules in `docs/architecture/README.md` (Rules), building pages from the component library (`docs/COMPONENTS.md`)
 3. **Run the quality gate** before pushing:
    ```bash
    mix precommit
@@ -54,7 +54,7 @@ mix phx.server
 
 - Run `mix format` before committing
 - Run `mix credo --strict` and `mix dialyzer` and address findings
-- Build pages from the component library (`docs/COMPONENTS.md`) and follow the rules in `docs/architecture/rules.md`
+- Build pages from the component library (`docs/COMPONENTS.md`) and follow the rules in `docs/architecture/README.md` (Rules)
 - Keep functions small and focused
 - Use the database via Ecto; remember the project uses **SQLite**, not
   PostgreSQL — see `CLAUDE.md` for the SQLite-compatible query patterns

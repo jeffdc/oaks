@@ -34,8 +34,7 @@ library is `docs/COMPONENTS.md`. Read those first.
 
 ## Coding Guidelines
 
-- Follow the rules in `docs/architecture/rules.md`, and build pages from the
-  component library (`docs/COMPONENTS.md`)
+- Follow the rules in `docs/architecture/README.md` (Rules), and build pages from the component library (`docs/COMPONENTS.md`)
 - Always compile with `--warnings-as-errors`
 - Run `mix precommit` before committing (format, compile, credo, tests)
 - SQLite is the database — do not use PostgreSQL-only constructs (`ilike`,
@@ -53,5 +52,5 @@ library is `docs/COMPONENTS.md`. Read those first.
 
 - **CLAUDE.md** — Project guide (architecture, workflows, conventions)
 - **docs/COMPONENTS.md** — The component library: which component covers each need
-- **docs/architecture/rules.md** — The rules the code must follow
+- **docs/architecture/README.md** — The architecture, and under Rules, the rules the code must follow
 - **CONTRIBUTING.md** — How to set up the project and submit a PR

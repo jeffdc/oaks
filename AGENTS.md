@@ -1,6 +1,6 @@
 # AI Agent Instructions
 
-The instructions for every agent working in this project. The component library is in [docs/COMPONENTS.md](docs/COMPONENTS.md), and the rules the code must follow are in [docs/architecture/rules.md](docs/architecture/rules.md); every agent follows them.
+The instructions for every agent working in this project. The component library is in [docs/COMPONENTS.md](docs/COMPONENTS.md), and the rules the code must follow are in [docs/architecture/README.md, Rules](docs/architecture/README.md#rules); every agent follows them.
 
 ## Work Quality Standards
 
@@ -45,7 +45,7 @@ If you're unsure about scope, ASK. Examples:
 
 The docs are a few stable references, a backlog and short-lived plans.
 
-- **Stable references:** `README.md`, `PRODUCT.md`, `DESIGN.md` with `docs/COMPONENTS.md`, `docs/architecture/`, `docs/operations.md` and `docs/import.md`. A stable doc changes only when what it describes changes.
+- **Stable references:** `README.md`, `PRODUCT.md`, `DESIGN.md` with `docs/COMPONENTS.md`, `docs/architecture/` (the structure, its rules and the decisions), `docs/domain.md`, `docs/operations.md` and `docs/import.md`. A stable doc changes only when what it describes changes.
 - **The backlog:** `docs/backlog.md`, the bugs and ideas no plan holds, kept current.
 - **Plans:** one doc per piece of planned work, in `docs/`, written with Jeff. A plan holds the scope and the decisions, not build specs, status, history or quotes, and it is deleted when the work ships.
 - **History** (what was built, how, and why it changed) goes in commit messages and PR bodies.
@@ -170,9 +170,9 @@ mix test test/path:42          # Run specific test at line
 | iNaturalist | `inaturalist` | Authoritative taxonomy and species list |
 | Oaks of the World | `website` | Rich descriptive data (morphology, distribution, local names) |
 | Oak Compendium | `oak_compendium` | Jeff's own entries (sections and conclusions) |
-| Jeff's research | `jeff_research` | Jeff's field research |
+| Field Research | `jeff_research` | Jeff's field research |
 
-Code never names a source by its id. The site's own sources, Oak Compendium and Jeff's research, are one of their kind and found by it (`Sources.get_source_by_kind/1`); any other source is data.
+Code never names a source by its id. The site's own sources, Oak Compendium and Field Research, are one of their kind and found by it (`Sources.get_source_by_kind/1`); any other source is data.
 
 
 ## SQLite Compatibility
