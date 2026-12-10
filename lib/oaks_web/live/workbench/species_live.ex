@@ -464,7 +464,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       >
         <nav
           id="sections-nav"
-          class="border-r border-rule bg-paper px-3 py-2"
+          class="border-r border-rule bg-paper px-3 py-2 md:sticky md:top-0 md:max-h-screen md:overflow-y-auto"
           aria-label="Sections"
         >
           <Writing.sections_list
@@ -494,7 +494,10 @@ defmodule OaksWeb.Workbench.SpeciesLive do
             No sections yet: add one of a kind under Sections, or add a material item's text to one ("add to section").
           </p>
         </div>
-        <aside class="min-w-0 border-l border-rule bg-white px-4 py-3" aria-label="Traits and pins">
+        <aside
+          class="min-w-0 border-l border-rule bg-white px-4 py-3 xl:sticky xl:top-0 xl:max-h-screen xl:overflow-y-auto"
+          aria-label="Traits and pins"
+        >
           <Writing.fact_sheet
             sheet={@sheet}
             open={@sheet_open}

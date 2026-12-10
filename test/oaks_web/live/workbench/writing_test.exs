@@ -416,7 +416,7 @@ defmodule OaksWeb.Workbench.WritingTest do
     test "a folded row stays folded through a write; the others stay open", ctx do
       {:ok, view, _html} = write(ctx)
 
-      view |> element(~s|[data-sheet-row="leaf.shape"] button|) |> render_click()
+      view |> element(~s|[data-sheet-row="leaf.shape"] button[aria-expanded]|) |> render_click()
       refute details?(view, "leaf.shape")
 
       text_form(view, ctx.section, "Leaves obovate.")
@@ -424,7 +424,7 @@ defmodule OaksWeb.Workbench.WritingTest do
       refute details?(view, "leaf.shape")
       assert details?(view, "leaf.vestiture")
 
-      view |> element(~s|[data-sheet-row="leaf.shape"] button|) |> render_click()
+      view |> element(~s|[data-sheet-row="leaf.shape"] button[aria-expanded]|) |> render_click()
       assert details?(view, "leaf.shape")
     end
 
@@ -492,6 +492,23 @@ defmodule OaksWeb.Workbench.WritingTest do
       assert has_element?(view, ~s|#section-editor textarea[phx-hook="SectionText"]|)
     end
 
+    test "a row's own line inserts its conclusion, or unfolds its sources to pick one", ctx do
+      {:ok, view, _html} = write(ctx)
+
+      view |> element(~s|button[data-row-insert="leaf.vestiture"]|) |> render_click()
+      assert_push_event(view, "section:insert", %{text: "vestiture hairy"})
+      assert [_] = section_cites(ctx.section)
+
+      # Only sources' claims: open, its details offer each; folded, the
+      # row's insert unfolds it.
+      refute has_element?(view, ~s|button[data-row-insert="leaf.shape"]|)
+      view |> element(~s|[data-sheet-row="leaf.shape"] button[aria-expanded]|) |> render_click()
+      refute has_element?(view, ~s|[data-sheet-details="leaf.shape"]|)
+
+      view |> element(~s|button[data-row-insert="leaf.shape"]|) |> render_click()
+      assert has_element?(view, ~s|[data-sheet-details="leaf.shape"] [data-insert]|)
+    end
+
     test "another species' claim, or one with nothing to say, isn't inserted or cited", ctx do
       {:ok, view, _html} = write(ctx)
       empty = conclusion_fixture(species_id: ctx.species.id, character_id: shape_id(ctx))
@@ -518,7 +535,7 @@ defmodule OaksWeb.Workbench.WritingTest do
       )
 
       {:ok, view, _html} = write(%{ctx | species: species})
-      view |> element(~s|[data-sheet-row="leaf.shape"] button|) |> render_click()
+      view |> element(~s|[data-sheet-row="leaf.shape"] button[aria-expanded]|) |> render_click()
       assert has_element?(view, ~s|[data-sheet-details="leaf.shape"]|, "elliptic")
       refute has_element?(view, "[data-insert]")
     end

@@ -759,6 +759,7 @@ defmodule OaksWeb.Workbench.Writing do
                     sources only: {sources_only(row.groups)}
                   </span>
               <% end %>
+              <.row_insert :if={@into} row={row} into={@into} open={open} />
             </td>
             <td class="w-6 py-0.5 text-right">
               <button
@@ -891,6 +892,48 @@ defmodule OaksWeb.Workbench.Writing do
       pin
       add_to={:species}
     />
+    """
+  end
+
+  attr :row, :map, required: true
+  attr :into, :any, required: true, doc: "the open section's id"
+  attr :open, :boolean, required: true, doc: "whether the row's details show"
+
+  # Insert on a row's own line, so it needs no unfolding: the conclusion's
+  # trait and value; with only sources' claims, unfold the row to pick one
+  # (each has its own insert there).
+  defp row_insert(%{row: %{conclusion: conclusion}} = assigns) when conclusion != nil do
+    assigns = assign(assigns, :text, View.insert_text(assigns.row.label, conclusion))
+
+    ~H"""
+    <button
+      :if={@text}
+      type="button"
+      phx-click="w:section_insert"
+      phx-value-section={@into}
+      phx-value-claim={@row.conclusion.claim.id}
+      title={"Insert “#{@text}” at the cursor, and cite it"}
+      data-row-insert={@row.key}
+      class="ml-1 text-xs text-pencil"
+    >
+      insert
+    </button>
+    """
+  end
+
+  defp row_insert(assigns) do
+    ~H"""
+    <button
+      :if={@row.sources != [] and not @open}
+      type="button"
+      phx-click="wb:sheet_toggle"
+      phx-value-key={@row.key}
+      title="Show the sources' values, each with insert"
+      data-row-insert={@row.key}
+      class="ml-1 text-xs text-pencil"
+    >
+      insert…
+    </button>
     """
   end
 
