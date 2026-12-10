@@ -1283,7 +1283,11 @@ defmodule OaksWeb.Workbench.TraitEditor do
 
   def new_claim_form(assigns) do
     ~H"""
-    <details id="new-claim" class="mt-1" phx-mounted={JS.ignore_attributes(["open"])}>
+    <details
+      id={"new-claim-#{@character}"}
+      class="mt-1"
+      phx-mounted={JS.ignore_attributes(["open"])}
+    >
       <summary class="cursor-pointer text-pencil">+ a source's claim</summary>
       <form id="new-claim-form" phx-submit="w:claim_create" class="mt-1">
         <input type="hidden" name="character" value={@character} />

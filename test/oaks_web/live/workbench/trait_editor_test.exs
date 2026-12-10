@@ -105,6 +105,16 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
 
   defp conclusion(ctx, character), do: Claims.get_conclusion(ctx.species.id, character.id)
 
+  # The ids of the context panel's claim groups and new claim form, whose
+  # open or shut the browser keeps.
+  defp fold_ids(view) do
+    view
+    |> element("#context-panel")
+    |> render()
+    |> then(&Regex.scan(~r/<details[^>]* id="((?:source-claims|oc-claims|new-claim)[^"]*)"/, &1))
+    |> Enum.map(fn [_, id] -> id end)
+  end
+
   describe "the editor" do
     test "opens for a character, with nothing yet, and not for a part", ctx do
       {:ok, view, _html} = open(ctx, "leaf.vestiture")
@@ -459,8 +469,44 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
 
       assert has_element?(
                view,
-               "##{id}[data-claim-group=\"hairy\"] #claim-form-#{ctx.flora_claim.id}"
+               ~s|[id="#{id}"][data-claim-group="hairy"] #claim-form-#{ctx.flora_claim.id}|
              )
+    end
+
+    test "another character's groups and new claim form are its own, so none opens there",
+         ctx do
+      leaf = Vocabulary.get_character_by_key("leaf.vestiture")
+
+      underside =
+        character_fixture(
+          key: "leaf.underside",
+          label: "underside",
+          part_id: leaf.part_id,
+          property_id: ctx.vestiture.id
+        )
+
+      claim =
+        claim_fixture(
+          source_id: ctx.flora.id,
+          species_id: ctx.species.id,
+          character_id: underside.id,
+          value_as_written: "hairy"
+        )
+
+      claim_value_fixture(claim_id: claim.id, kind: "term", term_id: ctx.hairy.id)
+
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+      ids = fn -> fold_ids(view) end
+      on_vestiture = ids.()
+
+      render_patch(
+        view,
+        Workbench.species_path(ctx.species.scientific_name, {:character, "leaf.underside"})
+      )
+
+      on_underside = ids.()
+      assert length(on_vestiture) == length(on_underside)
+      assert MapSet.disjoint?(MapSet.new(on_vestiture), MapSet.new(on_underside))
     end
 
     test "a new one is added for the character; extract makes or extends one", ctx do

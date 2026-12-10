@@ -1038,14 +1038,18 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     <%= if !@writing.editor do %>
       <Components.heading title="Oak Compendium" />
       <Components.claim_groups
-        id="oc-claims"
+        id={"oc-claims-#{@row.key}"}
         groups={@own.oak_compendium}
         empty="None yet."
       />
     <% end %>
     <Components.sources_heading entries={@claims.here} />
     <.check_error writing={@writing} />
-    <Components.claim_groups id="source-claims" groups={@own.sources} empty="No source's claims.">
+    <Components.claim_groups
+      id={"source-claims-#{@row.key}"}
+      groups={@own.sources}
+      empty="No source's claims."
+    >
       <:actions :let={item}>
         <.claim_actions :if={@writing.editor} item={item} writing={@writing} />
       </:actions>
