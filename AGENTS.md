@@ -40,7 +40,20 @@ If you're unsure about scope, ASK. Examples:
 
 - **Hard checks:** `make done-checks`. It rebuilds the checkout's test database, then runs heartwood's `check-toolchain`, `mix precommit` (whose tests include the guardrails), a prod compile with warnings as errors (only it sees a warning from code that differs in prod, such as a `~p` to a `/dev` route), `mix dialyzer` and the security audits (`mix hex.audit`, `mix deps.audit`, `mix sobelow`): everything CI requires. Run it inside the Nix dev shell (direnv, or `nix develop -c make done-checks`). Don't call work finished until it passes.
 - **Guardrails** (`Oaks.GuardrailsTest`, in `mix test`): the UI rules (`OaksWeb.Conformance`; docs/COMPONENTS.md), copied code (Credo's `DuplicatedCode`; `mix credo --config-name duplicates` shows each block) and retirements (`test/support/retirements.exs`: a change that replaces a module adds its entry first, as its failing test, and deletes the old module in the same change). Their baselines in `test/support/` only shrink: after a fix, `mix heartwood.baseline <ratchet>` lowers one; never write one to let something new pass. Their code is heartwood's (`heartwood_guardrails`, from `~/dev/heartwood`): a bug in it is fixed there, with oaks pointed at the checkout (`HEARTWOOD_PATH=~/dev/heartwood`), never in `deps/`.
-- **Plans** are markdown docs in `docs/` (for example `docs/species-photos-plan.md`), written with Jeff. Don't change a plan's scope or decisions unless Jeff asks.
+
+## Docs
+
+The docs are a few stable references, a backlog and short-lived plans.
+
+- **Stable references:** `README.md`, `PRODUCT.md`, `DESIGN.md` with `docs/COMPONENTS.md`, `docs/architecture/` and `docs/import.md`. A stable doc changes only when what it describes changes.
+- **The backlog:** `docs/backlog.md`, the bugs and ideas no plan holds, kept current.
+- **Plans:** one doc per piece of planned work, in `docs/`, written with Jeff. A plan holds the scope and the decisions, not build specs, status, history or quotes, and it is deleted when the work ships.
+- **History** (what was built, how, and why it changed) goes in commit messages and PR bodies.
+- **Code comments** explain the why themselves and never cite a doc.
+
+## Credentials
+
+Credentials live in 1Password and are read at the point of use with its CLI, `op` (`op read "op://Private/<item>/<field>"`), so they stay out of output, files and shell history. `infra/README.md` names the items this project uses. When `op` isn't signed in, ask Jeff to run `! op signin`.
 
 ## Project Overview
 
