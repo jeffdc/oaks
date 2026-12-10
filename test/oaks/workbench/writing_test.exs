@@ -156,6 +156,52 @@ defmodule Oaks.Workbench.WritingTest do
     end
   end
 
+  describe "a draft from traits" do
+    test "Oak Compendium's conclusions with a value on the kind's traits, in order, a line each",
+         ctx do
+      plant = part_fixture(key: "plant", name: "plant", position: 2)
+      fall = character_fixture(key: "plant.fall-color", label: "fall color", part_id: plant.id)
+      leaf = Oaks.Vocabulary.get_part_by_key("leaf")
+      apex = character_fixture(key: "leaf.apex", label: "apex", part_id: leaf.id, position: 2)
+
+      valued = fn character, name ->
+        conclusion = conclusion_fixture(species_id: ctx.species.id, character_id: character.id)
+        term = term_fixture(property_id: character.property_id, name: name)
+        claim_value_fixture(claim_id: conclusion.id, kind: "term", term_id: term.id)
+        conclusion
+      end
+
+      lobes = valued.(ctx.lobes, "deeply lobed")
+      shape = valued.(ctx.shape, "obovate")
+      fall_color = valued.(fall, "red")
+      valued.(ctx.color, "gray")
+
+      # A conclusion with no value yet, and a source's claim: neither drafts.
+      conclusion_fixture(species_id: ctx.species.id, character_id: apex.id)
+
+      claim_fixture(
+        source_id: ctx.flora.id,
+        species_id: ctx.species.id,
+        character_id: apex.id,
+        value_as_written: "acute"
+      )
+
+      ws = workspace(ctx)
+      draft = Writing.draft(ws, "leaves")
+
+      assert Enum.map(draft, & &1.line) == [
+               "Shape obovate.",
+               "Lobes deeply lobed.",
+               "Fall color red."
+             ]
+
+      assert Enum.map(draft, & &1.claim_id) == [shape.id, lobes.id, fall_color.id]
+      assert [%{line: "Color gray."}] = Writing.draft(ws, "bark")
+
+      for kind <- ~w(notes range overview buds), do: assert(Writing.draft(ws, kind) == [])
+    end
+  end
+
   describe "sections" do
     test "the list in the kinds' order: label, first line and citation count; the editor's chips",
          ctx do
