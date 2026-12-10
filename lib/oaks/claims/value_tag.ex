@@ -2,8 +2,8 @@ defmodule Oaks.Claims.ValueTag do
   @moduledoc """
   A loose qualifier tag on a claim's value ("young leaves", "shade"), as a
   row (D4), unique per value. There is no tags table until tags are
-  promoted into the vocabulary. Normalized as section tags are
-  (`Oaks.ChangesetHelpers.normalize_tag/2`): "Young  Leaves" is "young
+  promoted into the vocabulary. Normalized by
+  `Oaks.ChangesetHelpers.normalize_tag/2`: "Young  Leaves" is "young
   leaves".
   """
   use Ecto.Schema
