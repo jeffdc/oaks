@@ -145,6 +145,22 @@ const Hooks = {
       this.focusId = null
     }
   },
+  // A section's text in the workbench's writing view: an insert from the
+  // trait list (section:insert, naming this section in data-section) goes
+  // in at the caret, or over the selection, and the caret ends after it.
+  // The field keeps the focus, and the input event saves it as typing
+  // does (phx-change, debounced), under the same lock.
+  SectionText: {
+    mounted() {
+      this.handleEvent("section:insert", ({section, text}) => {
+        if (this.el.dataset.section !== String(section)) return
+        const {selectionStart, selectionEnd} = this.el
+        this.el.focus()
+        this.el.setRangeText(text, selectionStart, selectionEnd, "end")
+        this.el.dispatchEvent(new Event("input", {bubbles: true}))
+      })
+    }
+  },
   // The workbench's keys (OaksWeb.Workbench.Keys, whose table arrives in
   // data-keys and is the same one the ? list shows). On the page, outside a
   // text field and with no Cmd, Ctrl or Alt: S opens the palette, ? the key

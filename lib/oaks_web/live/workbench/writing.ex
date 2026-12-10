@@ -25,6 +25,11 @@ defmodule OaksWeb.Workbench.Writing do
       and loading a section's saved text again after a save from another
       tab was refused (`"wb:section_reload"`).
 
+  A value from the fact sheet inserts into the open section's text at the
+  cursor (`"w:section_insert"`, a write: the section cites the claim): the
+  text goes to the browser as `"section:insert"`, where the textarea's
+  `SectionText` hook puts it in and saves it as typing.
+
   A section's text saves on change, debounced like the trait editor's
   fields, under an optimistic lock (`Oaks.Sections.update_text/4`). The
   version a save sends is the one this tab loaded or last saved
@@ -309,6 +314,22 @@ defmodule OaksWeb.Workbench.Writing do
     end
   end
 
+  # A claim's trait and value into the section's text at the cursor: the
+  # section cites the claim (once), and the text goes to the browser, whose
+  # `SectionText` hook inserts it and saves it as typing.
+  def handle_write("w:section_insert", %{"section" => id, "claim" => claim}, socket) do
+    with {:ok, section} <- section_here(socket, id),
+         {:ok, {:claim, claim_id} = cited} <- Writes.cited(socket, %{"cited" => "claim:#{claim}"}),
+         text when is_binary(text) <- View.insert_text_for(socket.assigns.workspace, claim_id),
+         {:ok, _citation} <-
+           socket |> scope() |> Editing.cite({:section, section.id}, cited) |> Writes.errors() do
+      {:ok, push_event(socket, "section:insert", %{section: section.id, text: text})}
+    else
+      nil -> {:error, :cite, "says nothing yet to insert"}
+      error -> error
+    end
+  end
+
   def handle_write("w:cite", %{"target" => "section:" <> id} = params, socket) do
     with {:ok, section} <- section_here(socket, id),
          {:ok, cited} <- Writes.cited(socket, params) do
@@ -480,6 +501,8 @@ defmodule OaksWeb.Workbench.Writing do
           <textarea
             id={"section-text-#{@section.id}-#{@generation}"}
             name="text"
+            phx-hook="SectionText"
+            data-section={@section.id}
             rows="18"
             phx-debounce={TraitEditor.debounce()}
             data-at-cites
@@ -597,12 +620,16 @@ defmodule OaksWeb.Workbench.Writing do
 
   With a section open whose kind narrows it (`sheet_kind/1`), it shows that
   kind's traits, those with nothing yet too, each open unless folded, and
-  a switch to all traits and back; the heading says which.
+  a switch to all traits and back; the heading says which. With a section
+  open, each value (the conclusion, a source's claim) offers to insert its
+  trait and value into the section's text at the cursor
+  (`"w:section_insert"`).
   """
   attr :sheet, :map, required: true
   attr :open, :any, required: true, doc: "the keys of the rows opened in place (all traits)"
   attr :folded, :any, required: true, doc: "the keys of the rows folded (a kind's traits)"
   attr :section_kind, :string, default: nil, doc: "the open section's kind"
+  attr :into, :any, default: nil, doc: "the open section's id: values insert into its text"
   attr :filter, :string, required: true
   attr :which, :atom, required: true
   attr :pinned, :any, required: true
@@ -713,7 +740,7 @@ defmodule OaksWeb.Workbench.Writing do
           </tr>
           <tr :if={open} class="bg-pencil/10" data-sheet-details={row.key}>
             <td colspan="3" class="px-2 pb-2">
-              <.sheet_details row={row} pinned={@pinned} workspace={@workspace} />
+              <.sheet_details row={row} pinned={@pinned} workspace={@workspace} into={@into} />
             </td>
           </tr>
         <% end %>
@@ -779,6 +806,7 @@ defmodule OaksWeb.Workbench.Writing do
   attr :row, :map, required: true
   attr :pinned, :any, required: true
   attr :workspace, :map, required: true
+  attr :into, :any, required: true, doc: "the open section's id, to insert into, or nil"
 
   defp sheet_details(assigns) do
     ~H"""
@@ -796,15 +824,16 @@ defmodule OaksWeb.Workbench.Writing do
       </p>
     <% end %>
     <p class="mt-1 text-xs">
-      <TraitEditor.cite_button :if={@row.conclusion} cited={"claim:#{@row.conclusion.claim.id}"} />
+      <.claim_actions
+        :if={@row.conclusion}
+        item={@row.conclusion}
+        row={@row}
+        into={@into}
+        pinned={@pinned}
+      />
       <.link patch={trait_path(@workspace, @row)} class="ml-1 text-pencil">
         open in the trait editor
       </.link>
-      <Components.pin_button
-        :if={@row.conclusion}
-        ref={"claim:#{@row.conclusion.claim.id}"}
-        pinned={MapSet.member?(@pinned, "claim:#{@row.conclusion.claim.id}")}
-      />
     </p>
     <p :if={@row.sources != []} class="mt-1 text-[11px] uppercase tracking-wider text-ink-3">
       Sources
@@ -812,11 +841,7 @@ defmodule OaksWeb.Workbench.Writing do
     <Components.claim :for={item <- @row.sources} item={item}>
       <:actions>
         <p class="text-xs">
-          <TraitEditor.cite_button cited={"claim:#{item.claim.id}"} />
-          <Components.pin_button
-            ref={"claim:#{item.claim.id}"}
-            pinned={MapSet.member?(@pinned, "claim:#{item.claim.id}")}
-          />
+          <.claim_actions item={item} row={@row} into={@into} pinned={@pinned} />
         </p>
       </:actions>
     </Components.claim>
@@ -830,6 +855,39 @@ defmodule OaksWeb.Workbench.Writing do
       pin
       add_to={:species}
     />
+    """
+  end
+
+  attr :item, :map, required: true, doc: "the claim item"
+  attr :row, :map, required: true
+  attr :into, :any, required: true
+  attr :pinned, :any, required: true
+
+  # A claim's actions in the fact sheet: cite, insert its trait and value
+  # into the open section's text at the cursor (`insert_text/2`; none with
+  # no section open, or nothing to say yet), and pin.
+  defp claim_actions(assigns) do
+    assigns =
+      assign(assigns,
+        ref: "claim:#{assigns.item.claim.id}",
+        insert: assigns.into && View.insert_text(assigns.row.label, assigns.item)
+      )
+
+    ~H"""
+    <TraitEditor.cite_button cited={@ref} />
+    <button
+      :if={@insert}
+      type="button"
+      phx-click="w:section_insert"
+      phx-value-section={@into}
+      phx-value-claim={@item.claim.id}
+      title={"Insert “#{@insert}” at the cursor, and cite it"}
+      data-insert={@item.claim.id}
+      class="ml-1 text-pencil"
+    >
+      insert
+    </button>
+    <Components.pin_button ref={@ref} pinned={MapSet.member?(@pinned, @ref)} />
     """
   end
 
