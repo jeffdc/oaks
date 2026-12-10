@@ -44,7 +44,7 @@ defmodule Oaks.SourcesFixtures do
   end
 
   @doc """
-  Jeff's research source, as `oak_compendium_fixture/0` gives Oak
+  Field Research source, as `oak_compendium_fixture/0` gives Oak
   Compendium: the one this test made already, else a new one.
   """
   @spec jeff_research_fixture() :: Source.t()

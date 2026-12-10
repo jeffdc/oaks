@@ -693,7 +693,7 @@ defmodule OaksWeb.WorkbenchLiveTest do
       assert has_element?(view, "#context-panel [data-claim]", "in some axils")
     end
 
-    test "Jeff's research claims make a species worked on; the index sorts by claims", %{
+    test "Field Research claims make a species worked on; the index sorts by claims", %{
       conn: conn,
       species: species
     } do

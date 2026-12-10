@@ -9,7 +9,7 @@ defmodule OaksWeb.Workbench.SourceEditor do
   Each field saves on its own, text as it changes and a select at once,
   so two tabs on different fields don't overwrite each other; the same
   field is last write wins. The year is the authored date's: there is no
-  year field. Oak Compendium and Jeff's research, the site's own
+  year field. Oak Compendium and Field Research, the site's own
   (`Oaks.Sources.Source.own?/1`), show their kind as text and have no
   Delete; another source's kind select leaves out a one-of kind that is
   taken. Deleting asks inline first and, while anything uses the source,
