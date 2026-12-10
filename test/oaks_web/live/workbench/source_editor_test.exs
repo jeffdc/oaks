@@ -66,6 +66,7 @@ defmodule OaksWeb.Workbench.SourceEditorTest do
       text = %{
         name: "Renamed #{source.id}",
         author: "C. H. Muller",
+        publisher: "University of Chicago Press",
         authored: "1942-05",
         isbn: "978-0-375-41519-7",
         doi: "10.1086/327000",

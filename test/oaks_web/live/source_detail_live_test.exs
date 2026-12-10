@@ -73,6 +73,13 @@ defmodule OaksWeb.SourceDetailLiveTest do
       assert has_element?(view, ".source-metadata-grid", "1897")
     end
 
+    test "shows the publisher, even when it is the only metadata", %{conn: conn} do
+      source = source_fixture(publisher: "Princeton University Press")
+      {:ok, view, _html} = live(conn, ~p"/sources/#{source.id}")
+      assert has_element?(view, ".source-metadata-grid", "Publisher")
+      assert has_element?(view, ".source-metadata-grid", "Princeton University Press")
+    end
+
     test "shows source metadata", %{conn: conn, ootw: ootw} do
       {:ok, _view, html} = live(conn, ~p"/sources/#{ootw.id}")
       assert html =~ "website"
