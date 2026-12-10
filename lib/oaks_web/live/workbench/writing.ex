@@ -313,7 +313,8 @@ defmodule OaksWeb.Workbench.Writing do
 
   def handle_write("w:section_from_material", %{"material" => id, "kind" => kind}, socket) do
     with :ok <- kept_text_saved(socket),
-         {:ok, {:material, material_id}} <- Writes.cited(socket, %{"cited" => "material:#{id}"}),
+         {:ok, {:material, material_id}} <-
+           Writes.cited(socket, %{"cited" => "material:#{Params.int(id)}"}),
          {:ok, section} <-
            socket
            |> scope()
@@ -329,7 +330,8 @@ defmodule OaksWeb.Workbench.Writing do
   def handle_write("w:section_insert", %{"section" => id, "claim" => claim}, socket) do
     with :ok <- kept_text_saved(socket),
          {:ok, section} <- section_here(socket, id),
-         {:ok, {:claim, claim_id} = cited} <- Writes.cited(socket, %{"cited" => "claim:#{claim}"}),
+         {:ok, {:claim, claim_id} = cited} <-
+           Writes.cited(socket, %{"cited" => "claim:#{Params.int(claim)}"}),
          text when is_binary(text) <- View.insert_text_for(socket.assigns.workspace, claim_id),
          {:ok, _citation} <-
            socket |> scope() |> Editing.cite({:section, section.id}, cited) |> Writes.errors() do
@@ -371,7 +373,7 @@ defmodule OaksWeb.Workbench.Writing do
     with {:ok, section} <- section_here(socket, id) do
       socket.assigns.workspace.section_citations
       |> Map.get(section.id, [])
-      |> Enum.find(&(to_string(&1.id) == to_string(citation)))
+      |> Enum.find(&(&1.id == Params.int(citation)))
       |> case do
         nil -> {:error, :cite, "isn't a citation of this section"}
         found -> done(socket, Citations.delete_citation(scope(socket), found.id))
@@ -381,8 +383,10 @@ defmodule OaksWeb.Workbench.Writing do
 
   def handle_write(_event, _params, _socket), do: {:error, :event, "the event is missing a field"}
 
+  # The page's section with the id an event names; anything else a client
+  # sends, a map or a list too, is none.
   defp section_here(socket, id) do
-    case Enum.find(socket.assigns.workspace.sections, &(to_string(&1.id) == to_string(id))) do
+    case Enum.find(socket.assigns.workspace.sections, &(&1.id == Params.int(id))) do
       nil -> {:error, :section, "isn't a section here"}
       section -> {:ok, section}
     end

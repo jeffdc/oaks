@@ -216,6 +216,16 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
       refute has_element?(view, "#trait-editor [data-tag]")
     end
 
+    test "another species' value isn't tagged", ctx do
+      claim = claim_fixture(character_id: ctx.hairs.id)
+      value = claim_value_fixture(claim_id: claim.id, kind: "term", term_id: ctx.hairy.id)
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+
+      render_hook(view, "w:tag_add", %{"value_id" => value.id, "value" => "young leaves"})
+
+      assert [%{tags: []}] = Claims.get_claim(claim.id).values
+    end
+
     test "the term picker filters as typed; arrows and Enter pick the highlighted, even closed",
          ctx do
       {:ok, view, _html} = open(ctx, "leaf.vestiture")
