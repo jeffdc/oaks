@@ -206,6 +206,88 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
       refute has_element?(view, "#trait-editor [data-tag]")
     end
 
+    test "the term picker filters as typed; arrows and Enter pick the highlighted, even closed",
+         ctx do
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+      picker = "#term-picker-conclusion-leaf\\.vestiture"
+      input = "term-input-conclusion-leaf.vestiture"
+
+      view |> form(picker, %{"term" => "AIR"}) |> render_change()
+      assert has_element?(view, ~s|[role="option"][aria-selected="true"]|, "hairy")
+      refute has_element?(view, ~s|[role="option"]|, "glabrous")
+
+      view |> form(picker, %{"term" => "a"}) |> render_change()
+      assert has_element?(view, ~s|[role="option"][aria-selected="true"]|, "glabrous")
+      assert has_element?(view, ~s|[role="option"]|, "Add 'a' as a new term…")
+
+      render_hook(view, "wb:pick_move", %{"picker" => input, "by" => 1})
+      assert has_element?(view, ~s|[role="option"][aria-selected="true"]|, "hairy")
+
+      # Enter blurs the input first: the options hide, the highlight stays.
+      render_hook(view, "wb:pick_close", %{"picker" => input})
+      refute has_element?(view, ~s|[role="listbox"]|)
+      view |> form(picker, %{"term" => "a"}) |> render_submit()
+      assert [%{term_id: id}] = conclusion(ctx, ctx.hairs).values
+      assert id == ctx.hairy.id
+      refute has_element?(view, ~s|[role="listbox"]|)
+      refute has_element?(view, ~s|[data-picker-input][value]|)
+    end
+
+    test "a new term is offered, never added by Enter, with the close ones to pick first", ctx do
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+      picker = "#term-picker-conclusion-leaf\\.vestiture"
+      input = "term-input-conclusion-leaf.vestiture"
+
+      view |> form(picker, %{"term" => "glabrouss"}) |> render_change()
+      assert has_element?(view, ~s|[role="option"][aria-selected="true"]|, "Add 'glabrouss'")
+
+      view |> form(picker, %{"term" => "glabrouss"}) |> render_submit()
+      assert conclusion(ctx, ctx.hairs) == nil
+      assert has_element?(view, ~s|[data-picker-input][value="glabrouss"]|)
+      assert has_element?(view, "#term-offer", "Add 'glabrouss' anyway to vestiture's terms")
+
+      view
+      |> element(~s|#term-offer button[phx-click="w:term_pick"]|, "glabrous")
+      |> render_click()
+
+      assert [%{term_id: id}] = conclusion(ctx, ctx.hairs).values
+      assert id == ctx.glabrous.id
+      assert ["glabrous", "hairy"] == Enum.map(Vocabulary.list_terms(ctx.vestiture.id), & &1.name)
+      refute has_element?(view, "#term-offer")
+
+      render_hook(view, "wb:pick_move", %{"picker" => input, "to" => "5"})
+      view |> form(picker, %{"term" => "glabrouss"}) |> render_submit()
+      view |> element("#term-offer button", "Cancel") |> render_click()
+      refute has_element?(view, "#term-offer")
+    end
+
+    test "the tag picker picks an existing tag, and offers a new one close to one", ctx do
+      claim = conclusion_fixture(species_id: ctx.species.id, character_id: ctx.hairs.id)
+      value = claim_value_fixture(claim_id: claim.id, kind: "term", term_id: ctx.glabrous.id)
+
+      other =
+        claim_value_fixture(claim_id: ctx.flora_claim.id, kind: "term", term_id: ctx.glabrous.id)
+
+      {:ok, _} =
+        Claims.add_tag(Oaks.AccountsFixtures.editor_scope_fixture(), other.id, "zigzaggy")
+
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+      picker = "#tag-picker-#{value.id}"
+
+      view |> form(picker, %{"value" => "zig"}) |> render_change()
+      assert has_element?(view, ~s|[role="option"][aria-selected="true"]|, "zigzaggy")
+      view |> form(picker, %{"value" => "zig"}) |> render_submit()
+      assert has_element?(view, "#trait-editor [data-tag]", "zigzaggy")
+
+      view |> form(picker, %{"value" => "zigzagy"}) |> render_submit()
+      assert has_element?(view, "#tag-offer", "Add the tag 'zigzagy' anyway")
+      view |> element("#tag-offer button", "Add the tag") |> render_click()
+      assert has_element?(view, "#trait-editor [data-tag]", "zigzagy")
+
+      view |> form(picker, %{"value" => "Young  Leaves"}) |> render_submit()
+      assert has_element?(view, "#trait-editor [data-tag]", "young leaves")
+    end
+
     test "a hybrid's value relative to its parents, and back to stated after a confirm", ctx do
       [p1, p2] = [species_fixture(), species_fixture()]
       hybrid = hybrid_fixture(parent1_id: p1.id, parent2_id: p2.id)

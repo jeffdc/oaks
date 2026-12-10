@@ -392,6 +392,38 @@ const Hooks = {
       })
     }
   },
+  // A workbench term or tag picker: the server filters its options as Jeff
+  // types (the form's phx-change); arrows move the highlight, Enter (the
+  // form's submit) or a click picks it, Esc or leaving the input closes it.
+  Picker: {
+    mounted() {
+      this.input = this.el.querySelector("[data-picker-input]")
+      const push = (event, payload) => this.pushEvent(event, {picker: this.input.id, ...payload})
+      this.input.addEventListener("keydown", (e) => {
+        if (e.isComposing) return
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault()
+          push("wb:pick_move", {by: e.key === "ArrowDown" ? 1 : -1})
+        } else if (e.key === "Escape") {
+          push("wb:pick_close", {})
+        } else if (e.key === "," && "commaPicks" in this.input.dataset) {
+          e.preventDefault()
+          this.input.form.requestSubmit()
+        }
+      })
+      this.input.addEventListener("blur", () => push("wb:pick_close", {}))
+      // An option keeps the input focused, so picking it doesn't close it first.
+      this.el.addEventListener("mousedown", (e) => {
+        if (e.target.closest("[role=option]")) e.preventDefault()
+      })
+      this.el.addEventListener("click", (e) => {
+        const option = e.target.closest("[role=option]")
+        if (!option) return
+        push("wb:pick_move", {to: option.dataset.index})
+        this.input.form.requestSubmit()
+      })
+    }
+  },
   SearchSync: {
     mounted() {
       this._headerInput = document.getElementById("header-search")

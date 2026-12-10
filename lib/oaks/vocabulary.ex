@@ -206,6 +206,95 @@ defmodule Oaks.Vocabulary do
     end
   end
 
+  @doc """
+  The terms (or plain names, such as value tags) that match what is typed,
+  best first, for a picker that filters as Jeff types: those holding
+  every word typed, anywhere in the name, ignoring case and hyphens. One
+  equal to it comes first, then those starting with it, then those with a
+  word starting with it, then the rest, each in the list's order. Nothing
+  typed matches nothing.
+  """
+  @spec match_names([Term.t() | String.t()], String.t()) :: [Term.t() | String.t()]
+  def match_names(names, typed) do
+    wanted = normalize_name(typed)
+
+    case String.split(wanted) do
+      [] ->
+        []
+
+      words ->
+        names
+        |> Enum.map(&{&1, normalize_name(name(&1))})
+        |> Enum.with_index()
+        |> Enum.filter(fn {{_, name}, _} -> Enum.all?(words, &String.contains?(name, &1)) end)
+        |> Enum.sort_by(fn {{_, name}, i} -> {match_rank(name, wanted), i} end)
+        |> Enum.map(fn {{item, _}, _} -> item end)
+    end
+  end
+
+  defp match_rank(name, name), do: 0
+
+  defp match_rank(name, wanted) do
+    cond do
+      String.starts_with?(name, wanted) -> 1
+      String.contains?(" " <> name, " " <> wanted) -> 2
+      true -> 3
+    end
+  end
+
+  @doc """
+  The terms (or plain names) close to a new one about to be added, most
+  alike first, at most `limit`: so Jeff picks "dry soil" rather than add
+  "dry soils". Close is one name holding the other, a word of three
+  letters or more that starts a word of the other ("soil", "soils"), or a
+  spelling very like it. One equal to it, ignoring
+  case and hyphens, isn't new and is left out.
+  """
+  @spec similar_names([Term.t() | String.t()], String.t(), pos_integer()) ::
+          [Term.t() | String.t()]
+  def similar_names(names, typed, limit \\ 8) do
+    wanted = normalize_name(typed)
+    words = wanted |> String.split() |> Enum.filter(&(String.length(&1) >= 3))
+
+    names
+    |> Enum.map(&{&1, normalize_name(name(&1))})
+    |> Enum.filter(fn {_, name} -> name != wanted and close?(name, wanted, words) end)
+    |> Enum.sort_by(fn {_, name} -> -String.jaro_distance(name, wanted) end)
+    |> Enum.take(limit)
+    |> Enum.map(&elem(&1, 0))
+  end
+
+  @doc "Whether two terms or names are the same, ignoring case, spacing and hyphens."
+  @spec same_name?(Term.t() | String.t(), Term.t() | String.t()) :: boolean()
+  def same_name?(a, b), do: normalize_name(name(a)) == normalize_name(name(b))
+
+  defp close?(_name, "", _words), do: false
+
+  defp close?(name, wanted, words) do
+    String.contains?(name, wanted) or String.contains?(wanted, name) or
+      Enum.any?(String.split(name), &shares_word?(&1, words)) or
+      String.jaro_distance(name, wanted) >= 0.85
+  end
+
+  defp shares_word?(word, words),
+    do:
+      Enum.any?(words, fn other ->
+        String.starts_with?(word, other) or
+          (String.length(word) >= 3 and String.starts_with?(other, word))
+      end)
+
+  defp name(%Term{name: name}), do: name
+  defp name(name) when is_binary(name), do: name
+
+  defp normalize_name(text) do
+    text
+    |> to_string()
+    |> String.downcase()
+    |> String.replace(~r/[-–]/u, " ")
+    |> String.split()
+    |> Enum.join(" ")
+  end
+
   # -- Editing parts and characters --
 
   @doc """
