@@ -20,7 +20,7 @@ defmodule OaksWeb.Workbench.WritesTest do
   alias Oaks.Citations.Citation
   alias Oaks.Claims.{Claim, ClaimValue, ValueTag}
   alias Oaks.Repo
-  alias Oaks.Sections.{Section, SectionTag}
+  alias Oaks.Sections.Section
   alias Oaks.Sources.{Source, SpeciesSource}
   alias Oaks.Species.{Name, Species}
   alias Oaks.Taxonomy.Taxon
@@ -47,7 +47,7 @@ defmodule OaksWeb.Workbench.WritesTest do
     "source" => "1",
     "words" => "some words",
     "section" => "1",
-    "direction" => "up",
+    "kind" => "notes",
     "agent_text" => "false",
     "material" => "1",
     "species" => %{"scientific_name" => "renamed", "is_hybrid" => "false"},
@@ -200,7 +200,6 @@ defmodule OaksWeb.Workbench.WritesTest do
           Term,
           Citation,
           Section,
-          SectionTag,
           Species,
           SpeciesSource,
           Name,

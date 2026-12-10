@@ -8,13 +8,13 @@ defmodule Oaks.Workbench.Writing do
   kept fresh by `Oaks.Workbench.reload/2`); nothing new is fetched.
   """
 
-  alias Oaks.Sections.Section
+  alias Oaks.Sections.{Kinds, Section}
   alias Oaks.Workbench
   alias Oaks.Workbench.Traits
 
   @typedoc """
-  A section in the sections list: the section, its label (its first tag),
-  its first line and how many citations it has.
+  A section in the sections list: the section, its label (its kind's), its
+  first line and how many citations it has.
   """
   @type section_item :: %{
           section: Section.t(),
@@ -62,6 +62,35 @@ defmodule Oaks.Workbench.Writing do
   @doc "The workspace's sections in order, as the sections list shows them."
   @spec sections(map()) :: [section_item()]
   def sections(workspace), do: Enum.map(workspace.sections, &section_item(workspace, &1))
+
+  @doc """
+  The kinds of section the workspace's species or taxon can still have, in
+  order: its subject's kinds (`Kinds.for_subject/1`) it has none of yet.
+  """
+  @spec addable_kinds(map()) :: [Kinds.t()]
+  def addable_kinds(%{subject: {subject, _id}, sections: sections}) do
+    have = MapSet.new(sections, & &1.kind)
+    subject |> Kinds.for_subject() |> Enum.reject(&MapSet.member?(have, &1.key))
+  end
+
+  @doc """
+  The kind of section a material item's text is offered to first: the
+  kind of the first trait it is placed at that has one (`Kinds.for_trait/1`),
+  else `notes`.
+
+      iex> Oaks.Workbench.Writing.material_kind(%{places: [{:part, "plant"}, {:part, "acorn.cup"}]})
+      "fruits"
+
+      iex> Oaks.Workbench.Writing.material_kind(%{places: []})
+      "notes"
+  """
+  @spec material_kind(%{places: [Oaks.Workbench.Fields.place()]}) :: Kinds.key()
+  def material_kind(%{places: places}) do
+    Enum.find_value(places, "notes", fn
+      {type, key} when type in [:part, :character] -> Kinds.for_trait(key)
+      _entry -> nil
+    end)
+  end
 
   defp section_item(workspace, section) do
     %{

@@ -17,7 +17,6 @@ defmodule Oaks.EntriesTest do
 
   alias Oaks.Claims
   alias Oaks.Entries
-  alias Oaks.Sections
   alias Oaks.Species
 
   doctest Entries
@@ -39,8 +38,6 @@ defmodule Oaks.EntriesTest do
       _tab -> nil
     end)
   end
-
-  defp tag(section, tag), do: section_tag_fixture(section_id: section.id, tag: tag)
 
   describe "switched or not" do
     test "by the Oak Compendium row's preferred flag, the source found by its kind", ctx do
@@ -170,45 +167,27 @@ defmodule Oaks.EntriesTest do
   end
 
   describe "sections" do
-    test "in position order, blank ones skipped, labelled by their first tag", ctx do
+    test "in the kinds' order, blank ones skipped, labelled by their kinds", ctx do
       species = species_fixture()
       species_source_fixture(species, ctx.oc, is_preferred: true)
 
-      labelled =
-        for {tag, text} <- [
-              {"hardiness_habitat", "Hardy."},
-              {"miscellaneous", "More."},
-              {"overview", "Over."},
-              {"field-marks", "Marks."},
-              {nil, "Untagged."},
-              {"leaves", " "},
-              {"range", "Range."}
-            ] do
-          section = section_fixture(species_id: species.id, text: text)
-          if tag, do: tag(section, tag)
-          section
-        end
-
-      range = List.last(labelled)
-      {:ok, _} = Sections.move(editor_scope_fixture(), range.id, :up)
-      {:ok, _} = Sections.move(editor_scope_fixture(), range.id, :up)
+      for {kind, text} <- [
+            {"notes", "More."},
+            {"hardiness_habitat", "Hardy."},
+            {"phenology", "Late."},
+            {"leaves", " "},
+            {"fruits", "Biennial."},
+            {"range", "Range."}
+          ],
+          do: section_fixture(species_id: species.id, kind: kind, text: text)
 
       assert entry(Entries.for_species(full(species))).sections == [
-               %{label: "Hardiness and habitat", text: "Hardy."},
-               %{label: "Additional information", text: "More."},
-               %{label: "Overview", text: "Over."},
-               %{label: "Field marks", text: "Marks."},
                %{label: "Geographic range", text: "Range."},
-               %{label: "Notes", text: "Untagged."}
+               %{label: "Fruits (acorns)", text: "Biennial."},
+               %{label: "Hardiness and habitat", text: "Hardy."},
+               %{label: "Phenology", text: "Late."},
+               %{label: "Notes", text: "More."}
              ]
-    end
-
-    test "a section's first tag is its label; a second doesn't change it" do
-      section = section_fixture(text: "Lobed.")
-      tag(section, "growth_habit")
-      tag(section, "leaves")
-
-      assert Entries.section_label(Sections.get_section(section.id)) == "Growth habit"
     end
   end
 
@@ -422,53 +401,51 @@ defmodule Oaks.EntriesTest do
   end
 
   describe "the source comparison" do
-    test "oak_compendium_fields/1: a switched species' sections by field tag", ctx do
+    test "oak_compendium_fields/1: a switched species' sections by the field of their kind",
+         ctx do
       species = species_fixture()
       row = species_source_fixture(species, ctx.oc, leaves: "Frozen.")
 
-      for {tag, text} <- [
-            {"leaves", "One."},
-            {"overview", "Over."},
-            {"leaves", "Two."},
-            {"bark", "Gray."}
+      for {kind, text} <- [
+            {"leaves", "Lobed."},
+            {"phenology", "Late."},
+            {"notes", "More."},
+            {"bark", "Gray."},
+            {"buds", " "}
           ],
-          do: [species_id: species.id, text: text] |> section_fixture() |> tag(tag)
+          do: section_fixture(species_id: species.id, kind: kind, text: text)
 
       assert Entries.oak_compendium_fields(species) == %{}
 
       {:ok, _} =
         Oaks.Sources.update_species_source(editor_scope_fixture(), row, %{is_preferred: true})
 
-      assert Entries.oak_compendium_fields(species) == %{leaves: "One.\n\nTwo.", bark: "Gray."}
+      assert Entries.oak_compendium_fields(species) ==
+               %{leaves: "Lobed.", bark: "Gray.", miscellaneous: "More."}
     end
   end
 
   describe "a taxon" do
-    test "its sections in order, labelled, and when the newest was saved" do
+    test "its overview, labelled, and when it was saved; a blank one doesn't show" do
       taxon = taxon_fixture(level: "section", content: "Old text.")
       assert Entries.for_taxon(taxon) == %{sections: [], updated_at: nil}
 
-      first = section_fixture(taxon_id: taxon.id, text: "Lobed.")
-      tag(first, "overview")
-      section_fixture(taxon_id: taxon.id, text: "")
-      second = section_fixture(taxon_id: taxon.id, text: "Biennial.")
-      tag(second, "acorns")
+      section_fixture(taxon_id: taxon_fixture(level: "section").id, text: "")
+      overview = section_fixture(taxon_id: taxon.id, text: "Lobed.")
 
       past = ~U[2020-01-01 00:00:00Z]
 
       Oaks.Repo.update_all(
-        from(s in Oaks.Sections.Section, where: s.id == ^first.id),
+        from(s in Oaks.Sections.Section, where: s.id == ^overview.id),
         set: [updated_at: past]
       )
 
-      %{sections: sections, updated_at: updated_at} = Entries.for_taxon(taxon)
+      assert %{sections: [%{label: "Overview", text: "Lobed."}], updated_at: ^past} =
+               Entries.for_taxon(taxon)
 
-      assert sections == [
-               %{label: "Overview", text: "Lobed."},
-               %{label: "Acorns", text: "Biennial."}
-             ]
-
-      assert DateTime.after?(updated_at, past)
+      blank = taxon_fixture(level: "section")
+      section_fixture(taxon_id: blank.id, text: " ")
+      assert Entries.for_taxon(blank) == %{sections: [], updated_at: nil}
     end
   end
 end

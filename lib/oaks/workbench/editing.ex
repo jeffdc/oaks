@@ -4,8 +4,8 @@ defmodule Oaks.Workbench.Editing do
   (docs/facts-expansion/workbench-v1-step2.md, sections 0 and 2): citing
   into a conclusion or section, using a source's claim, extracting a
   source's words into its claim, deleting a claim with the citations to
-  it, and making a section from a material item or from a passage of a
-  taxon's site text.
+  it, and adding a material item's text or a passage of a taxon's site
+  text to a section.
 
   It calls `Oaks.Claims`, `Oaks.Sections`, `Oaks.Citations`,
   `Oaks.Materials`, `Oaks.Species` and `Oaks.Taxonomy`; none of them calls
@@ -258,32 +258,58 @@ defmodule Oaks.Workbench.Editing do
   end
 
   @doc """
-  Makes an Oak Compendium section about `subject` from a material item:
-  its text, provenance `from_material`, citing the item whole.
+  Adds a material item's text to `subject`'s Oak Compendium section of
+  `kind` (docs/facts-expansion/section-kinds-plan.md, "From material"):
+  at its end, after a blank line, or as a new section of that kind with
+  provenance `from_material` when the subject has none. The section cites
+  the item whole, unless it already does.
   """
-  @spec section_from_material(Scope.t() | nil, Sections.subject(), integer()) ::
-          {:ok, Section.t()} | {:error, Sections.write_error()}
-  def section_from_material(scope, subject, material_id) do
+  @spec section_from_material(Scope.t() | nil, Sections.subject(), integer(), String.t()) ::
+          {:ok, Section.t()} | {:error, :stale | Sections.write_error()}
+  def section_from_material(scope, subject, material_id, kind) do
     with :ok <- Scope.require_editor(scope),
-         do: Repo.transact(fn -> material_section(scope, subject, material_id) end)
+         do: Repo.transact(fn -> material_section(scope, subject, material_id, kind) end)
   end
 
-  defp material_section(scope, subject, material_id) do
+  defp material_section(scope, subject, material_id, kind) do
     with %{text: text} <- Materials.get_material(material_id) || {:error, :not_found},
          {:ok, section} <-
-           Sections.create_section(scope, subject, %{text: text, provenance: "from_material"}),
-         {:ok, _citation} <-
-           Citations.create_citation(scope, %{section_id: section.id, material_id: material_id}) do
+           add_to_section(scope, subject, kind, text, %{provenance: "from_material"}),
+         {:ok, _citation} <- cite_once(scope, section, material_id) do
       {:ok, Sections.get_section(section.id)}
     end
   end
 
+  # The text at the end of the subject's section of `kind`, or a new
+  # section of it made with `attrs`.
+  defp add_to_section(scope, subject, kind, text, attrs) do
+    case Enum.find(Sections.list_for(subject), &(&1.kind == kind)) do
+      nil -> Sections.create_section(scope, subject, Map.merge(attrs, %{kind: kind, text: text}))
+      section -> Sections.append_text(scope, section.id, text)
+    end
+  end
+
+  # A section adding the same item's text again cites it once.
+  defp cite_once(scope, section, material_id) do
+    cited =
+      %{claims: [], sections: [section.id]}
+      |> Citations.list_for()
+      |> Map.get({:section, section.id}, [])
+      |> Enum.any?(&(&1.material_id == material_id and is_nil(&1.span_start)))
+
+    if cited,
+      do: {:ok, :already},
+      else: Citations.create_citation(scope, %{section_id: section.id, material_id: material_id})
+  end
+
   @doc """
-  Makes an Oak Compendium section on a taxon from a passage of its site
-  text (`content`), verbatim but for the whitespace around it
-  (docs/facts-expansion/workbench-editing-step2.md, section 1): after the
-  taxon's other sections, with provenance `site_text_2026_11` and flagged
-  as agent text, as the 2026-11 load's sections are. The passage must be
+  Adds a passage of a taxon's site text (`content`), verbatim but for the
+  whitespace around it, to the taxon's `overview` section
+  (docs/facts-expansion/workbench-editing-step2.md, section 1;
+  section-kinds-plan.md): at its end, after a blank line, or as the
+  overview with provenance `site_text_2026_11` when the taxon has none.
+  Either way the section is flagged as agent text, as the 2026-11 load's
+  sections are, since it now holds site text. The passage must be
   in the saved text; `content:` in `opts` saves the text first, in the same
   transaction, so a passage of edits not yet saved is found. Refused with
   `{:error, :not_in_content}` (nothing saved) otherwise. The passage stays
@@ -299,12 +325,12 @@ defmodule Oaks.Workbench.Editing do
   defp content_section(scope, taxon_id, passage, opts) do
     with %Taxon{} = taxon <- Taxonomy.get_taxon_by_id(taxon_id) || {:error, :not_found},
          {:ok, taxon} <- save_content(scope, taxon, opts[:content]),
-         {:ok, text} <- passage_in(taxon.content, passage) do
-      Sections.create_section(scope, {:taxon, taxon.id}, %{
-        text: text,
-        provenance: "site_text_2026_11",
-        agent_text: true
-      })
+         {:ok, text} <- passage_in(taxon.content, passage),
+         {:ok, section} <-
+           add_to_section(scope, {:taxon, taxon.id}, "overview", text, %{
+             provenance: "site_text_2026_11"
+           }) do
+      Sections.set_agent_text(scope, section.id, true)
     end
   end
 

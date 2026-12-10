@@ -12,7 +12,7 @@ defmodule Oaks.SectionsTest do
   alias Oaks.Import.Tables
   alias Oaks.Repo
   alias Oaks.Sections
-  alias Oaks.Sections.{Section, SectionTag}
+  alias Oaks.Sections.Section
   alias Oaks.Sources
   alias Oaks.Species
   alias Oaks.Taxonomy
@@ -20,26 +20,69 @@ defmodule Oaks.SectionsTest do
   defp scope, do: editor_scope_fixture()
 
   describe "making sections" do
-    test "Oak Compendium's, about a species or a taxon, after the subject's others" do
+    test "Oak Compendium's, about a species or a taxon, listed in the kinds' order" do
       oc = oak_compendium_fixture()
       species = species_fixture()
 
       assert {:ok,
-              %Section{position: 0, provenance: "typed", text: "", agent_text: false} = first} =
-               Sections.create_section(scope(), {:species, species.id})
+              %Section{kind: "notes", provenance: "typed", text: "", agent_text: false} = notes} =
+               Sections.create_section(scope(), {:species, species.id}, %{kind: "notes"})
 
-      assert first.source_id == oc.id
+      assert notes.source_id == oc.id
 
-      assert {:ok, %Section{position: 1}} =
-               Sections.create_section(scope(), {:species, species.id})
+      assert {:ok, %Section{kind: "range"} = range} =
+               Sections.create_section(scope(), {:species, species.id}, %{"kind" => "range"})
 
       taxon = taxon_fixture()
 
-      assert {:ok, %Section{taxon_id: id, species_id: nil}} =
-               Sections.create_section(scope(), {:taxon, taxon.id}, %{provenance: "imported"})
+      assert {:ok, %Section{taxon_id: id, species_id: nil, kind: "overview"}} =
+               Sections.create_section(scope(), {:taxon, taxon.id}, %{
+                 kind: "overview",
+                 provenance: "imported"
+               })
 
       assert id == taxon.id
-      assert [_, _] = Sections.list_for({:species, species.id})
+      assert [range.id, notes.id] == Enum.map(Sections.list_for({:species, species.id}), & &1.id)
+    end
+
+    test "need a kind of their subject's, one of each" do
+      oak_compendium_fixture()
+      species = species_fixture()
+      taxon = taxon_fixture()
+
+      for {subject, attrs, message} <- [
+            {{:species, species.id}, %{}, "can't be blank"},
+            {{:species, species.id}, %{kind: "miscellaneous"}, "isn't a species kind"},
+            {{:species, species.id}, %{kind: "overview"}, "isn't a species kind"},
+            {{:taxon, taxon.id}, %{kind: "leaves"}, "isn't a taxon kind"}
+          ] do
+        assert {:error, changeset} = Sections.create_section(scope(), subject, attrs)
+        assert %{kind: [^message]} = errors_on(changeset)
+      end
+
+      assert {:ok, _} = Sections.create_section(scope(), {:species, species.id}, %{kind: "bark"})
+
+      assert {:error, changeset} =
+               Sections.create_section(scope(), {:species, species.id}, %{kind: "bark"})
+
+      assert %{kind: ["is already a section of this species"]} = errors_on(changeset)
+
+      assert {:ok, _} = Sections.create_section(scope(), {:taxon, taxon.id}, %{kind: "overview"})
+
+      assert {:error, changeset} =
+               Sections.create_section(scope(), {:taxon, taxon.id}, %{kind: "overview"})
+
+      assert %{kind: ["is already a section of this taxon"]} = errors_on(changeset)
+
+      # Another species can have the same kind.
+      assert {:ok, _} =
+               Sections.create_section(scope(), {:species, species_fixture().id}, %{kind: "bark"})
+    end
+
+    test "a section's kind never changes" do
+      section = section_fixture(kind: "bark")
+      changeset = Section.changeset(section, %{kind: "buds"})
+      assert %{kind: ["can't be changed once stored"]} = errors_on(changeset)
     end
 
     test "are about exactly one species or taxon (the subject CHECK)" do
@@ -52,7 +95,7 @@ defmodule Oaks.SectionsTest do
                    source_id: section.source_id,
                    species_id: section.species_id,
                    taxon_id: taxon_fixture().id,
-                   position: 0,
+                   kind: "notes",
                    provenance: "typed"
                  })
                )
@@ -96,6 +139,19 @@ defmodule Oaks.SectionsTest do
                Sections.update_text(scope(), section.id, "tab two, reloaded", saved.lock_version)
     end
 
+    test "append_text adds to the end after a blank line, under the lock" do
+      section = section_fixture(text: "First.\n\n\n")
+
+      assert {:ok, %Section{text: "First.\n\nSecond.", lock_version: 2}} =
+               Sections.append_text(scope(), section.id, "Second.")
+
+      # A tab that loaded the section before is refused its save.
+      assert {:error, :stale} = Sections.update_text(scope(), section.id, "stale", 1)
+
+      empty = section_fixture(text: "  \n")
+      assert {:ok, %Section{text: "Only."}} = Sections.append_text(scope(), empty.id, "Only.")
+    end
+
     test "the agent flag is set and cleared only on purpose" do
       section = section_fixture(agent_text: true)
 
@@ -107,58 +163,13 @@ defmodule Oaks.SectionsTest do
     end
   end
 
-  describe "order" do
-    test "move swaps a section with its neighbour, and stays at either end" do
-      species = species_fixture()
-      [a, b, c] = for _ <- 1..3, do: section_fixture(species_id: species.id)
-      order = fn -> Enum.map(Sections.list_for({:species, species.id}), & &1.id) end
-
-      assert {:ok, _} = Sections.move(scope(), c.id, :up)
-      assert order.() == [a.id, c.id, b.id]
-      assert {:ok, _} = Sections.move(scope(), a.id, :up)
-      assert order.() == [a.id, c.id, b.id]
-      assert {:ok, _} = Sections.move(scope(), a.id, :down)
-      assert order.() == [c.id, a.id, b.id]
-    end
-
-    test "ties from an import sort out on a move" do
-      species = species_fixture()
-      [a, b] = for _ <- 1..2, do: section_fixture(species_id: species.id, position: 0)
-      assert {:ok, _} = Sections.move(scope(), b.id, :up)
-
-      assert [{b.id, 0}, {a.id, 1}] ==
-               Enum.map(Sections.list_for({:species, species.id}), &{&1.id, &1.position})
-    end
-  end
-
-  describe "tags" do
-    test "are normalized and unique per section, and offered back" do
-      section = section_fixture()
-
-      assert {:ok, %SectionTag{tag: "growth habit"} = tag} =
-               Sections.add_tag(scope(), section.id, " Growth   Habit ")
-
-      assert {:error, changeset} = Sections.add_tag(scope(), section.id, "growth habit")
-      assert %{tag: ["is already a tag of this section"]} = errors_on(changeset)
-      assert {:error, changeset} = Sections.add_tag(scope(), section.id, "   ")
-      assert %{tag: [_]} = errors_on(changeset)
-      assert "growth habit" in Sections.list_tags()
-
-      assert {:ok, _} = Sections.remove_tag(scope(), tag.id)
-      assert Sections.get_section(section.id).tags == []
-    end
-  end
-
   describe "deleting" do
-    test "a section takes its tags and citations with it" do
+    test "a section takes its citations with it" do
       section = section_fixture()
-      section_tag_fixture(section_id: section.id)
       citation = citation_fixture(section_id: section.id)
-      tags = Sections.count_tags()
 
       assert {:ok, _} = Sections.delete_section(scope(), section.id)
       assert Sections.get_section(section.id) == nil
-      assert Sections.count_tags() == tags - 1
       refute Citations.cited?({:material, citation.material_id})
     end
 
@@ -192,29 +203,22 @@ defmodule Oaks.SectionsTest do
         |> Section.changeset(%{
           source_id: other.id,
           species_id: species_fixture().id,
-          position: 0,
+          kind: "notes",
           provenance: "imported",
           text: "Not Jeff's."
         })
         |> Repo.insert()
 
-      {:ok, tag} =
-        %SectionTag{}
-        |> SectionTag.changeset(%{section_id: section.id, tag: "x"})
-        |> Repo.insert()
-
       for write <- [
             fn -> Sections.update_text(scope(), section.id, "changed", 1) end,
+            fn -> Sections.append_text(scope(), section.id, "more") end,
             fn -> Sections.set_agent_text(scope(), section.id, true) end,
-            fn -> Sections.move(scope(), section.id, :up) end,
-            fn -> Sections.add_tag(scope(), section.id, "y") end,
-            fn -> Sections.remove_tag(scope(), tag.id) end,
             fn -> Sections.delete_section(scope(), section.id) end
           ] do
         assert {:error, :not_oak_compendium} = write.()
       end
 
-      assert %Section{text: "Not Jeff's.", tags: [_]} = Sections.get_section(section.id)
+      assert %Section{text: "Not Jeff's."} = Sections.get_section(section.id)
 
       sections = Enum.find(Tables.all(), &(&1.name == "sections"))
 
@@ -227,13 +231,19 @@ defmodule Oaks.SectionsTest do
       species = species_fixture()
       taxon = taxon_fixture()
       word = "zqsec#{System.unique_integer([:positive])}"
-      hit = section_fixture(species_id: species.id, text: "Bark #{word}, 50% furrowed")
-      section_fixture(species_id: species.id)
+
+      hit =
+        section_fixture(species_id: species.id, kind: "bark", text: "Bark #{word}, 50% furrowed")
+
+      first = section_fixture(species_id: species.id, kind: "range", text: "Range #{word}")
       section_fixture(taxon_id: taxon.id, text: "Overview #{word}")
 
       assert Sections.count_by_species()[species.id] == 2
       assert Sections.count_by_taxon()[taxon.id] == 1
       assert [hit.id] == Enum.map(Sections.search([word, "50%"], :all), & &1.id)
+
+      assert [first.id, hit.id] ==
+               Enum.map(Sections.search([word], %{species: [species.id], taxa: []}), & &1.id)
 
       assert [] = Sections.search([word], %{species: [], taxa: []})
       assert [_] = Sections.search([word], %{species: [], taxa: [taxon.id]})

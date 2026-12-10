@@ -13,7 +13,7 @@ defmodule OaksWeb.Workbench.Writes do
   `OaksWeb.Workbench.SpeciesEditor` and its sources' text to
   `OaksWeb.Workbench.SourceTextEditor`, on a species page only, as are the
   trait editor's, to `OaksWeb.Workbench.TraitEditor`; a taxon's record and
-  site text, and a section from a passage of it, to
+  site text, and a passage of it added to its overview section, to
   `OaksWeb.Workbench.TaxonEditor`, on a taxon page only; a part's or
   character's name, a new character and their deletes to
   `OaksWeb.Workbench.VocabularyEditor`, on a species page only; and a new species,
@@ -58,8 +58,8 @@ defmodule OaksWeb.Workbench.Writes do
                    w:tag_add w:tag_remove w:note w:certainty w:cite w:uncite w:use w:delete_claim
                    w:claim_update w:claim_create w:extract w:check w:check_source)
 
-  @section_events ~w(w:section_add w:section_text w:section_tag_add w:section_tag_remove
-                     w:section_agent w:section_move w:section_delete w:section_from_material)
+  @section_events ~w(w:section_add w:section_text w:section_agent w:section_delete
+                     w:section_from_material)
 
   # The species record and its sources' text (docs/facts-expansion/
   # workbench-editing-step1.md); a new species is made from the index.
@@ -67,8 +67,8 @@ defmodule OaksWeb.Workbench.Writes do
   @text_events ~w(w:text w:common_names w:text_add w:text_delete w:switch)
 
   # A taxon's record and site text (docs/facts-expansion/
-  # workbench-editing-step2.md); a section from a passage of the text
-  # changes the sections.
+  # workbench-editing-step2.md); a passage of the text added to the
+  # overview changes the sections.
   @taxon_events ~w(w:taxon_place w:taxon_field w:taxon_links w:taxon_content w:taxon_delete)
   @taxon_section_events ~w(w:section_from_content)
 

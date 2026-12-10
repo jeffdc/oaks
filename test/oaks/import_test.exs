@@ -1493,8 +1493,8 @@ defmodule Oaks.ImportTest do
             "$ref" => "s:leaves",
             "source_id" => %{"$find" => %{"kind" => "oak_compendium"}},
             "species_id" => %{"$find" => %{"scientific_name" => ctx.species.scientific_name}},
+            "kind" => "leaves",
             "text" => "Leaves 8–15 cm, lobes 5–7.\r\nSinuses deep.",
-            "position" => 2,
             "provenance" => "site_text_2026_11",
             "agent_text" => true,
             "external_key" => "site-2026-11:species:#{n}:leaves"
@@ -1503,37 +1503,34 @@ defmodule Oaks.ImportTest do
             "$ref" => "s:overview",
             "source_id" => ctx.oak_compendium.id,
             "taxon_id" => %{"$find" => %{"level" => "subgenus", "name" => ctx.taxon.name}},
+            "kind" => "overview",
             "text" => "An overview.",
-            "position" => 0,
             "provenance" => "site_text_2026_11",
             "external_key" => "site-2026-11:taxon:#{n}"
           }
-        ],
-        "section_tags" => [
-          %{"section_id" => %{"$ref" => "s:leaves"}, "tag" => "leaves"},
-          %{"section_id" => %{"$ref" => "s:overview"}, "tag" => "overview"}
         ]
       }
     end
 
-    test "sections and their tags create together, and are already applied when re-sent", ctx do
+    test "sections create with their kinds, and are already applied when re-sent", ctx do
       n = System.unique_integer([:positive])
       body = sections_body(n, ctx)
       {report, _digest} = dry_run!(body)
 
-      assert report.summary == %{
-               "sections" => %{create: 2, update: 0, unchanged: 0},
-               "section_tags" => %{create: 2, update: 0, unchanged: 0}
-             }
+      assert report.summary == %{"sections" => %{create: 2, update: 0, unchanged: 0}}
 
       refute Sections.about?({:species, ctx.species.id})
       apply!(body)
 
-      assert [%Section{text: "Leaves 8–15 cm, lobes 5–7.\nSinuses deep.", agent_text: true} = s] =
-               Sections.list_for({:species, ctx.species.id})
+      assert [
+               %Section{
+                 kind: "leaves",
+                 text: "Leaves 8–15 cm, lobes 5–7.\nSinuses deep.",
+                 agent_text: true
+               }
+             ] = Sections.list_for({:species, ctx.species.id})
 
-      assert [%{tag: "leaves"}] = s.tags
-      assert [%Section{tags: [%{tag: "overview"}]}] = Sections.list_for({:taxon, ctx.taxon.id})
+      assert [%Section{kind: "overview"}] = Sections.list_for({:taxon, ctx.taxon.id})
       assert {:already_applied, _} = Import.dry_run(body, hash(body))
     end
 
@@ -1542,23 +1539,15 @@ defmodule Oaks.ImportTest do
       apply!(sections_body(n, ctx))
       key = "site-2026-11:species:#{n}:leaves"
 
-      body = %{
-        "sections" => [%{"$find" => %{"external_key" => key}, "agent_text" => false}],
-        "section_tags" => [
-          %{
-            "$find" => %{
-              "section_id" => %{"$find" => %{"external_key" => key}},
-              "tag" => "leaves"
-            },
-            "tag" => "leaf"
-          }
-        ]
-      }
-
+      body = %{"sections" => [%{"$find" => %{"external_key" => key}, "agent_text" => false}]}
       apply!(body)
 
-      assert [%Section{agent_text: false, tags: [%{tag: "leaf"}]}] =
-               Sections.list_for({:species, ctx.species.id})
+      assert [%Section{agent_text: false}] = Sections.list_for({:species, ctx.species.id})
+
+      assert [%{table: "sections", field: "kind"}, %{field: "kind"}] =
+               errors(%{
+                 "sections" => [%{"$find" => %{"external_key" => key}, "kind" => "bark"}]
+               })
 
       assert [%{table: "sections", field: "species_id"}, %{field: "species_id"}] =
                errors(%{
@@ -1568,20 +1557,32 @@ defmodule Oaks.ImportTest do
                })
     end
 
-    test "a section's rules are record errors: one subject, Oak Compendium's only", ctx do
+    test "a section's rules are record errors: one subject, Oak Compendium's only, a kind of its subject's",
+         ctx do
       body = %{
         "sections" => [
           %{
             "source_id" => ctx.oak_compendium.id,
             "species_id" => ctx.species.id,
             "taxon_id" => ctx.taxon.id,
-            "position" => 0,
+            "kind" => "overview",
             "provenance" => "typed"
           },
           %{
             "source_id" => source_fixture().id,
             "species_id" => ctx.species.id,
-            "position" => 0,
+            "kind" => "notes",
+            "provenance" => "typed"
+          },
+          %{
+            "source_id" => ctx.oak_compendium.id,
+            "species_id" => ctx.species.id,
+            "kind" => "overview",
+            "provenance" => "typed"
+          },
+          %{
+            "source_id" => ctx.oak_compendium.id,
+            "taxon_id" => ctx.taxon.id,
             "provenance" => "typed"
           }
         ]
@@ -1589,7 +1590,9 @@ defmodule Oaks.ImportTest do
 
       assert [
                %{table: "sections", index: 0, field: "species_id"},
-               %{table: "sections", index: 1, field: "source_id"}
+               %{table: "sections", index: 1, field: "source_id"},
+               %{table: "sections", index: 2, field: "kind"},
+               %{table: "sections", index: 3, field: "kind"}
              ] = errors(body) |> Enum.sort_by(&{&1.index, &1.field})
 
       # The lock is the workbench's: an import can't set it.

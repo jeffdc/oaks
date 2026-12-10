@@ -185,15 +185,14 @@ defmodule OaksWeb.Workbench.TaxonEditorTest do
     end
   end
 
-  describe "a section from the site text" do
+  describe "a passage of the site text, added to the overview" do
     setup ctx do
       text = "Leaves lobed.\n\nAcorns maturing in two years."
       {:ok, _} = Taxonomy.update_taxon(editor_scope(), ctx.subsection, %{content: text})
-      first = section_fixture(taxon_id: ctx.subsection.id)
-      %{text: text, first: first}
+      %{text: text}
     end
 
-    test "is the passage, verbatim, after the others, as site text and agent text, and opens",
+    test "makes the overview of the passage, verbatim, as site text and agent text, and opens it",
          %{conn: conn} = ctx do
       {:ok, view, _html} = open(conn, ctx.path)
       view |> element("#on-the-site button", "edit") |> render_click()
@@ -203,21 +202,23 @@ defmodule OaksWeb.Workbench.TaxonEditorTest do
         "content" => ctx.text
       })
 
-      assert [first, made] = Sections.list_for({:taxon, ctx.subsection.id})
-      assert first.id == ctx.first.id
+      assert [made] = Sections.list_for({:taxon, ctx.subsection.id})
 
       assert %{
+               kind: "overview",
                text: "Acorns maturing in two years.",
                provenance: "site_text_2026_11",
                agent_text: true
              } = made
 
       assert_patch(view, Workbench.taxon_path(ctx.path, section: made.id))
-      assert has_element?(view, "#section-text-#{made.id}-0", "Acorns maturing")
+      assert has_element?(view, "#section-editor textarea", "Acorns maturing")
       assert fresh(ctx.subsection).content == ctx.text
     end
 
-    test "saves the text's edits first, so a passage of them is found", %{conn: conn} = ctx do
+    test "adds to the end of the overview there is, flagging it agent text, and saves the text's edits first",
+         %{conn: conn} = ctx do
+      overview = section_fixture(taxon_id: ctx.subsection.id, text: "Typed.")
       {:ok, view, _html} = open(conn, ctx.path)
       view |> element("#on-the-site button", "edit") |> render_click()
       edited = ctx.text <> "\n\nBark scaly."
@@ -229,10 +230,11 @@ defmodule OaksWeb.Workbench.TaxonEditorTest do
 
       assert fresh(ctx.subsection).content == edited
 
-      assert Enum.any?(
-               Sections.list_for({:taxon, ctx.subsection.id}),
-               &(&1.text == "Bark scaly.")
-             )
+      assert [%{id: id, text: "Typed.\n\nBark scaly.", provenance: "typed", agent_text: true}] =
+               Sections.list_for({:taxon, ctx.subsection.id})
+
+      assert id == overview.id
+      assert has_element?(view, "#section-editor textarea", "Bark scaly.")
     end
 
     test "a passage not in the text is refused, and nothing changes", %{conn: conn} = ctx do
@@ -250,7 +252,7 @@ defmodule OaksWeb.Workbench.TaxonEditorTest do
         "content" => "Bark smooth."
       })
 
-      assert [_first] = Sections.list_for({:taxon, ctx.subsection.id})
+      assert [] = Sections.list_for({:taxon, ctx.subsection.id})
       assert fresh(ctx.subsection).content == ctx.text
     end
   end

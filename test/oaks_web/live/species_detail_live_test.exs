@@ -380,9 +380,8 @@ defmodule OaksWeb.SpeciesDetailLiveTest do
         local_names: ["Ours"]
       )
 
-      section = section_fixture(species_id: species.id, text: "Twigs **green**.")
-      section_tag_fixture(section_id: section.id, tag: "twigs")
-      section_fixture(species_id: species.id, text: "Seen in 2024.")
+      section_fixture(species_id: species.id, kind: "notes", text: "Seen in 2024.")
+      section_fixture(species_id: species.id, kind: "twigs", text: "Twigs **green**.")
 
       {:ok, view, html} = live(conn, ~p"/species/#{species.scientific_name}")
 
@@ -390,7 +389,7 @@ defmodule OaksWeb.SpeciesDetailLiveTest do
       assert tab_names(view) == [oc.name, ootw.name]
       assert has_element?(view, "#source-tabs-tab-#{oc.id}[aria-selected=true]")
       assert has_element?(view, "#species-title .oc-title-cn", "Ours")
-      assert has_element?(view, "#source-tabs-panel .oc-tabs-field h3", "Twigs")
+      assert has_element?(view, "#source-tabs-panel .oc-tabs-field h3", "Twigs and branches")
       assert has_element?(view, "#source-tabs-panel .oc-tabs-field h3", "Notes")
       assert has_element?(view, "#source-tabs-panel .oc-prose strong", "green")
       refute html =~ "Frozen twigs."

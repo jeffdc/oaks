@@ -74,8 +74,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
        properties: nil,
        character_draft: nil,
        text_available: [],
-       value_tags: Claims.list_value_tags(),
-       section_tags: Writing.section_tags()
+       value_tags: Claims.list_value_tags()
      )}
   end
 
@@ -225,7 +224,6 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   def refresh(socket, :sections) do
     socket
     |> assign(:workspace, Workbench.reload(socket.assigns.workspace, :sections))
-    |> assign(:section_tags, Writing.section_tags())
     |> derive()
   end
 
@@ -470,6 +468,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
         >
           <Writing.sections_list
             sections={@sections}
+            addable={@section_addable}
             open={@section_editor && @section_editor.section.id}
             path={@section_path}
           />
@@ -491,11 +490,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
             generation={@section_generation}
           />
           <p :if={!@section_editor} class="text-ink-3">
-            No sections yet: <button
-              type="button"
-              phx-click="w:section_add"
-              class="text-pencil underline"
-            >add one</button>, or make one from a material item ("new section from this").
+            No sections yet: add one of a kind under Sections, or add a material item's text to one ("add to section").
           </p>
         </div>
         <aside class="min-w-0 border-l border-rule bg-white px-4 py-3" aria-label="Traits and pins">
@@ -512,9 +507,6 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       </div>
       <datalist id="value-tags">
         <option :for={tag <- @value_tags} value={tag} />
-      </datalist>
-      <datalist id="section-tags">
-        <option :for={tag <- @section_tags} value={tag} />
       </datalist>
       <Components.cite_picker :if={@cite_picker} picker={@cite_picker} target={@cite_picker.target} />
       <footer class="border-t border-rule bg-paper-2 px-3 py-1.5">

@@ -42,6 +42,7 @@ defmodule Oaks.Workbench do
   alias Oaks.Materials
   alias Oaks.Materials.Material
   alias Oaks.Sections
+  alias Oaks.Sections.Kinds
   alias Oaks.Sources
   alias Oaks.Sources.{Source, SpeciesSource}
   alias Oaks.Species
@@ -1237,10 +1238,9 @@ defmodule Oaks.Workbench do
     end
   end
 
-  @doc "A section's label: its first tag, or \"untagged\"."
+  @doc "A section's label: its kind's (`Kinds.label/1`)."
   @spec section_label(Oaks.Sections.Section.t()) :: String.t()
-  def section_label(%{tags: [tag | _]}), do: tag.tag
-  def section_label(_section), do: "untagged"
+  def section_label(section), do: Kinds.label(section.kind)
 
   # The species and taxa a scope covers, as material and section searches
   # take them: everything, a species, or a taxon with its taxa and their
