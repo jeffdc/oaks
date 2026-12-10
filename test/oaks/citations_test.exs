@@ -280,6 +280,33 @@ defmodule Oaks.CitationsTest do
     end
   end
 
+  describe "references/1, the public read" do
+    test "gives cited claims and observations once each, and never material" do
+      [a, b] = [conclusion_fixture(), conclusion_fixture()]
+      section = section_fixture()
+      [one, two] = [claim_fixture(), claim_fixture()]
+      material = material_fixture(text: @text)
+
+      citation_fixture(claim_id: a.id, cited_claim_id: one.id)
+      citation_fixture(section_id: section.id, cited_claim_id: one.id)
+      citation_fixture(claim_id: b.id, cited_claim_id: two.id)
+      citation_fixture(claim_id: a.id, inat_observation_id: 123_456)
+      citation_fixture(section_id: section.id, inat_observation_id: 123_456)
+      citation_fixture(claim_id: a.id, material_id: material.id)
+      citation_fixture(section_id: section.id, material_id: material.id, quote: "lobes", hint: 0)
+
+      result = Citations.references(%{claims: [a.id], sections: [section.id]})
+
+      assert result == %{claims: [one.id], observations: [123_456]}
+      refute inspect(result) =~ "lobes"
+
+      assert Citations.references(%{claims: [b.id], sections: []}) ==
+               %{claims: [two.id], observations: []}
+
+      assert Citations.references(%{claims: [], sections: []}) == %{claims: [], observations: []}
+    end
+  end
+
   defp codepoint_start({byte, _length}),
     do: @text |> binary_part(0, byte) |> String.codepoints() |> length()
 end

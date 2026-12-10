@@ -35,7 +35,8 @@ defmodule Oaks.Workbench do
 
   alias Oaks.Citations
   alias Oaks.Claims
-  alias Oaks.Claims.Claim
+  alias Oaks.Claims.{Claim, ValueText}
+  alias Oaks.Entries
   alias Oaks.Images
   alias Oaks.Like
   alias Oaks.Materials
@@ -228,8 +229,9 @@ defmodule Oaks.Workbench do
   @doc """
   Loads a species' workspace by scientific name, or nil for an unknown
   name: the species (parents and names preloaded), its placement, its
-  source rows in the source order (`Species.ordered_sources/1`) and the
-  one its public page opens on, its descriptions, sources' claims about it
+  source rows in the source order (`Species.ordered_sources/1`) and what
+  its public page shows first (`Oaks.Entries.on_site/1`: whether it is
+  switched to Oak Compendium, and the source), its descriptions, sources' claims about it
   (`claim_item/0`s) and how many are unchecked, by source id, the traits
   outline with each row's marker, Jeff's material on it
   (`material_item/0`s) and the outline rows it is placed at or under, its
@@ -278,7 +280,7 @@ defmodule Oaks.Workbench do
       common_name: Enum.find_value(rows, &List.first(Map.get(common_names, &1.source_id, []))),
       synonyms: Species.synonyms(species.names),
       sources: rows,
-      shown_source: Species.default_source(rows),
+      on_site: Entries.on_site(species),
       descriptions: descriptions(rows),
       hybrids: Species.hybrids_with_other_parent(species),
       photo_count: species |> Images.count_by_status() |> Map.get("ready", 0)
@@ -528,7 +530,7 @@ defmodule Oaks.Workbench do
   """
   @spec measure_spelled(Oaks.Claims.ClaimValue.t()) :: String.t()
   def measure_spelled(v) do
-    parts = measure_parts(v)
+    parts = ValueText.measure_parts(v)
 
     [
       parts.abs_min && "abs min #{parts.abs_min}",
@@ -540,62 +542,19 @@ defmodule Oaks.Workbench do
     |> Kernel.<>(if v.unit, do: " " <> v.unit, else: "")
   end
 
-  # A measure's numbers as text: its range (`3–4`, `9`, `to 5`, `from 2`),
-  # and its absolute extremes where they differ from it.
-  defp measure_parts(v) do
-    core =
-      case {v.min, v.max} do
-        {min, max} when min == max -> number(min)
-        {nil, max} -> "to " <> number(max)
-        {min, nil} -> "from " <> number(min)
-        {min, max} -> number(min) <> "–" <> number(max)
-      end
-
-    %{
-      core: core,
-      abs_min: v.abs_min && v.abs_min != v.min && number(v.abs_min),
-      abs_max: v.abs_max && v.abs_max != v.max && number(v.abs_max)
-    }
-  end
-
   @doc """
   A value as `value_text/3` writes it, without its tags: what the trait
   editor shows beside a value's own tags, and, for a measure, the notation
   `Oaks.Claims.parse_measure/2` reads back.
   """
   @spec value_label(Oaks.Claims.ClaimValue.t(), map(), map()) :: String.t()
-  def value_label(value, terms, parents), do: base_text(value, terms, parents)
-
-  defp base_text(%{kind: "term", term_id: id}, terms, _parents) do
-    case terms[id] do
-      nil -> "term ##{id}"
-      term -> term.name
+  def value_label(value, terms, parents) do
+    case ValueText.label(value, terms) do
+      {:like_parent, id} -> "like Q. " <> Map.get(parents, id, "##{id}")
+      relative when is_atom(relative) -> ValueText.relative_text(relative)
+      text -> text
     end
   end
-
-  defp base_text(%{kind: "measure"} = v, _terms, _parents) do
-    parts = measure_parts(v)
-
-    [
-      parts.abs_min && "(#{parts.abs_min})",
-      parts.core,
-      parts.abs_max && "(#{parts.abs_max})",
-      v.unit
-    ]
-    |> Enum.filter(& &1)
-    |> Enum.join(" ")
-  end
-
-  defp base_text(%{kind: "relative", relation: "like_parent", relative_to_id: id}, _t, parents),
-    do: "like Q. " <> Map.get(parents, id, "##{id}")
-
-  defp base_text(%{kind: "relative", relation: "intermediate"}, _terms, _parents),
-    do: "intermediate between the parents"
-
-  defp base_text(%{kind: "relative"}, _terms, _parents), do: "beyond the parents"
-
-  defp number(n) when n == trunc(n), do: Integer.to_string(trunc(n))
-  defp number(n), do: Float.to_string(n)
 
   @doc """
   Groups claims by the value they show (`claim_item/0`'s `shown`),

@@ -128,6 +128,7 @@ defmodule Oaks.EditorScopeTest do
       }),
       &Sources.update_species_source(&1, ctx.species_source, %{leaves: "changed"}),
       &Sources.delete_species_source(&1, ctx.species_source),
+      &Sources.prefer_oak_compendium(&1, ctx.species),
       &Sources.create_source(&1, %{name: "new source", kind: "book", source_type: "Book"}),
       &Sources.update_source(&1, ctx.source, %{name: "renamed", author: "changed"}),
       &Sources.delete_source(&1, ctx.unused_source),
@@ -150,7 +151,10 @@ defmodule Oaks.EditorScopeTest do
     assert counts() == before
     assert Sections.get_section(ctx.section.id).text == ctx.section.text
     assert Claims.get_claim(ctx.source_claim.id).checked_at == ctx.source_claim.checked_at
-    assert Oaks.Repo.get!(SpeciesSource, ctx.species_source.id).leaves == "Leaves."
+
+    assert %{leaves: "Leaves.", is_preferred: false} =
+             Oaks.Repo.get!(SpeciesSource, ctx.species_source.id)
+
     assert Species.get_species(ctx.species.id).author == ctx.species.author
     assert Repo.get!(Part, ctx.part.id).name == ctx.part.name
     assert Repo.get!(Character, ctx.character.id).label == ctx.character.label

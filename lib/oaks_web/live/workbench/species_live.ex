@@ -305,6 +305,12 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       when what in ~w(part_delete character_delete),
       do: {:noreply, socket |> assign(:confirm, String.to_existing_atom(what)) |> derive()}
 
+  # Switching the species to Oak Compendium, or back to a source.
+  def handle_event("wb:confirm", %{"what" => "switch", "to" => to}, socket),
+    do:
+      {:noreply,
+       assign(socket, :confirm, SourceTextEditor.switch_confirm(socket.assigns.workspace, to))}
+
   def handle_event("wb:confirm", %{"what" => "text_delete", "source" => source}, socket) do
     case Params.int(source) do
       nil -> {:noreply, socket}
@@ -398,7 +404,13 @@ defmodule OaksWeb.Workbench.SpeciesLive do
 
     ~H"""
     <div class="flex flex-1 flex-col">
-      <.species_header workspace={@workspace} references={@references} writing={@writing} />
+      <.species_header
+        workspace={@workspace}
+        references={@references}
+        writing={@writing}
+        confirm={@confirm}
+        save_error={@save_error}
+      />
       <div
         :if={!@writing}
         class={[
@@ -515,6 +527,8 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   attr :workspace, :map, required: true
   attr :references, :list, required: true
   attr :writing, :boolean, default: false
+  attr :confirm, :any, default: nil
+  attr :save_error, :map, required: true
 
   defp species_header(assigns) do
     assigns =
@@ -538,13 +552,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
         <span :if={@workspace.species.author} class="text-ink-2">{@workspace.species.author}</span>
         <span :if={@workspace.common_name} class="text-ink-2">· {@workspace.common_name}</span>
       </h1>
-      <p class="text-ink-2">
-        On the site: <b :if={@workspace.shown_source}>{@workspace.shown_source.source.name}</b>
-        <span :if={!@workspace.shown_source}>no source yet</span>
-        <.link href={~p"/species/#{@workspace.species.scientific_name}"} class="ml-2 text-pencil">
-          public page
-        </.link>
-      </p>
+      <SourceTextEditor.on_site workspace={@workspace} confirm={@confirm} save_error={@save_error} />
       <p class="mt-1 flex flex-wrap gap-x-3 gap-y-0.5" id="references">
         <a
           :for={ref <- @main}

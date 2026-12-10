@@ -158,6 +158,75 @@ dialog.m::backdrop { background: #161616a6; }
 .mrow .st { display: flex; align-items: center; gap: 6px; font: 600 12.5px/1.35 var(--frame); color: var(--ink); }
 .mrow.pending .t, .mrow.failed .t { opacity: 0.5; }
 
+/* ---- Step 5: show the workbench's data (docs/facts-expansion/workbench-v1-step5-show.md) ---- */
+
+/* Decision panel and illustrative flags: prototype chrome, not part of the design. */
+.decide { background: var(--paper-2); border-bottom: 1px solid var(--rule); font: 500 13px/1.45 var(--frame); color: var(--ink-2); }
+.decide .in { max-width: 1400px; margin: 0 auto; padding: var(--s3) var(--s6) var(--s4); }
+.decide h2 { border: 0; padding: 0; margin: 0 0 var(--s2); font: 800 13px/1.3 var(--frame); letter-spacing: 0.06em; color: var(--ink); }
+.decide .lead { margin: 0 0 var(--s3); max-width: 110ch; }
+.decide .go { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 var(--s3); }
+.decide ol { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+.decide li { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 2px var(--s4); align-items: baseline; padding-top: var(--s2); border-top: 1px solid var(--rule); }
+.decide li b { color: var(--ink); font-weight: 700; }
+.decide .opts { display: flex; flex-wrap: wrap; gap: 4px; align-items: baseline; }
+.decide .why { grid-column: 2; margin: 0; max-width: 100ch; }
+.decide button { font: 600 12.5px/1 var(--frame); border: 1px solid #16161659; background: var(--paper); color: var(--ink); padding: 5px 8px; cursor: pointer; }
+.decide button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.decide .rec { font: 700 11px/1 var(--frame); letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink); border: 1.5px dashed var(--ink); padding: 3px 5px; margin-left: 2px; }
+.illus { margin: var(--s4) 0 0; padding: var(--s2) var(--s3); background: var(--paper-2); border-left: 1px solid var(--ink-3); font: 500 13px/1.45 var(--frame); color: var(--ink-2); }
+.illus b { color: var(--ink); }
+
+/* The title row's dashed Preview stamp (status_tag, dashed and uppercase, as the library's Draft) */
+.title .meta .stamp-dash { font: 700 13px/1 var(--frame); letter-spacing: 0.04em; text-transform: uppercase; border: 1.5px dashed var(--ink); padding: 4px 7px; color: var(--ink); }
+
+/* trait_rows: Oak Compendium's conclusions for one part, on hairlines. The
+   prototype of the library component (components.css: .oc-traits). */
+.oc-traits + .oc-traits { margin-top: var(--s5); }
+.oc-traits h4 { margin: 0; padding-bottom: var(--s1); font: 800 13px/1.3 var(--frame); letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink); }
+.oc-traits ul { list-style: none; margin: 0; padding: 0; }
+.oc-trait { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 2px var(--s4); align-items: baseline; padding: var(--s2) 0; border-bottom: 1px solid var(--rule); }
+.oc-trait:last-child { border-bottom: 0; padding-bottom: 0; }
+.oc-trait-name { font: 600 14px/1.45 var(--frame); color: var(--ink-2); }
+.oc-trait-values { font: 700 15px/1.45 var(--frame); color: var(--ink); font-variant-numeric: lining-nums tabular-nums; }
+.oc-trait-value:not(:last-child)::after { content: ","; margin-right: 0.35em; }
+.oc-trait-run.stack { display: block; }
+.oc-trait-run.stack .oc-trait-value { display: block; }
+.oc-trait-run.stack .oc-trait-value::after { content: none; }
+.oc-trait-values i { font: italic 400 16px/1 var(--read); }
+.oc-trait-tag { margin-left: 0.35em; font: 500 13px/1 var(--frame); color: var(--ink-3); }
+.oc-trait-certainty { margin-left: var(--s3); font: 700 11px/1 var(--frame); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
+.oc-trait-note { grid-column: 2; margin: 2px 0 0; max-width: 62ch; font: 400 16px/1.55 var(--read); color: var(--ink-2); white-space: pre-line; font-variant-numeric: oldstyle-nums proportional-nums; }
+/* Interleaved: a section's traits under its text, in the same field */
+.fr .v .oc-traits.under { margin-top: var(--s4); padding-top: var(--s3); border-top: 1px solid var(--rule); }
+
+/* References: ruled_rows columns={1} (and the three-column alternative) in a field */
+.refs { list-style: none; margin: 0; padding: 0; }
+.fr .v .oc-traits ul, .fr .v ul.refs { padding-left: 0; }
+.refs.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--s6); }
+.refs li { padding: var(--s2) 0; border-bottom: 1px solid var(--rule); font: 600 15px/1.3 var(--frame); }
+.refs:not(.three) li:last-child { border-bottom: 0; padding-bottom: 0; }
+.refs a { display: flex; flex-wrap: wrap; gap: 2px var(--s3); align-items: baseline; color: var(--ink); text-decoration: none; }
+.refs a:hover .lk { text-decoration: underline; text-underline-offset: 3px; }
+.refs .host { font: 500 13px/1.3 var(--frame); color: var(--ink-3); }
+
+/* Markdown sections (Oaks.Markdown into oc-prose) */
+.fr .v h3, .about .prose h3 { margin: var(--s5) 0 var(--s2); font: 800 13px/1.3 var(--frame); letter-spacing: 0.07em; text-transform: uppercase; }
+.fr .v h3:first-child, .about .prose h3:first-child { margin-top: 0; }
+
+/* Taxon page */
+.tx-main { max-width: 960px; margin: 0 auto; }
+.tx-main .title h1 { font-style: italic; }
+.about .prose { max-width: 720px; }
+.about .prose p { margin: 0 0 var(--s3); }
+.about h3.sh { margin: var(--s7) 0 var(--s3); font: 800 15px/1.2 var(--frame); letter-spacing: 0.06em; text-transform: uppercase; padding-bottom: var(--s2); border-bottom: 2px solid var(--rule-strong); }
+.about h3.sub { margin: var(--s6) 0 var(--s2); font: 800 13px/1.3 var(--frame); letter-spacing: 0.07em; text-transform: uppercase; }
+.tx-main > section { margin-top: var(--s7); }
+.tx-main ul { list-style: none; margin: 0; padding: 0; }
+.tx-main .nm { font: italic 600 18px/1.3 var(--read); color: var(--ink); text-decoration: none; }
+.tx-main .nm:hover { text-decoration: underline; }
+.tx-main .rows3 .ct { font: 500 13px/1.3 var(--frame); color: var(--ink-3); }
+
 @media (max-width: 1180px) {
   .sp-grid { grid-template-columns: 240px minmax(0, 1fr); gap: var(--s6); }
   .rows3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -176,6 +245,14 @@ dialog.m::backdrop { background: #161616a6; }
   .rows3 { grid-template-columns: minmax(0, 1fr); }
   .lower { margin-top: var(--s7); }
   .pick { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .decide .in { padding: var(--s3) var(--s4); }
+  .decide li { grid-template-columns: minmax(0, 1fr); }
+  .decide .why { grid-column: 1; }
+  .oc-trait { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .oc-trait-name { font-size: 13px; }
+  .oc-trait-note { grid-column: 1; }
+  .refs.three { grid-template-columns: minmax(0, 1fr); }
+  .refs.three li:last-child { border-bottom: 0; }
 }
 </style>
 </head>
@@ -189,7 +266,8 @@ dialog.m::backdrop { background: #161616a6; }
   <symbol id="acorn" viewBox="0 0 24 24"><path d="M5 9.5C5 6 8 4 12 4s7 2 7 5.5H5Z" fill="#d9a21b"/><path d="M6.5 10.5h11c0 5-2.5 9-5.5 9.5-3-.5-5.5-4.5-5.5-9.5Z" fill="#fbfbf7"/><path d="M12 1.5v2.5" stroke="#fbfbf7" stroke-width="1.6"/></symbol>
 </svg>
 <a class="skip" href="#main">Skip to content</a>
-<div class="proto"><b>Prototype.</b> The species page for today's data: real taxa and text from the database. Photos, observers and the observation in the dialogs are placeholders. The grey bar below switches states; it is not part of the design.</div>
+<div class="proto"><b>Prototype.</b> The species page for today's data: real taxa and text from the database. Photos, observers and the observation in the dialogs are placeholders. The grey bars below choose decisions and switch states; they are not part of the design.</div>
+<div class="decide" id="decide"></div>
 <div class="states"><div class="in" id="states"></div></div>
 <header class="mast"><div class="in">
   <a class="mark" href="#"><svg aria-hidden="true"><use href="#acorn"/></svg>Oak Compendium</a>
@@ -204,7 +282,7 @@ dialog.m::backdrop { background: #161616a6; }
 
 <script src="photo-viewer.js"></script>
 <script>
-/* Exported from oaks.db for the six example taxa. */
+/* Exported from oaks.db for the example taxa (step 5's from the production copy of 2026-12-09). */
 const TAXA = {
  "shumardii": {
   "scientific_name": "shumardii",
@@ -591,71 +669,6 @@ const TAXA = {
    "Lobatae"
   ]
  },
- "× riparia": {
-  "scientific_name": "× riparia",
-  "author": "Laughlin",
-  "is_hybrid": 1,
-  "conservation_status": null,
-  "subgenus": "Quercus",
-  "section": "Lobatae",
-  "subsection": "Coccineae",
-  "complex": "shumardii",
-  "parent1": "rubra",
-  "parent2": "shumardii",
-  "sources": [
-   {
-    "id": 2,
-    "name": "Oaks of the World",
-    "preferred": false,
-    "url": "https://oaksoftheworld.fr/quercus_riparia.htm",
-    "local_names": [],
-    "range": "Missouri;",
-    "growth_habit": null,
-    "leaves": null,
-    "flowers": null,
-    "fruits": null,
-    "bark": null,
-    "twigs": null,
-    "buds": null,
-    "hardiness_habitat": null,
-    "miscellaneous": null
-   },
-   {
-    "id": 3,
-    "name": "Oak Compendium",
-    "preferred": true,
-    "url": null,
-    "local_names": [],
-    "range": null,
-    "growth_habit": null,
-    "leaves": null,
-    "flowers": null,
-    "fruits": null,
-    "bark": null,
-    "twigs": null,
-    "buds": null,
-    "hardiness_habitat": null,
-    "miscellaneous": null
-   }
-  ],
-  "hybrids": [],
-  "related": [],
-  "varieties": [],
-  "synonyms": [
-   "rubra x shumardii"
-  ],
-  "links": [],
-  "siblings": [
-   "acerifolia",
-   "buckleyi",
-   "rubra",
-   "shumardii"
-  ],
-  "sib_label": [
-   "complex",
-   "shumardii"
-  ]
- },
  "acutissima kingii": {
   "scientific_name": "acutissima kingii",
   "author": null,
@@ -926,6 +939,500 @@ const TAXA = {
 };
 </script>
 <script>
+/* Step 5: exported from the production copy of 2026-12-09 (oaks.db, read-only): Q. nigra (switched, with its five sections), Q. x deamii (switched, no text) and Q. x riparia (not switched). */
+Object.assign(TAXA, {
+ "nigra": {
+  "scientific_name": "nigra",
+  "author": "L.",
+  "is_hybrid": 0,
+  "conservation_status": "LC",
+  "subgenus": "Quercus",
+  "section": "Lobatae",
+  "subsection": "Phellos",
+  "complex": "phellos",
+  "parent1": null,
+  "parent2": null,
+  "sources": [
+   {
+    "id": 2,
+    "name": "Oaks of the World",
+    "preferred": false,
+    "url": "https://oaksoftheworld.fr/quercus_nigra.htm",
+    "local_names": [
+     "water oak",
+     "possum oak"
+    ],
+    "range": "Southeastern USA; 0 to 450 m; introduced in Europe in 1724;",
+    "growth_habit": "reaches 25 m tall; trunk slender; rounded crown;",
+    "leaves": "4-13 x 2-5 cm; variable in shape (sometimes entire, sometimes 2-3 shallow lobes near apex, which is always wider than the base); base cuneate; rich green, hairless adaxially; some axillary tufts of hairs beneath; falling late winter; short hairless petiole (0.5 cm);",
+    "flowers": "staminate catkins drooping, 5-8 cm long;",
+    "fruits": "acorn globose 1-1.5 cm in diameter; singly or paired; blackish with paler streaks; enclosed 1/4 to 1/3 by cup; cup shallow, broad, pubescent, red brown; maturing in 2 years;",
+    "bark": "bark dark grey, smooth becoming sulcate;",
+    "twigs": "twigs dark brown, smooth, glabrescent;",
+    "buds": "buds brown, ovoid, tomentose;",
+    "hardiness_habitat": "hardy; prefers moist, even wet, limefree soils; fast-growing; lives up to 150 years;",
+    "miscellaneous": "-- A.Camus : n° 414; -- Sub-genus Quercus, section Lobatae, subsection Phellos; -- Related to Q.marilandica ; -- \"nigra\" after the blackish coulour of acorns and bark; -- Numerous hybrids, among them : x garlandensis E.J.Palmer with Q.falcata , x walteriana Ashe with Q.laevis , x sterilis Trel. with Q.marilandica , x capesii W.Wolf with Q.phellos , x neopalmeri Sudw. with Q.shumardii , x demarei Ashe with Q.velutina ;"
+   },
+   {
+    "id": 4,
+    "name": "The Sibley Guide to Trees",
+    "preferred": false,
+    "url": null,
+    "local_names": [
+     "Water Oak",
+     "Possum Oak",
+     "Spotted Oak"
+    ],
+    "range": null,
+    "growth_habit": "Tardily deciduous, medium to large tree often 60'",
+    "leaves": "- 3 1/2\"\n- typically broad tipped with narrow triangular base\n- short petiole\n- thick and leathery\n- underleaf hairless or with tufts in vein axils\n- broaf leaf tips create \"fan\" shape at twig tips\n- variable in shape and size, often with several shallow lobes and juvemile leaves with more and more deep lobes\n- some leaves uniformly narrow like phellos and others, but always outnumbered by other leaf shapes",
+    "flowers": null,
+    "fruits": "- 1/2\"\n- cup very shallow\n- covering 1.4 or less of nut\n- scales tight",
+    "bark": "relatively snooth like phellos and others",
+    "twigs": "fairly slender",
+    "buds": "small",
+    "hardiness_habitat": "- common and widespread on upper edges of bottomland forests (w/ sweet gum and others) also in moist uplands and mesic habitats\n- frequently cultivated\n- zones 6-9",
+    "miscellaneous": null
+   },
+   {
+    "id": 3,
+    "name": "Oak Compendium",
+    "preferred": true,
+    "url": null,
+    "local_names": [
+     "Water Oak"
+    ],
+    "range": "Mostly a tree of the SE US. Extreme Southern NJ to south FL. West to Eastern TX and Central OK. Much more scattered further north into its range: SE MO, W KY, South and Western TN.\n\nIt is planted well outside of its range and Blue Jays love the acorns so they can show up in unexpected places.",
+    "growth_habit": null,
+    "leaves": "Lobes per side: usually 1–2, rarely as many as 3. Can be nearly linear like Q phellos, but on the same tree there will always be some non-phellos looking leaves. The hairs in the vein axil junctions are also always present.",
+    "flowers": null,
+    "fruits": "Saucer-shaped acorn cups, as in Q. phellos, so a bowl or cup shaped acorn cup would hint at at least one parent other than those two.",
+    "bark": null,
+    "twigs": "Thin brown/red stems, glabrous",
+    "buds": null,
+    "hardiness_habitat": null,
+    "miscellaneous": "Synonym: Quercus microcarya Small",
+    "sections": [
+     {
+      "tags": [
+       "range"
+      ],
+      "text": "Mostly a tree of the SE US. Extreme Southern NJ to south FL. West to Eastern TX and Central OK. Much more scattered further north into its range: SE MO, W KY, South and Western TN.\n\nIt is planted well outside of its range and Blue Jays love the acorns so they can show up in unexpected places.",
+      "position": 0
+     },
+     {
+      "tags": [
+       "leaves"
+      ],
+      "text": "Lobes per side: usually 1–2, rarely as many as 3. Can be nearly linear like Q phellos, but on the same tree there will always be some non-phellos looking leaves. The hairs in the vein axil junctions are also always present.",
+      "position": 2
+     },
+     {
+      "tags": [
+       "fruits"
+      ],
+      "text": "Saucer-shaped acorn cups, as in Q. phellos, so a bowl or cup shaped acorn cup would hint at at least one parent other than those two.",
+      "position": 4
+     },
+     {
+      "tags": [
+       "twigs"
+      ],
+      "text": "Thin brown/red stems, glabrous",
+      "position": 6
+     },
+     {
+      "tags": [
+       "miscellaneous"
+      ],
+      "text": "Synonym: Quercus microcarya Small",
+      "position": 9
+     }
+    ]
+   }
+  ],
+  "hybrids": [
+   {
+    "name": "hemisphaerica × nigra",
+    "other": "hemisphaerica",
+    "exists": true
+   },
+   {
+    "name": "× caduca",
+    "other": "incana",
+    "exists": true
+   },
+   {
+    "name": "× capesii",
+    "other": "phellos",
+    "exists": true
+   },
+   {
+    "name": "× demareei",
+    "other": "velutina",
+    "exists": true
+   },
+   {
+    "name": "× garlandensis",
+    "other": "falcata",
+    "exists": true
+   },
+   {
+    "name": "× neopalmeri",
+    "other": "shumardii",
+    "exists": true
+   },
+   {
+    "name": "× raineri",
+    "other": "rubra",
+    "exists": true
+   },
+   {
+    "name": "× sterilis",
+    "other": "marilandica",
+    "exists": true
+   },
+   {
+    "name": "× walteriana",
+    "other": "laevis",
+    "exists": true
+   }
+  ],
+  "related": [],
+  "varieties": [],
+  "synonyms": [
+   "aquatica",
+   "microcarya",
+   "tridentifera",
+   "uliginosa"
+  ],
+  "links": [
+   {
+    "name": "Flora of North America",
+    "source": "FNA",
+    "url": "https://floranorthamerica.org/Quercus_nigra"
+   },
+   {
+    "name": "Fire Effects Information System",
+    "source": "FEIS",
+    "url": "https://www.fs.usda.gov/database/feis/plants/tree/quenig/all.html"
+   },
+   {
+    "name": "USDA Plants Database",
+    "source": null,
+    "url": "https://plants.usda.gov/plant-profile/QUNI"
+   }
+  ],
+  "siblings": [
+   "arkansana",
+   "laurifolia",
+   "nigra",
+   "pagoda",
+   "phellos",
+   "pumila",
+   "× capesii",
+   "× ludoviciana"
+  ],
+  "sib_label": [
+   "complex",
+   "phellos"
+  ]
+ },
+ "× deamii": {
+  "scientific_name": "× deamii",
+  "author": "Trel.",
+  "is_hybrid": 1,
+  "conservation_status": null,
+  "subgenus": "Quercus",
+  "section": "Quercus",
+  "subsection": "Prinoideae",
+  "complex": null,
+  "parent1": "macrocarpa",
+  "parent2": "muehlenbergii",
+  "sources": [
+   {
+    "id": 2,
+    "name": "Oaks of the World",
+    "preferred": false,
+    "url": "https://oaksoftheworld.fr/quercus_deamii.htm",
+    "local_names": [],
+    "range": "Eastern USA",
+    "growth_habit": "tall tree;",
+    "leaves": "8-24 cm x 4-12; closer to those of Q. muehlenbergii , but more numerous and more pointed lobes; thin pale tomentum beneath;",
+    "flowers": null,
+    "fruits": "acorn oblong-oboval, nearly globose, 2-3 cm long and wide; short peduncle; enclosed 1/2 in the cup; cup-scales acuminate, thick, pubescent;",
+    "bark": null,
+    "twigs": null,
+    "buds": null,
+    "hardiness_habitat": null,
+    "miscellaneous": "-- Section Quercus -- Discovered in Indiana in 1916"
+   },
+   {
+    "id": 3,
+    "name": "Oak Compendium",
+    "preferred": true,
+    "url": null,
+    "local_names": [
+     "Deam’s Oak"
+    ],
+    "range": null,
+    "growth_habit": null,
+    "leaves": null,
+    "flowers": null,
+    "fruits": null,
+    "bark": null,
+    "twigs": null,
+    "buds": null,
+    "hardiness_habitat": null,
+    "miscellaneous": null,
+    "sections": []
+   }
+  ],
+  "hybrids": [],
+  "related": [],
+  "varieties": [],
+  "synonyms": [
+   "fallax (x)"
+  ],
+  "links": [],
+  "siblings": [
+   "× beckyae",
+   "× deamii",
+   "× hillii",
+   "× wagneri"
+  ],
+  "sib_label": [
+   "subsection",
+   "Prinoideae"
+  ]
+ },
+ "× riparia": {
+  "scientific_name": "× riparia",
+  "author": "Laughlin",
+  "is_hybrid": 1,
+  "conservation_status": null,
+  "subgenus": "Quercus",
+  "section": "Lobatae",
+  "subsection": "Coccineae",
+  "complex": "shumardii",
+  "parent1": "rubra",
+  "parent2": "shumardii",
+  "sources": [
+   {
+    "id": 2,
+    "name": "Oaks of the World",
+    "preferred": true,
+    "url": "https://oaksoftheworld.fr/quercus_riparia.htm",
+    "local_names": [],
+    "range": "Missouri;",
+    "growth_habit": null,
+    "leaves": null,
+    "flowers": null,
+    "fruits": null,
+    "bark": null,
+    "twigs": null,
+    "buds": null,
+    "hardiness_habitat": null,
+    "miscellaneous": null
+   },
+   {
+    "id": 3,
+    "name": "Oak Compendium",
+    "preferred": false,
+    "url": null,
+    "local_names": [],
+    "range": null,
+    "growth_habit": null,
+    "leaves": null,
+    "flowers": null,
+    "fruits": null,
+    "bark": null,
+    "twigs": null,
+    "buds": null,
+    "hardiness_habitat": null,
+    "miscellaneous": null,
+    "sections": []
+   }
+  ],
+  "hybrids": [],
+  "related": [],
+  "varieties": [],
+  "synonyms": [
+   "rubra x shumardii"
+  ],
+  "links": [],
+  "siblings": [
+   "acerifolia",
+   "buckleyi",
+   "rubra",
+   "rubra ambigua",
+   "rubra rubra",
+   "shumardii",
+   "shumardii schneckii",
+   "shumardii shumardii",
+   "shumardii stenocarpa",
+   "× riparia",
+   "× sternbergii"
+  ],
+  "sib_label": [
+   "complex",
+   "shumardii"
+  ]
+ }
+});
+/* Step 5: sect. Lobatae's taxon page, from the same copy: its one section (tagged overview), its subsections and the first species placed in it. */
+const LOBATAE = {
+ "name": "Lobatae",
+ "count": 225,
+ "updated": "2026-12-09",
+ "sections": [
+  {
+   "tags": [
+    "overview"
+   ],
+   "text": "Lobatae (Erythrobalanus) are the Red Oaks (also sometimes called Black Oaks) of North, Central and northern South America. In most cases it is easy to tell you are looking at a Red Oak: the leaves have distinct bristle-tips, the acorn cap scales are flat, and the interior of the acorn cap has at least some pubescence.\n\n### Leaves\nBristle-tipped lobes are diagnostic. Not every Lobatae oak will always show them, but nearly all do, and White Oak section oaks never have true bristles, even as saplings. Live oaks have mucros, which are never as thin as a bristle. Many Lobatae oaks also have red petioles and midribs, which section Quercus far less often does (my own observation, not something I have seen written down). Domatia (vein axil tufts) can occur on most any Lobatae oak, including Q. palustris, rubra, coccinea, shumardii and velutina, so they are not diagnostic. Leaf and sinus shape vary widely, even on a single tree.\n\n### Buds, bark and acorns\nRed oak buds are generally more pointed and angled; blunt, rounded buds or glaucous twigs rule out a Lobatae oak. Mature buds are best; spring and late flush buds can mislead. Young bark typically has orange vertical fissures, though many species have similar bark, and cultivated trees keep smooth bark much longer than wild ones. Cap scales are flat like roof shingles (white oaks are warty). Acorns take 2 years to mature, so mature trees carry two years of acorns; if you can see the coming year's acorns it is definitely the Red Oak group.\n\n### Identification\nA great many, maybe a majority, of Lobatae observations on iNat are not identifiable to species, because many Eastern Lobatae can not be IDed from leaves. The hardest group is Q. palustris, Q. texana, Q. buckleyi, Q. shumardii, Q. coccinea, Q. ellipsoidalis, Q. rubra and Q. velutina. With sufficient evidence all can be IDed, but small trees of any of these (other than sometimes Q. velutina) generally can not. Field guide rules like C vs U sinuses have too many exceptions. Mature terminal buds almost always separate them; acorns, bark and habitat help. Get a selection of leaves, a leaf underside, buds, twigs, bark and ideally acorns. Saplings, resprouts, browsed regrowth and fresh spring growth are often not IDable beyond section; wait for the new buds to mature in summer. The more I learn the less I seem to know them!\n\nThe other tricky group is the mostly un-lobed oaks: Q. phellos, Q. hemisphaerica, Q. laurifolia and Q. imbricaria, helped by range. Q. imbricaria is mostly Midwestern with some Eastern populations, Q. laurifolia and Q. hemisphaerica are strictly southern (NC to TX), and Q. phellos ranges from NY to TX and is heavily planted. To the untrained eye Virentes oaks can look a lot like these.\n\n### Hybrids and cultivation\nThere is a lot of hybridization within Lobatae; I have found several interesting Q. imbricaria hybrids in Fairfax County. Q. x schociana is Q. phellos x Q. palustris; Q. x heterophylla is Q. phellos x Q. rubra. Many hybrids and cultivars (Q. palustris/coccinea/shumardii/rubra, and Q. buckleyi-shumardii in Texas) are used in landscaping, so a planted tree that fits no species well is most likely a hybrid or cultivar.\n\nRed oaks sprout in late spring (white oaks in fall). Amphibolips galls only occur on Lobatae oaks."
+  }
+ ],
+ "children": [
+  [
+   "Agrifoliae",
+   19
+  ],
+  [
+   "Coccineae",
+   19
+  ],
+  [
+   "Erythromexicanae",
+   5
+  ],
+  [
+   "Palustres",
+   2
+  ],
+  [
+   "Phellos",
+   50
+  ],
+  [
+   "Salicifoliae",
+   1
+  ]
+ ],
+ "species": [
+  [
+   "acatenangensis",
+   null
+  ],
+  [
+   "acherdophylla",
+   "Trel."
+  ],
+  [
+   "acutangula",
+   "Trel."
+  ],
+  [
+   "acutifolia",
+   "Née"
+  ],
+  [
+   "aerea",
+   null
+  ],
+  [
+   "affinis",
+   "Scheidw."
+  ],
+  [
+   "albocincta",
+   "Trel."
+  ],
+  [
+   "aristata",
+   "Hook. & Arn."
+  ],
+  [
+   "benthamii",
+   "A.DC"
+  ],
+  [
+   "breedloveana",
+   "Nixon & Barrie"
+  ],
+  [
+   "brenesii",
+   null
+  ],
+  [
+   "calophylla",
+   "Schlecht. & Cham."
+  ]
+ ],
+ "siblings": [
+  "Lobatae",
+  "Ponticae",
+  "Protobalanus",
+  "Quercus",
+  "Virentes"
+ ]
+};
+/* Illustrative, for the decision page only: production has no Oak Compendium
+   conclusions or citations yet. Values are taken from other sources' claims on
+   the taxon; the one note is Jeff's own sentence from Lobatae's section. A part
+   is the root part's name; a label is the character's label as stored. */
+const ILLUSTRATIVE = {
+ "nigra": {
+  traits: [
+   { part: "plant", rows: [
+     { label: "growth form", values: [{ t: "tree" }] },
+     { label: "height", values: [{ t: "to 30 m" }] },
+     { label: "habitat", values: [{ t: "bottomland" }, { t: "moist upland", tags: ["often"] }] } ] },
+   { part: "bark", rows: [
+     { label: "bark color", values: [{ t: "gray" }, { t: "gray-black", tags: ["in age"] }] },
+     { label: "bark texture", values: [{ t: "smooth", tags: ["when young"] }, { t: "furrowed", tags: ["in age"] }] } ] },
+   { part: "twig", rows: [
+     { label: "twig color", values: [{ t: "reddish brown" }, { t: "red" }] },
+     { label: "twig vestiture", values: [{ t: "glabrous" }] },
+     { label: "twig diameter", values: [{ t: "1.5–2.5 mm" }], certainty: "tentative" } ] },
+   { part: "bud", rows: [
+     { label: "bud color", values: [{ t: "reddish brown" }] },
+     { label: "bud shape", values: [{ t: "ovoid" }, { t: "pointed" }] },
+     { label: "bud length", values: [{ t: "(3) 4–6 (7) mm" }], certainty: "probable" } ] },
+   { part: "leaf", rows: [
+     { label: "leaf length", values: [{ t: "(2) 5–10 (15) cm" }] },
+     { label: "leaf shape", values: [{ t: "obovate" }, { t: "spatulate", tags: ["often"] }, { t: "linear", tags: ["sometimes"] }] },
+     { label: "leaf persistence", values: [{ t: "tardily deciduous" }] },
+     { label: "lower surface: domatia", values: [{ t: "present" }], certainty: "probable",
+       note: "Domatia (vein axil tufts) can occur on most any Lobatae oak, including Q. palustris, rubra, coccinea, shumardii and velutina, so they are not diagnostic." },
+     { label: "lobes per side", values: [{ t: "(1) 1–2 (3)" }] },
+     { label: "petiole length", values: [{ t: "2–9 mm" }], certainty: "unconfirmed" } ] },
+   { part: "acorn", rows: [
+     { label: "maturation", values: [{ t: "2 years" }] },
+     { label: "cup shape", values: [{ t: "saucer" }] },
+     { label: "cup scales", values: [{ t: "appressed" }] } ] }
+  ],
+  references: { sources: ["Field research", "Flora of North America", "Oaks of North America", "The Sibley Guide to Trees"], observations: [190127456] },
+  illus: "Production has no Oak Compendium conclusions or citations yet. These values are drawn from other sources' claims on Q. nigra, and the one note is Jeff's own sentence from the Lobatae section; the observation number is a placeholder. The sections above them are real, unedited since the load."
+ },
+ "× riparia": {
+  traits: [
+   { part: "bud", rows: [
+     { label: "bud color", values: [{ like: "shumardii" }] },
+     { label: "bud size (relative)", values: [{ t: "beyond the parents" }], certainty: "tentative" } ] },
+   { part: "leaf", rows: [
+     { label: "lower surface: domatia", values: [{ like: "shumardii", tags: ["often"] }] },
+     { label: "lobes per side", values: [{ t: "intermediate between the parents" }] } ] },
+   { part: "acorn", rows: [
+     { label: "cup shape", values: [{ like: "rubra" }, { t: "intermediate between the parents", tags: ["sometimes"] }] } ] }
+  ],
+  references: { sources: ["Field research", "Oaks of the World"], observations: [190127456] },
+  illus: "Q. × riparia isn't switched and has no sections; in the preview its entry is these made-up conclusions, to show a hybrid's relative values (like a parent, intermediate, beyond the parents). The observation number is a placeholder."
+ }
+};
+const ILLUSTRATIVE_TAXON_SECTION = { tags: ["field-marks"], text: "Illustrative: the text of a second section, tagged field-marks, set in the serif as the first section is. Its label heads it; the page shows every section in Jeff's order." };
+</script>
+<script>
 (function () {
   const FIELDS = [
     ["local_names", "Common names"], ["range", "Geographic range"], ["growth_habit", "Growth habit"],
@@ -935,15 +1442,31 @@ const TAXA = {
   ];
   const OC = 3;
   const STATES = {
-    taxon: [["shumardii", "Full: Q. shumardii"], ["emoryi", "Other sources only: Q. emoryi"], ["× riparia", "Hybrid: Q. × riparia"],
-            ["acutissima kingii", "Variety, no data: Q. acutissima kingii"], ["aerea", "No source data: Q. aerea"], ["margaretiae", "Oak Compendium and Sibley: Q. margaretiae"]],
+    taxon: [["nigra", "Switched: Q. nigra"], ["× riparia", "Not switched: Q. × riparia"], ["× deamii", "Switched, no text: Q. × deamii"], ["Lobatae", "Taxon page: sect. Lobatae"],
+            ["shumardii", "Switched: Q. shumardii"], ["emoryi", "Other sources only: Q. emoryi"], ["acutissima kingii", "Variety, no data: Q. acutissima kingii"],
+            ["aerea", "No source data: Q. aerea"], ["margaretiae", "Oak Compendium and Sibley: Q. margaretiae"]],
     photos: [["0", "None"], ["1", "One"], ["3", "Three"], ["14", "Many (14)"]],
-    view: [["reader", "Reader"], ["editor", "Editor"]],
+    view: [["reader", "Reader (logged out)"], ["editor", "Editor"], ["preview", "Editor, ?preview=1"]],
     dialog: [["none", "None"], ["add", "Add photos: empty"], ["loaded", "Add photos: loaded"], ["importing", "Add photos: importing"], ["manage", "Manage photos"], ["delete", "Delete photo"]]
   };
+  // Step 5's open choices (the decision panel). The first option of each is the recommendation.
+  const DECISIONS = [
+    { k: "place", q: "Where Traits stand in Oak Compendium's tab", opts: [["after", "After the sections, then References"], ["inter", "Interleaved with the sections"]],
+      why: "Decided (3): after the sections, grouped by part. Interleaving reads well for Leaves, Fruits and Twigs, but traits for parts with no section (bark, buds, plant) still need fields of their own, so the tab ends up with two orders: Jeff's sections and the vocabulary's." },
+    { k: "vals", q: "A trait's values", opts: [["line", "In a line, comma-separated"], ["stack", "One per line"]],
+      why: "In a line keeps a row to one line in most cases, as a field guide sets them; a value's tags (often, in age) follow it in small ink-3, so they read as part of it. One per line is easier to scan for long runs, but makes most of the tab twice as tall." },
+    { k: "names", q: "A trait's name under its part", opts: [["short", "The part's word dropped (Length, Color)"], ["stored", "The label as stored (Leaf length, Bud color)"]],
+      why: "Under a LEAF heading, “Leaf length, Leaf width, Leaf shape…” repeats the heading on every row. Dropping a leading part word is one string rule (labels that don't start with it, such as “lobes per side” or “cup scale color”, keep their words). The spec's wording (“as the workbench titles it below the root part”) gives “leaf length”, and would give “cup › cup scale color”, not its own example." },
+    { k: "refs", q: "References", opts: [["one", "One column (ruled_rows columns={1})"], ["three", "Three columns (ruled_rows)"]],
+      why: "One column matches the page's Sources section and holds long titles (Flora of the Southeastern United States) on one line; three columns is shorter once a species cites many works." },
+    { k: "tsub", q: "A taxon's later sections (taxon page)", opts: [["rule", "section_heading h3, on its rule"], ["sub", "The prose's subhead voice, no rule"]],
+      why: "The spec's section_heading h3 looks exactly like the page's h2s, so a second section reads as a peer of “About this section”. Lobatae's one section already uses ### subheads inside its text; the subhead voice would make a later section look like one of those. The rule keeps sections and subheads apart, so it stays the recommendation; the subhead voice would need a section_heading variant in the library." }
+  ];
   const q = new URLSearchParams(location.search);
-  const st = { taxon: q.get("taxon") || "shumardii", photos: q.get("photos") || "3", view: q.get("view") || "reader", dialog: q.get("dialog") || "none", tab: q.get("tab") };
-  if (!TAXA[st.taxon]) st.taxon = "shumardii";
+  const st = { taxon: q.get("taxon") || "nigra", photos: q.get("photos") || "3", view: q.get("view") || "reader", dialog: q.get("dialog") || "none", tab: q.get("tab"),
+               sections: q.get("sections") || "one" };
+  DECISIONS.forEach(d => { st[d.k] = q.get(d.k) || d.opts[0][0]; });
+  if (!TAXA[st.taxon] && st.taxon !== "Lobatae") st.taxon = "nigra";
 
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const blank = v => v == null || (Array.isArray(v) ? v.length === 0 : !String(v).trim());
@@ -956,15 +1479,44 @@ const TAXA = {
     const rank = s => (s.preferred ? 0 : s.id === OC ? 1 : s.id === OOTW ? 2 : 3);
     return [...srcs].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
   }
-  // The tab that opens first: the first source in that order with any text.
-  function defaultSource(srcs) { return ordered(srcs).find(hasText) || ordered(srcs)[0]; }
-  // One value where one is needed: the first source in that order with a nonempty value.
-  function pick(srcs, key) {
-    for (const s of ordered(srcs)) {
-      const v = key === "local_names" ? (s[key] || []).find(n => String(n).trim()) : s[key];
-      if (!blank(v)) return { value: v, source: s };
-    }
-    return null;
+
+  // ---- Step 5: Oaks.Entries, as the spec has it ----
+  // A section's label: a field-name tag takes today's field label; any other tag as written, capitalized.
+  const TAG_LABELS = Object.fromEntries(FIELDS.slice(1).concat([["overview", "Overview"]]));
+  function sectionLabel(tags) {
+    const t = tags && tags[0];
+    if (!t) return "Notes";
+    if (TAG_LABELS[t]) return TAG_LABELS[t];
+    const s = t.replace(/[-_]/g, " ");
+    return s[0].toUpperCase() + s.slice(1);
+  }
+  // A species is switched when its Oak Compendium row is preferred.
+  const switched = t => t.sources.some(s => s.id === OC && s.preferred);
+  // Oak Compendium's entry: its common names, its sections (blank ones skipped), its
+  // conclusions (illustrative here) and the references they cite. The six older example
+  // taxa have no exported sections; theirs are their field text, as the load made them.
+  function entryOf(t) {
+    const oc = t.sources.find(s => s.id === OC) || { id: OC, name: "Oak Compendium", preferred: false, url: null, local_names: [] };
+    const secs = oc.sections || FIELDS.slice(1).filter(([k]) => !blank(oc[k])).map(([k]) => ({ tags: [k], text: oc[k] }));
+    const ill = ILLUSTRATIVE[t.scientific_name];
+    return { source: oc, common_names: oc.local_names || [], sections: secs.filter(s => !blank(s.text)).map(s => ({ label: sectionLabel(s.tags), tag: s.tags[0], text: s.text })),
+             traits: ill ? ill.traits : [], references: ill ? ill.references : { sources: [], observations: [] } };
+  }
+  const entryHas = e => e.common_names.length > 0 || e.sections.length > 0 || e.traits.length > 0;
+  // Entries.for_species(species, preview:): the tabs shown, the one that opens, covered, the title's common name.
+  function forSpecies(t, preview) {
+    const on = switched(t) || preview;
+    const entry = entryOf(t);
+    let srcs = t.sources.filter(s => s.id !== OC);
+    if (on) srcs.push(entry.source);
+    srcs = ordered(srcs);
+    if (preview) srcs = [entry.source, ...srcs.filter(s => s.id !== OC)];
+    const tabs = srcs.map(s => s.id === OC ? { source: s, entry, has: entryHas(entry) } : { source: s, has: hasText(s) });
+    const asked = tabs.find(x => String(x.source.id) === st.tab);
+    const opens = asked || (preview ? tabs[0] : tabs.find(x => x.has) || tabs[0]);
+    let cn = null;
+    for (const x of tabs) { const n = (x.source.local_names || []).find(v => String(v).trim()); if (n) { cn = { value: n, source: x.source }; break; } }
+    return { tabs, opens, common_name: cn, covered: on && (entry.sections.length > 0 || entry.traits.length > 0), switched: switched(t) };
   }
 
   // Scientific names (sci_name): genus 400, epithets 600, rank words, authors and × roman.
@@ -1018,9 +1570,9 @@ const TAXA = {
   }
 
   // -- Title row --
-  function title(t, editor, nPhotos) {
+  function title(t, editor, nPhotos, model, preview) {
     const kind = t.is_hybrid ? "Hybrid" : "Species";
-    const cn = pick(t.sources, "local_names");
+    const cn = model.common_name;
     const items = [
       [`Edit ${kind.toLowerCase()}`], ["Add source data"], ["Add photos from iNaturalist…", "add"],
       ["Manage photos…", "manage", nPhotos ? "1 failed" : ""], ["Make synonym of…"], [`Delete ${kind.toLowerCase()}`]
@@ -1035,7 +1587,7 @@ const TAXA = {
       <h1><span class="gen">Quercus</span> ${epithets(t.scientific_name)}</h1>
       ${t.author ? `<span class="auth">${esc(t.author)}</span>` : ""}
       ${cn ? `<span class="cn">${esc(cn.value)}</span><a class="src" href="#" data-tab="${cn.source.id}" title="Open ${esc(cn.source.name)}">${esc(cn.source.name)}</a>` : ""}
-      <span class="meta"><span>${kind}</span>${t.conservation_status ? `<span class="iucn iucn-${esc(t.conservation_status)}" title="IUCN Red List">IUCN ${esc(t.conservation_status)}</span>` : ""}</span>
+      <span class="meta"><span>${kind}</span>${t.conservation_status ? `<span class="iucn iucn-${esc(t.conservation_status)}" title="IUCN Red List">IUCN ${esc(t.conservation_status)}</span>` : ""}${preview ? `<span class="stamp-dash" title="Oak Compendium's entry as it will show once switched; not public">Preview</span>` : ""}</span>
       ${editor ? editMenu("species-edit-menu", items, false, "Edit this " + kind.toLowerCase()) : ""}
       ${sub}
     </div>`;
@@ -1060,22 +1612,80 @@ const TAXA = {
   }
 
   // -- Source tabs and text --
-  function tabs(t, editor) {
-    const srcs = ordered(t.sources);
-    if (!srcs.length) return `<section aria-label="Source data"><h2>Source data</h2><p class="nodata">No source data for this oak yet.</p></section>`;
-    const sel = srcs.find(s => String(s.id) === st.tab) || defaultSource(t.sources);
+  // Markdown as Oaks.Markdown renders a section: ### subheads and paragraphs (one newline is a break).
+  function md(text) {
+    return String(text).trim().split(/\n\s*\n/).map(b => {
+      const lines = b.split("\n"), out = [];
+      let para = [];
+      const flush = () => { if (para.length) out.push(`<p>${para.map(esc).join("<br>")}</p>`); para = []; };
+      for (const l of lines) { const h = l.match(/^###\s+(.*)$/); if (h) { flush(); out.push(`<h3>${esc(h[1])}</h3>`); } else para.push(l); }
+      flush();
+      return out.join("");
+    }).join("");
+  }
+  // A trait's name under its part: the label, with the part's word dropped when the decision says so.
+  function traitName(label, part) {
+    const s = st.names === "short" && label.startsWith(part + " ") ? label.slice(part.length + 1) : label;
+    return s[0].toUpperCase() + s.slice(1);
+  }
+  function value(v) {
+    const text = v.like ? `like <i>Q. ${esc(v.like)}</i>` : esc(v.t);
+    return `<span class="oc-trait-value">${text}${(v.tags || []).map(g => `<span class="oc-trait-tag">${esc(g)}</span>`).join("")}</span>`;
+  }
+  // trait_rows: one part's conclusions; `heading` false when a field label already names the part.
+  function traitRows(group, heading = true, cls = "") {
+    const rows = group.rows.map(r => `<li class="oc-trait">
+      <span class="oc-trait-name">${esc(traitName(r.label, group.part))}</span>
+      <span class="oc-trait-values"><span class="oc-trait-run${st.vals === "stack" ? " stack" : ""}">${r.values.map(value).join("")}</span>${r.certainty ? `<span class="oc-trait-certainty">${esc(r.certainty)}</span>` : ""}</span>
+      ${r.note ? `<p class="oc-trait-note">${esc(r.note)}</p>` : ""}</li>`).join("");
+    const label = group.part[0].toUpperCase() + group.part.slice(1);
+    return `<div class="oc-traits ${cls}" ${heading ? "" : `aria-label="${esc(label)} traits"`}>${heading ? `<h4>${esc(label)}</h4>` : ""}<ul>${rows}</ul></div>`;
+  }
+  function references(refs) {
+    const rows = refs.sources.map(r => `<li><a href="#"><span class="lk">${esc(r)}</span></a></li>`)
+      .concat(refs.observations.map(id => `<li><a href="#" rel="noopener"><span class="lk">iNaturalist observation ${id}</span><span class="host">inaturalist.org</span></a></li>`));
+    return `<ul class="refs${st.refs === "three" ? " three" : ""}">${rows.join("")}</ul>`;
+  }
+  const field = (label, html) => `<div class="fr"><h3>${esc(label)}</h3><div class="v">${html}</div></div>`;
+  // Oak Compendium's tab: common names, its sections, Traits, References (spec section 2).
+  const PART_OF = { growth_habit: "plant", leaves: "leaf", flowers: "flower", fruits: "acorn", bark: "bark", twigs: "twig", buds: "bud" };
+  function entryFields(e) {
+    let out = e.common_names.length ? field("Common names", `<p class="names">${e.common_names.map(esc).join(", ")}</p>`) : "";
+    if (st.place === "inter") {
+      const used = new Set();
+      out += e.sections.map(s => {
+        const g = e.traits.find(x => x.part === PART_OF[s.tag]);
+        if (g) used.add(g.part);
+        return field(s.label, md(s.text) + (g ? traitRows(g, false, "under") : ""));
+      }).join("");
+      out += e.traits.filter(g => !used.has(g.part)).map(g => {
+        const tag = Object.keys(PART_OF).find(k => PART_OF[k] === g.part);
+        return field(tag ? TAG_LABELS[tag] : g.part, traitRows(g, false));
+      }).join("");
+    } else {
+      out += e.sections.map(s => field(s.label, md(s.text))).join("");
+      if (e.traits.length) out += field("Traits", e.traits.map(g => traitRows(g)).join(""));
+    }
+    if (e.references.sources.length || e.references.observations.length) out += field("References", references(e.references));
+    return out;
+  }
+  function tabs(t, editor, model) {
+    if (!model.tabs.length) return `<section aria-label="Source data"><h2>Source data</h2><p class="nodata">No source data for this oak yet.</p></section>`;
+    const sel = model.opens.source;
     const link = s => s.url
       ? `<a class="srclink" href="${esc(s.url)}" rel="noopener" title="Original page at ${esc(s.name)}" aria-label="Original page at ${esc(s.name)}"><svg aria-hidden="true"><use href="#i-ext"/></svg></a>`
       : `<a class="srclink" href="#" title="About ${esc(s.name)}" aria-label="About ${esc(s.name)}"><svg aria-hidden="true"><use href="#i-info"/></svg></a>`;
-    const tablist = srcs.map(s => `<span class="tab"><button type="button" role="tab" id="tab-${s.id}" aria-controls="source-panel" aria-selected="${s === sel}" data-tab="${s.id}">${esc(s.name)}</button>${s === sel ? link(s) : ""}</span>`).join("");
-    const rows = FIELDS.filter(([k]) => !blank(sel[k])).map(([k, label]) =>
-      `<div class="fr"><h3>${label}</h3><div class="v">${k === "local_names" ? `<p class="names">${sel[k].map(esc).join(", ")}</p>` : prose(sel[k])}</div></div>`).join("");
-    const menu = editor ? editMenu("source-data-menu", [[`Edit ${esc(sel.name)} data`], [`Delete ${esc(sel.name)} data`]], true, `Edit the data from ${sel.name}`) : "";
+    const tablist = model.tabs.map(({ source: s }) => `<span class="tab"><button type="button" role="tab" id="tab-${s.id}" aria-controls="source-panel" aria-selected="${s === sel}" data-tab="${s.id}">${esc(s.name)}</button>${s === sel ? link(s) : ""}</span>`).join("");
+    const rows = sel.id === OC ? entryFields(model.opens.entry)
+      : FIELDS.filter(([k]) => !blank(sel[k])).map(([k, label]) => field(label, k === "local_names" ? `<p class="names">${sel[k].map(esc).join(", ")}</p>` : prose(sel[k]))).join("");
+    const menu = editor && sel.id !== OC ? editMenu("source-data-menu", [[`Edit ${esc(sel.name)} data`], [`Delete ${esc(sel.name)} data`]], true, `Edit the data from ${sel.name}`) : "";
+    const ill = sel.id === OC && model.opens.entry.traits.length
+      ? `<p class="illus"><b>Illustrative traits and references.</b> ${esc(ILLUSTRATIVE[t.scientific_name].illus)}</p>` : "";
     return `<section aria-label="Source data">
-      <div class="tabs"><div role="tablist" aria-label="Sources">${tablist}</div>${menu}${srcs.length > 1 ? `<a class="cmp" href="#">Compare sources</a>` : ""}</div>
+      <div class="tabs"><div role="tablist" aria-label="Sources">${tablist}</div>${menu}${model.tabs.length > 1 ? `<a class="cmp" href="#">Compare sources</a>` : ""}</div>
       <div id="source-panel" role="tabpanel" aria-labelledby="tab-${sel.id}">
         ${rows || `<p class="panel-empty">No text from ${esc(sel.name)} yet.</p>`}
-      </div></section>`;
+      </div>${ill}</section>`;
   }
 
   // -- Below the main content --
@@ -1086,7 +1696,7 @@ const TAXA = {
                   { name: "Wikipedia", url: "https://en.wikipedia.org/wiki/" + full.replace(/ /g, "_") }];
     return [...stored, ...auto].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
   }
-  function lower(t) {
+  function lower(t, model) {
     const out = [];
     if (t.synonyms.length) {
       const names = t.synonyms.map(s => typeof s === "string" ? splitAuthor(s) : [s.name, s.author]);
@@ -1098,7 +1708,7 @@ const TAXA = {
       t.hybrids.map(h => `<li><a class="nm" href="#">${sci(h.name)}</a>${h.other ? `<span class="with">with <a href="#"><i>${esc(h.other)}</i></a></span>` : ""}</li>`).join("")}</ul></section>`);
     const ls = links(t);
     out.push(`<section id="species-external-links"><h2>External links</h2><ul class="rows3 links">${ls.map(l => `<li><a href="${esc(l.url)}" rel="noopener"><span class="lk">${esc(l.name)}</span><span class="host">${esc(new URL(l.url).host.replace(/^www\./, ""))}</span></a></li>`).join("")}</ul></section>`);
-    if (t.sources.length) out.push(`<section id="sources"><h2>Sources</h2><ul class="srcs">${ordered(t.sources).map(s => `<li><a href="#">${esc(s.name)}</a>${s.url ? `<a class="src" href="${esc(s.url)}" rel="noopener">original page</a>` : ""}</li>`).join("")}</ul></section>`);
+    if (model.tabs.length) out.push(`<section id="sources"><h2>Sources</h2><ul class="srcs">${model.tabs.map(x => x.source).map(s => `<li><a href="#">${esc(s.name)}</a>${s.url ? `<a class="src" href="${esc(s.url)}" rel="noopener">original page</a>` : ""}</li>`).join("")}</ul></section>`);
     const today = new Date().toISOString().slice(0, 10);
     const slug = t.scientific_name.replace(/ /g, "%20");
     out.push(`<p class="cite"><b>Cite</b>Oak Compendium. <i>Quercus ${esc(t.scientific_name)}</i>${t.author ? " " + esc(t.author) : ""}. https://oakcompendium.org/species/${esc(slug)} (accessed ${today}).</p>`);
@@ -1155,36 +1765,87 @@ const TAXA = {
     return "";
   }
 
-  // -- State switcher (prototype only) --
+  // -- State switcher and decision panel (prototype only) --
   function switcher() {
     const labels = { taxon: "Taxon", photos: "Photos", view: "View", dialog: "Dialog" };
     return Object.entries(STATES).map(([k, opts]) => `<fieldset><legend>${labels[k]}</legend>${
-      opts.map(([v, l]) => `<button type="button" data-k="${k}" data-v="${esc(v)}" aria-pressed="${st[k] === v}">${esc(l)}</button>`).join("")}</fieldset>`).join("");
+      opts.map(([v, l]) => `<button type="button" data-k="${k}" data-v="${esc(v)}" aria-pressed="${st[k] === v}">${esc(l)}</button>`).join("")}</fieldset>`).join("")
+      + (st.taxon === "Lobatae" ? `<fieldset><legend>Sections</legend>${[["one", "One (as in production)"], ["two", "Two (second illustrative)"]].map(([v, l]) =>
+        `<button type="button" data-k="sections" data-v="${v}" aria-pressed="${st.sections === v}">${l}</button>`).join("")}</fieldset>` : "");
+  }
+  const GO = [
+    ["Switched: nigra, Oak Compendium's tab", { taxon: "nigra", view: "reader", place: "after" }],
+    ["Interleaved alternative", { taxon: "nigra", view: "reader", place: "inter" }],
+    ["Editor preview: × riparia", { taxon: "× riparia", view: "preview" }],
+    ["Not switched: × riparia", { taxon: "× riparia", view: "reader" }],
+    ["Switched, no text: × deamii", { taxon: "× deamii", view: "reader" }],
+    ["Taxon page: Lobatae, two sections", { taxon: "Lobatae", view: "reader", sections: "two" }]
+  ];
+  function decide() {
+    return `<div class="in"><h2>STEP 5 DECISIONS</h2>
+      <p class="lead">Oak Compendium's entry on the public page (spec: docs/facts-expansion/workbench-v1-step5-show.md). The states the spec names are one click each below; each open choice offers its alternatives, the recommendation first and marked. The rule itself, the tab order and the cut-over are decided and not offered.</p>
+      <div class="go">${GO.map(([l, s], i) => `<button type="button" data-go="${i}">${i + 1}. ${esc(l)}</button>`).join("")}</div>
+      <ol>${DECISIONS.map(d => `<li><b>${esc(d.q)}</b><span class="opts">${d.opts.map(([v, l], i) =>
+        `<button type="button" data-k="${d.k}" data-v="${v}" aria-pressed="${st[d.k] === v}">${esc(l)}</button>${i === 0 ? `<span class="rec">Recommended</span>` : ""}`).join("")}</span>
+        <p class="why">${esc(d.why)}</p></li>`).join("")}</ol></div>`;
+  }
+
+  // -- Taxon page (TaxonomyLive): its sections in place of taxa.content --
+  function taxonPage(x, editor) {
+    const secs = x.sections.concat(st.sections === "two" ? [ILLUSTRATIVE_TAXON_SECTION] : []);
+    const later = s => st.tsub === "sub" ? `<h3 class="sub">${esc(sectionLabel(s.tags))}</h3>` : `<h3 class="sh">${esc(sectionLabel(s.tags))}</h3>`;
+    const about = secs.length ? `<section class="about"><h2>About this section<small>Updated ${esc(x.updated)}</small></h2>${
+      secs.map((s, i) => (i ? later(s) : "") + `<div class="prose">${md(s.text)}</div>`).join("")}${
+      st.sections === "two" ? `<p class="illus"><b>Illustrative second section.</b> Every taxon has one section in production, tagged overview: its content, word for word. The second shows how a later section is headed.</p>` : ""}</section>` : "";
+    return `<div class="tx-main">
+      <div class="title"><h1>${esc(x.name)}</h1><span class="meta"><span>Section</span><span>${x.count} species</span></span>
+        ${editor ? editMenu("taxon-edit-menu", [["Open in workbench"]], false, "Edit this section") : ""}</div>
+      ${about}
+      <section><h2>Subsections</h2><ul class="rows3">${x.children.map(([n, c]) => `<li><a class="nm" href="#"><i>${esc(n)}</i></a><span class="ct">${c} species</span></li>`).join("")}</ul></section>
+      <section><h2>Species</h2><ul class="rows3">${x.species.map(([n, a]) => `<li><a class="nm" href="#"><span class="g">Quercus</span> ${esc(n)}${a ? ` <span class="a">${esc(a)}</span>` : ""}</a></li>`).join("")}</ul>
+        <p class="illus">The first 12 of the 129 species placed directly in the section; the page lists them all.</p></section>
+    </div>`;
+  }
+  function taxonBand(x) {
+    const sib = x.siblings.map(n => n === x.name ? `<li><span aria-current="page">${esc(n)}</span></li>` : `<li><a href="#">${esc(n)}</a></li>`).join("");
+    return `<ol><li><a href="#"><i>Quercus</i></a></li><li><a href="#"><span class="rk">subg.</span><i>Quercus</i></a></li><li><span aria-current="page"><span class="rk">sect.</span>${esc(x.name)}</span></li></ol>
+      <details><summary>subg. Quercus · ${x.siblings.length} sections</summary><ul class="sib">${sib}</ul></details>`;
   }
 
   function render() {
-    const t = TAXA[st.taxon];
-    const editor = st.view === "editor";
+    const editor = st.view !== "reader";
+    const preview = st.view === "preview";
     const n = Number(st.photos);
-    document.title = `Quercus ${t.scientific_name} · Oak Compendium`;
+    document.getElementById("decide").innerHTML = decide();
     document.getElementById("states").innerHTML = switcher();
-    document.getElementById("band").innerHTML = band(t);
-    const covered = t.sources.some(s => s.id === OC && hasText(s));
-    document.getElementById("main").innerHTML = title(t, editor, n)
-      + (covered ? "" : `<p class="notice"><b>The Oak Compendium has no account of this oak yet.</b> ${t.sources.length ? "Everything on this page comes from the sources listed, shown as they wrote it." : ""}</p>`)
-      + `<div class="sp-grid">${photos(n)}${tabs(t, editor)}</div>` + lower(t);
-    PhotoViewer.mountAll(document.getElementById("main"));
-    const dlg = document.getElementById("dlg");
-    if (dlg.open) dlg.close();
-    if (st.dialog !== "none" && editor) { dlg.innerHTML = dialogHTML(st.dialog, t); dlg.showModal(); }
+    if (st.taxon === "Lobatae") {
+      document.title = "Lobatae · Oak Compendium";
+      document.getElementById("band").innerHTML = taxonBand(LOBATAE);
+      document.getElementById("main").innerHTML = taxonPage(LOBATAE, editor);
+    } else {
+      const t = TAXA[st.taxon];
+      const model = forSpecies(t, preview);
+      document.title = `Quercus ${t.scientific_name} · Oak Compendium`;
+      document.getElementById("band").innerHTML = band(t);
+      document.getElementById("main").innerHTML = title(t, editor, n, model, preview)
+        + (model.covered ? "" : `<p class="notice"><b>The Oak Compendium has no account of this oak yet.</b> ${model.tabs.length ? "Everything on this page comes from the sources listed, shown as they wrote it." : ""}</p>`)
+        + `<div class="sp-grid">${photos(n)}${tabs(t, editor, model)}</div>` + lower(t, model);
+      PhotoViewer.mountAll(document.getElementById("main"));
+      const dlg = document.getElementById("dlg");
+      if (dlg.open) dlg.close();
+      if (st.dialog !== "none" && editor) { dlg.innerHTML = dialogHTML(st.dialog, t); dlg.showModal(); }
+    }
     const u = new URL(location);
-    ["taxon", "photos", "view", "dialog", "tab"].forEach(k => st[k] && st[k] !== "none" ? u.searchParams.set(k, st[k]) : u.searchParams.delete(k));
+    ["taxon", "photos", "view", "dialog", "tab", "sections"].concat(DECISIONS.map(d => d.k)).forEach(k => st[k] && st[k] !== "none" ? u.searchParams.set(k, st[k]) : u.searchParams.delete(k));
     history.replaceState(null, "", u);
+    document.querySelectorAll(".band ol").forEach(o => { o.scrollLeft = o.scrollWidth; });
   }
 
   document.addEventListener("click", e => {
+    const g = e.target.closest("[data-go]");
+    if (g) { Object.assign(st, GO[g.dataset.go][1], { tab: null, dialog: "none" }); render(); return; }
     const b = e.target.closest("[data-k]");
-    if (b) { st[b.dataset.k] = b.dataset.v; if (b.dataset.k === "taxon") st.tab = null; if (b.dataset.k === "dialog" && b.dataset.v !== "none") st.view = "editor"; render(); return; }
+    if (b) { st[b.dataset.k] = b.dataset.v; if (b.dataset.k === "taxon" || b.dataset.k === "view") st.tab = null; if (b.dataset.k === "dialog" && b.dataset.v !== "none" && st.view === "reader") st.view = "editor"; render(); return; }
     const tab = e.target.closest("[data-tab]");
     if (tab) { st.tab = tab.dataset.tab; render(); document.getElementById("tab-" + st.tab).focus(); return; }
     const d = e.target.closest("[data-dialog]");

@@ -151,7 +151,8 @@ defmodule OaksWeb.Workbench.TaxonEditorTest do
   end
 
   describe "the site text" do
-    test "saves with its button, stamped, and shows on the public page", %{conn: conn} = ctx do
+    test "saves with its button, stamped, and never shows on the public page",
+         %{conn: conn} = ctx do
       {:ok, view, _html} = open(conn, ctx.path)
 
       view |> element("#on-the-site button", "edit") |> render_click()
@@ -165,8 +166,10 @@ defmodule OaksWeb.Workbench.TaxonEditorTest do
       refute has_element?(view, "#taxon-content-form")
       assert has_element?(view, "#on-the-site strong", "lobed")
 
+      # The public page shows the taxon's sections, never its content
+      # (docs/facts-expansion/workbench-v1-step5-show.md, section 6).
       {:ok, _view, html} = live(conn, "/taxonomy/" <> Enum.join(ctx.path, "/"))
-      assert html =~ "<strong>lobed</strong>"
+      refute html =~ "lobed"
     end
 
     test "empty text clears it", %{conn: conn} = ctx do

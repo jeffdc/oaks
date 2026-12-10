@@ -47,6 +47,18 @@ defmodule OaksWeb.DevComponentsLiveTest do
     assert has_element?(view, "#gallery-source-tabs-panel", "No text from")
   end
 
+  test "shows trait rows in an Oak Compendium tab", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/dev/components")
+
+    assert has_element?(view, "#traits")
+    assert has_element?(view, "#gallery-entry-tabs-panel h3", "Traits")
+    assert has_element?(view, "#gallery-traits-leaf .oc-traits-label", "Leaf")
+    assert has_element?(view, "#gallery-traits-leaf .oc-trait-tag", "often")
+    assert has_element?(view, "#gallery-traits-leaf .oc-trait-certainty", "probable")
+    assert has_element?(view, "#gallery-traits-leaf .oc-trait-note", "not diagnostic")
+    assert has_element?(view, "#gallery-traits-acorn .oc-trait-value .oc-sci", "rubra")
+  end
+
   test "is not served when dev routes are off", %{conn: conn} do
     Application.put_env(:oaks, :dev_routes, false)
     on_exit(fn -> Application.put_env(:oaks, :dev_routes, true) end)

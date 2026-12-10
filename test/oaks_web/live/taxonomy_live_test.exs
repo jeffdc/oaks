@@ -6,6 +6,7 @@ defmodule OaksWeb.TaxonomyLiveTest do
 
   import Phoenix.LiveViewTest
   import Oaks.AccountsFixtures
+  import Oaks.SectionsFixtures
   import Oaks.SpeciesFixtures
   import Oaks.TaxonomyFixtures
 
@@ -145,6 +146,42 @@ defmodule OaksWeb.TaxonomyLiveTest do
       assert has_element?(view, ~s(#taxonomy-band a[href="/taxonomy"]), "Quercus")
       assert has_element?(view, ~s(#taxonomy-band a[href="/taxonomy/#{q}"]), "subg.")
       assert has_element?(view, "#taxonomy-band [aria-current]", "sect.")
+    end
+  end
+
+  describe "the taxon's sections (docs/facts-expansion/workbench-v1-step5-show.md, section 6)" do
+    test "show in place of its content, each after the first under its label", ctx do
+      %{conn: conn, q: q, section_q: section} = ctx
+
+      {:ok, _} =
+        Oaks.Taxonomy.update_taxon(editor_scope_fixture(), section, %{content: "Old text."})
+
+      first = section_fixture(taxon_id: section.id, text: "Leaves **lobed**.")
+      section_tag_fixture(section_id: first.id, tag: "overview")
+      section_fixture(taxon_id: section.id, text: " ")
+      second = section_fixture(taxon_id: section.id, text: "Acorns biennial.")
+      section_tag_fixture(section_id: second.id, tag: "acorns")
+
+      {:ok, view, html} = live(conn, ~p"/taxonomy/#{q}/#{q}")
+
+      assert has_element?(view, "#taxon-about h2", "About this section")
+      assert has_element?(view, "#taxon-about h2 small", "Updated #{Date.utc_today()}")
+      assert has_element?(view, "#taxon-about .oc-prose strong", "lobed")
+      assert has_element?(view, "#taxon-about h3", "Acorns")
+      refute has_element?(view, "#taxon-about h3", "Overview")
+      assert has_element?(view, "#taxon-about .oc-prose", "Acorns biennial.")
+      refute html =~ "Old text."
+    end
+
+    test "a taxon with content but no sections has no About section", ctx do
+      {:ok, _} =
+        Oaks.Taxonomy.update_taxon(editor_scope_fixture(), ctx.section_l, %{content: "Old text."})
+
+      {:ok, view, html} = live(ctx.conn, ~p"/taxonomy/#{ctx.l}/#{ctx.l}")
+
+      refute has_element?(view, "#taxon-about")
+      refute html =~ "Old text."
+      refute html =~ "About this"
     end
   end
 

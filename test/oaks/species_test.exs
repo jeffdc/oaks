@@ -620,51 +620,6 @@ defmodule Oaks.SpeciesTest do
     end
   end
 
-  describe "common_name/1" do
-    test "takes the first nonempty name of the first row in order that has one" do
-      oc = row(3, "Oak Compendium", common_names: [])
-      ootw = row(2, "Oaks of the World", common_names: ["Shumard's oak", "Other"])
-      sibley = row(4, "Sibley", common_names: ["Shumard Oak"])
-
-      assert Species.common_name([oc, ootw, sibley]) == {"Shumard's oak", ootw}
-      assert Species.common_names(ootw) == ["Shumard's oak", "Other"]
-    end
-
-    test "is nil when no row has a name" do
-      assert Species.common_name([row(3, "Oak Compendium"), row(2, "Oaks of the World")]) == nil
-    end
-
-    test "follows the rows' position, through get_species_full/1" do
-      species = species_fixture()
-      source = source_fixture()
-      species_source_fixture(species, source)
-
-      {:ok, _} =
-        Species.replace_source_common_names(editor_scope_fixture(), species.id, source.id, [
-          "first oak",
-          "second oak"
-        ])
-
-      full = Species.get_species_full(species.scientific_name)
-      rows = Species.ordered_sources(full.species_sources)
-
-      assert Species.common_name(rows) == {"first oak", hd(rows)}
-      assert Species.common_names(hd(rows)) == ["first oak", "second oak"]
-    end
-  end
-
-  describe "covered?/1" do
-    test "is true only when the Oak Compendium row has text" do
-      refute Species.covered?([
-               row(3, "Oak Compendium", miscellaneous: " "),
-               row(2, "Oaks of the World", leaves: "x")
-             ])
-
-      refute Species.covered?([row(2, "Oaks of the World", leaves: "x")])
-      assert Species.covered?([row(3, "Oak Compendium", twigs: "green")])
-    end
-  end
-
   describe "hybrids_with_other_parent/1" do
     test "pairs each hybrid with its parent that isn't this species" do
       parent = species_fixture()

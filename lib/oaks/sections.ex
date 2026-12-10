@@ -11,10 +11,11 @@ defmodule Oaks.Sections do
   takes the scope first and returns `{:error, :unauthorized}` without an
   editor's (`Oaks.Accounts.Scope.editor?/1`).
 
-  Nothing public reads sections in step 2: the site keeps showing
-  `species_sources` and `taxa.content`. This module never calls
-  `Oaks.Citations`, which reads it; a section's citations go with it by
-  the table's cascade.
+  The public pages show sections through `Oaks.Entries`: a switched
+  species' in place of Oak Compendium's `species_sources` text, and a
+  taxon's in place of `taxa.content` (docs/facts-expansion/
+  workbench-v1-step5-show.md). This module never calls `Oaks.Citations`,
+  which reads it; a section's citations go with it by the table's cascade.
   """
 
   import Ecto.Query

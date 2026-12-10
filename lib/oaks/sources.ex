@@ -10,10 +10,11 @@ defmodule Oaks.Sources do
   write takes the scope first and refuses without an editor's. The site's
   own two sources, Oak Compendium and Jeff's research (`Source.own?/1`),
   keep their kind and are never deleted. Oak Compendium's text is
-  written as sections, so its row is never created or deleted here and its
-  ten text fields never change; its common names, URL and preferred flag
-  do. A species has at most one preferred row: setting one clears the
-  others.
+  written as sections, so its row is never deleted here, is created only
+  empty, by switching a species to Oak Compendium
+  (`prefer_oak_compendium/2`), and its ten text fields never change; its
+  common names, URL and preferred flag do. A species has at most one
+  preferred row: setting one clears the others.
   """
 
   import Ecto.Query
@@ -437,6 +438,36 @@ defmodule Oaks.Sources do
       |> Multi.run(:names, fn _repo, %{species_source: updated} ->
         replace_common_names(scope, updated, names)
       end)
+      |> commit_species_source()
+    end
+  end
+
+  @doc """
+  Switches a species to Oak Compendium: makes its Oak Compendium row
+  preferred, which clears its other rows' flag, so the public page shows
+  Oak Compendium's entry (docs/facts-expansion/workbench-v1-step5-show.md,
+  section 5). A species with no Oak Compendium row gets one, empty (no
+  text, no URL): this is the one way to make that row outside the import.
+  Returns `{:error, :not_oak_compendium}` when there is no Oak Compendium
+  source.
+  """
+  @spec prefer_oak_compendium(Scope.t() | nil, Species.t()) ::
+          {:ok, SpeciesSource.t()}
+          | {:error, :unauthorized | :not_oak_compendium | Ecto.Changeset.t()}
+  def prefer_oak_compendium(scope, %Species{id: species_id}) do
+    with :ok <- Scope.require_editor(scope),
+         %Source{id: source_id} <-
+           get_source_by_kind("oak_compendium") || {:error, :not_oak_compendium} do
+      row =
+        Repo.get_by(SpeciesSource, species_id: species_id, source_id: source_id) ||
+          %SpeciesSource{species_id: species_id, source_id: source_id}
+
+      Multi.new()
+      |> Multi.insert_or_update(
+        :species_source,
+        Ecto.Changeset.change(row, is_preferred: true)
+      )
+      |> clear_other_preferred()
       |> commit_species_source()
     end
   end

@@ -9,6 +9,7 @@ defmodule OaksWeb.Workbench.SpeciesEditorTest do
   import Phoenix.LiveViewTest
   import Oaks.ClaimsFixtures
   import Oaks.MaterialsFixtures
+  import Oaks.SectionsFixtures
   import Oaks.SourcesFixtures
   import Oaks.SpeciesFixtures
   import Oaks.TaxonomyFixtures
@@ -358,6 +359,102 @@ defmodule OaksWeb.Workbench.SpeciesEditorTest do
       )
 
       assert has_element?(view, "#text-#{ctx.flora.id}.border-pencil")
+    end
+  end
+
+  describe "the switch (docs/facts-expansion/workbench-v1-step5-show.md, section 5)" do
+    setup ctx do
+      oc = oak_compendium_fixture()
+      section_fixture(species_id: ctx.hybrid.id, text: "Our leaves.")
+      claim = conclusion_fixture(species_id: ctx.hybrid.id, character_id: character_fixture().id)
+      claim_value_fixture(claim_id: claim.id, kind: "relative", relation: "intermediate")
+      %{oc: oc}
+    end
+
+    defp row(species, source),
+      do: Repo.get_by(SpeciesSource, species_id: species.id, source_id: source.id)
+
+    test "to Oak Compendium makes its row when missing, asks first, and back", ctx do
+      %{conn: conn, hybrid: hybrid, flora: flora, oc: oc} = ctx
+      name = hybrid.scientific_name
+      {:ok, view, _html} = open(conn, hybrid, "text")
+      {:ok, other, _html} = open(conn, hybrid, "names")
+
+      assert has_element?(view, "#on-site b", flora.name)
+
+      assert has_element?(
+               view,
+               ~s|#on-site a[href="/species/#{URI.encode(name)}"]|,
+               "public page"
+             )
+
+      assert has_element?(
+               view,
+               ~s|#preview-link[href="/species/#{URI.encode(name)}?preview=1"][target=_blank]|
+             )
+
+      # Keep, or Esc, keeps.
+      view |> element("#switch-to-oak-compendium") |> render_click()
+      view |> element("#confirm-switch button", "Keep") |> render_click()
+      refute has_element?(view, "#confirm-switch")
+      view |> element("#switch-to-oak-compendium") |> render_click()
+      render_hook(view, "wb:escape", %{})
+      refute has_element?(view, "#confirm-switch")
+      refute row(hybrid, oc)
+
+      view |> element("#switch-to-oak-compendium") |> render_click()
+
+      assert has_element?(
+               view,
+               "#confirm-switch",
+               "Oak Compendium's entry goes public now: its 1 section and 1 trait, " <>
+                 "in place of #{flora.name}'s text as the first tab."
+             )
+
+      view |> element("#confirm-switch button", "Confirm") |> render_click()
+
+      assert %{is_preferred: true, leaves: nil, url: nil} = row(hybrid, oc)
+      refute row(hybrid, flora).is_preferred
+      assert has_element?(view, "#on-site b", "Oak Compendium")
+      refute has_element?(view, "#preview-link")
+      refute has_element?(view, "#confirm-switch")
+      # The other tab follows.
+      assert has_element?(other, "#on-site b", "Oak Compendium")
+
+      view |> form("#switch-back", %{"to" => flora.id}) |> render_submit()
+
+      assert has_element?(
+               view,
+               "#confirm-switch",
+               "Oak Compendium's entry leaves the site; #{flora.name}'s text shows first."
+             )
+
+      view |> element("#confirm-switch button", "Confirm") |> render_click()
+
+      assert row(hybrid, flora).is_preferred
+      refute row(hybrid, oc).is_preferred
+      assert has_element?(view, "#on-site b", flora.name)
+      assert has_element?(other, "#switch-to-oak-compendium")
+    end
+
+    test "an empty entry says so, and a species with no other source can't switch back", ctx do
+      %{conn: conn, oc: oc} = ctx
+      species = species_fixture()
+      {:ok, view, _html} = open(conn, species, "text")
+
+      assert has_element?(view, "#on-site", "no source yet")
+      view |> element("#switch-to-oak-compendium") |> render_click()
+
+      assert has_element?(
+               view,
+               "#confirm-switch",
+               "Oak Compendium's entry goes public now, with no sections or traits yet."
+             )
+
+      view |> element("#confirm-switch button", "Confirm") |> render_click()
+      assert row(species, oc).is_preferred
+      assert has_element?(view, "#on-site b", "Oak Compendium")
+      refute has_element?(view, "#switch-back")
     end
   end
 end

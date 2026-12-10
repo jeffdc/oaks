@@ -372,6 +372,13 @@ defmodule Oaks.ClaimsTest do
       assert {t0, t1} == {first.id, second.id}
     end
 
+    test "source_ids/1 gives each claim's source" do
+      [a, b] = [claim_fixture(), claim_fixture()]
+
+      assert Claims.source_ids([a.id, b.id, -1]) == %{a.id => a.source_id, b.id => b.source_id}
+      assert Claims.source_ids([]) == %{}
+    end
+
     test "count_by_species/0 counts each source's claims per species" do
       species = species_fixture()
       [a, b] = [source_fixture(), source_fixture()]
