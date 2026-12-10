@@ -128,7 +128,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
     end
   end
 
-  def handle_write("w:value_remove", %{"value" => id}, socket) do
+  def handle_write("w:value_remove", %{"id" => id}, socket) do
     with {:ok, value} <- value_here(socket, id),
          do: done(socket, Claims.remove_value(scope(socket), value.id))
   end
@@ -136,7 +136,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
   # Enter in a tag picker: the highlighted tag, or the new one, offered
   # first when tags close to it exist (so is a click on the new one,
   # `new`); a click on a tag (`pick`) adds what it names.
-  def handle_write("w:tag_add", %{"value_id" => id, "value" => text} = params, socket) do
+  def handle_write("w:tag_add", %{"value_id" => id, "tag" => text} = params, socket) do
     with {:ok, value} <- value_here(socket, id) do
       tags = socket.assigns.value_tags
       picker = params["picker"]
@@ -452,7 +452,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
       do: socket
 
   def handle_picker("wb:pick_query", %{"picker" => id} = params, socket) do
-    text = String.trim(params["term"] || params["value"] || "")
+    text = String.trim(params["term"] || params["tag"] || "")
 
     case picker_names(socket, params) do
       {:ok, names} ->
@@ -786,7 +786,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
           <button
             type="button"
             phx-click="w:value_remove"
-            phx-value-value={v.value.id}
+            phx-value-id={v.value.id}
             class="ml-1 text-ink-3"
             aria-label={"Remove #{v.text}"}
           >
@@ -846,7 +846,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
         <input type="hidden" name="value_id" value={@value.id} />
         <.picker_field
           id={@id}
-          name="value"
+          name="tag"
           picker={@picker}
           values={%{"value_id" => @value.id}}
           noun="tag"
@@ -868,7 +868,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
             type="button"
             phx-click="w:tag_add"
             phx-value-value_id={@value.id}
-            phx-value-value={tag}
+            phx-value-tag={tag}
             phx-value-pick="true"
             class="ml-1 border border-ink-3/50 bg-white px-1"
           >
@@ -879,7 +879,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
           type="button"
           phx-click="w:tag_add"
           phx-value-value_id={@value.id}
-          phx-value-value={@picker.offer.name}
+          phx-value-tag={@picker.offer.name}
           phx-value-pick="true"
           class="ml-2 text-pencil underline"
         >
@@ -1025,8 +1025,8 @@ defmodule OaksWeb.Workbench.TraitEditor do
       case {noun, option} do
         {"term", {:new, text}} -> [{"phx-click", "w:term"}, {"term", text}, {"new", "true"}]
         {"term", term} -> [{"phx-click", "w:term_pick"}, {"term_id", term.id}]
-        {"tag", {:new, text}} -> [{"phx-click", "w:tag_add"}, {"value", text}, {"new", "true"}]
-        {"tag", tag} -> [{"phx-click", "w:tag_add"}, {"value", tag}, {"pick", "true"}]
+        {"tag", {:new, text}} -> [{"phx-click", "w:tag_add"}, {"tag", text}, {"new", "true"}]
+        {"tag", tag} -> [{"phx-click", "w:tag_add"}, {"tag", tag}, {"pick", "true"}]
       end
 
     Enum.map(event ++ [{"picker", id} | Enum.to_list(values)], fn

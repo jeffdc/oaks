@@ -209,7 +209,7 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
       value = claim_value_fixture(claim_id: claim.id, kind: "term", term_id: ctx.glabrous.id)
       {:ok, view, _html} = open(ctx, "leaf.vestiture")
 
-      render_hook(view, "w:tag_add", %{"value_id" => value.id, "value" => "Young  Leaves"})
+      render_hook(view, "w:tag_add", %{"value_id" => value.id, "tag" => "Young  Leaves"})
       assert has_element?(view, "#trait-editor [data-tag]", "young leaves")
 
       [tag] = hd(conclusion(ctx, ctx.hairs).values).tags
@@ -222,7 +222,7 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
       value = claim_value_fixture(claim_id: claim.id, kind: "term", term_id: ctx.hairy.id)
       {:ok, view, _html} = open(ctx, "leaf.vestiture")
 
-      render_hook(view, "w:tag_add", %{"value_id" => value.id, "value" => "young leaves"})
+      render_hook(view, "w:tag_add", %{"value_id" => value.id, "tag" => "young leaves"})
 
       assert [%{tags: []}] = Claims.get_claim(claim.id).values
     end
@@ -353,19 +353,19 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
       {:ok, view, _html} = open(ctx, "leaf.vestiture")
       picker = "#tag-picker-#{value.id}"
 
-      view |> form(picker, %{"value" => "zig"}) |> render_change()
+      view |> form(picker, %{"tag" => "zig"}) |> render_change()
       assert has_element?(view, ~s|[role="option"][aria-selected="true"]|, "zigzaggy")
-      view |> form(picker, %{"value" => "zig"}) |> render_submit()
+      view |> form(picker, %{"tag" => "zig"}) |> render_submit()
       assert has_element?(view, "#trait-editor [data-tag]", "zigzaggy")
 
-      view |> form(picker, %{"value" => "zigzagy"}) |> render_submit()
+      view |> form(picker, %{"tag" => "zigzagy"}) |> render_submit()
       assert has_element?(view, "#tag-offer", "Add the tag 'zigzagy' anyway")
-      view |> form(picker, %{"value" => "zigzagy"}) |> render_submit()
+      view |> form(picker, %{"tag" => "zigzagy"}) |> render_submit()
       assert has_element?(view, "#tag-offer", "Add the tag 'zigzagy' anyway")
       view |> element("#tag-offer button", "Add the tag") |> render_click()
       assert has_element?(view, "#trait-editor [data-tag]", "zigzagy")
 
-      view |> form(picker, %{"value" => "Young  Leaves"}) |> render_submit()
+      view |> form(picker, %{"tag" => "Young  Leaves"}) |> render_submit()
       assert has_element?(view, "#trait-editor [data-tag]", "young leaves")
     end
 
@@ -669,6 +669,34 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
     end
   end
 
+  describe "removing a value" do
+    test "its × takes it off the conclusion", ctx do
+      claim = conclusion_fixture(species_id: ctx.species.id, character_id: ctx.hairs.id)
+      keep = claim_value_fixture(claim_id: claim.id, kind: "term", term_id: ctx.glabrous.id)
+      gone = claim_value_fixture(claim_id: claim.id, kind: "term", term_id: ctx.hairy.id)
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+
+      view |> element(~s|[data-value="#{gone.id}"] button[phx-click="w:value_remove"]|) |> render_click()
+
+      refute has_element?(view, "#saved-state", "not saved")
+      assert %{values: [%{id: id}]} = Claims.get_claim(claim.id)
+      assert id == keep.id
+      refute has_element?(view, ~s|[data-value="#{gone.id}"]|)
+    end
+
+    # LiveView's client sends a clicked element's own `value` property as
+    # the "value" param, over any phx-value-value: a button's is "" and an
+    # li's is 0, so a click param named "value" never arrives. LiveViewTest
+    # doesn't do this, so the markup is checked instead.
+    test "no click sends a param named value", ctx do
+      claim = conclusion_fixture(species_id: ctx.species.id, character_id: ctx.hairs.id)
+      claim_value_fixture(claim_id: claim.id, kind: "term", term_id: ctx.glabrous.id)
+      {:ok, _view, html} = open(ctx, "leaf.vestiture")
+
+      refute html =~ "phx-value-value="
+    end
+  end
+
   describe "the target" do
     test "is checked to be this species': another's claim or value isn't written", ctx do
       elsewhere = conclusion_fixture(character_id: ctx.hairs.id)
@@ -676,7 +704,7 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
       {:ok, view, _html} = open(ctx, "leaf.vestiture")
 
       render_hook(view, "w:note", %{"target" => "claim:#{elsewhere.id}", "note" => "not here"})
-      render_hook(view, "w:value_remove", %{"value" => value.id})
+      render_hook(view, "w:value_remove", %{"id" => value.id})
 
       assert has_element?(view, "#saved-state", "not saved")
       assert %{note: nil, values: [_]} = Claims.get_claim(elsewhere.id)
@@ -698,7 +726,7 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
       # The tag picker's options are tags: Enter in the term picker sent
       # with its id picks none of them.
       tag_input = "tag-input-#{value.id}"
-      view |> form("#tag-picker-#{value.id}", %{"value" => "zig"}) |> render_change()
+      view |> form("#tag-picker-#{value.id}", %{"tag" => "zig"}) |> render_change()
       render_hook(view, "w:term", %{"target" => target, "term" => "zig", "picker" => tag_input})
       assert has_element?(view, ~s|[data-field-error="term"]|, "type a term")
 
