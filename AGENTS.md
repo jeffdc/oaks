@@ -47,7 +47,7 @@ The docs are a few stable references, a backlog and short-lived plans.
 
 - **Stable references:** `README.md`, `PRODUCT.md`, `DESIGN.md` with `docs/COMPONENTS.md`, `docs/architecture/` (the structure, its rules and the decisions), `docs/domain.md`, `docs/operations.md` and `docs/import.md`. A stable doc changes only when what it describes changes.
 - **The backlog:** `docs/backlog.md`, the bugs and ideas no plan holds, kept current.
-- **Plans:** one doc per piece of planned work, in `docs/`, written with Jeff. A plan holds the scope and the decisions, not build specs, status, history or quotes, and it is deleted when the work ships.
+- **Plans:** one doc per piece of planned work, in `docs/plans/`, written with Jeff. A plan holds the scope and the decisions, not build specs, status, history or quotes, and it is deleted when the work ships.
 - **History** (what was built, how, and why it changed) goes in commit messages and PR bodies.
 - **Code comments** explain the why themselves and never cite a doc.
 

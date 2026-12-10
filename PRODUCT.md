@@ -22,7 +22,7 @@ Editor: Jeff Clark is the only editor, now and for the next couple of years. He 
 
 The Oak Compendium is a database and reference for oaks (Quercus), their varieties and their hybrids, aimed at the hardest part of oaks: getting a tree to species. The site's own stated goal is "the ultimate guide to oak identification".
 
-It holds all of Jeff's oak data and some of his prose. The book is that prose plus more. Success means an identifier can tell what a tree is and why, a researcher can trace any claim to its source, and Jeff can maintain everything himself without hand-run SQL.
+It holds all of Jeff's oak data and some of his prose. The book is that prose plus more: a printed field guide built from his data and prose is the long-term goal, and the model serves it. Success means an identifier can tell what a tree is and why, a researcher can trace any claim to its source, and Jeff can maintain everything himself without hand-run SQL.
 
 ## Positioning
 

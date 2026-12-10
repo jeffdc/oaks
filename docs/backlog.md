@@ -1,6 +1,18 @@
 # Backlog
 
-Known bugs and ideas that belong to no plan. When one is picked up it moves into a plan doc, or is fixed directly if it's Small (AGENTS.md, Size the work). Bugs and ideas that belong to a plan are in that plan's docs ([Facts expansion](facts-expansion/README.md), [search](search-plan.md)).
+Known bugs and ideas that belong to no plan. When one is picked up it moves into a plan in [docs/plans/](plans/), or is fixed directly if it's Small (AGENTS.md, Size the work). Bugs and ideas that belong to a plan are in that plan.
+
+## Next
+
+The plans, in order:
+
+1. [Taxonomy](plans/taxonomy.md): species and higher taxa as one tree linked to iNaturalist.
+2. [Taxon pages](plans/taxon-pages.md): the public taxon pages from the prototypes, on real data.
+3. [The ID tool](plans/id-tool.md): the trait filter, the hybrid helper and ID mode.
+4. [Ranges and maps](plans/ranges-and-maps.md): range claims per place, then the map.
+5. [Comparisons and the inbox](plans/comparisons-and-inbox.md): the workbench's comparisons, inbox, open questions and problems list.
+6. [Search](plans/search.md): after Taxon pages.
+7. [Source extraction](plans/source-extraction.md): ongoing, source by source, beside the rest.
 
 ## Bugs
 

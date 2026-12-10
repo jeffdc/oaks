@@ -1,6 +1,6 @@
 # Architecture groundwork
 
-Phase 4 of the [Facts expansion](README.md). Core architecture work that comes before any other new work (Jeff, 2026-11-26): keys instead of names for links, a decision on JSON in TEXT columns, how code is shared with gallformers, the production toolchain, and what becomes of each manual architecture rule. It starts from the [architecture baseline](../architecture/README.md) and its [first review](../architecture/reviews.md).
+Phase 4 of the Facts expansion. Core architecture work that comes before any other new work (Jeff, 2026-11-26): keys instead of names for links, a decision on JSON in TEXT columns, how code is shared with gallformers, the production toolchain, and what becomes of each manual architecture rule. It starts from the [architecture baseline](../architecture/README.md) and its first review.
 
 Order (Jeff, 2026-11-26; amended 2026-11-27): the public API goes off the air first, then links by key and the JSON columns, as six pull requests ([The pull requests](#the-pull-requests-for-sections-02)); sharing with gallformers was decided in its own discussion, and its step 1 (heartwood's guardrails) comes before the manual rules, which come last. Each decision gets an entry in [decisions.md](../architecture/decisions.md).
 
@@ -11,7 +11,7 @@ Order (Jeff, 2026-11-26; amended 2026-11-27): the public API goes off the air fi
 - Synonyms, common names and article tags are rows; links are cast through one embedded schema; rule D4 has no violations (section 2).
 - The name-link and JSON-list columns are dropped.
 - Oaks runs on `heartwood_guardrails` and on `heartwood_ui`'s photo viewer (section 3, steps 1 and 2).
-- Every rule in rules.md is automated, covered by the reviewer prompt, or retired; the reviewer prompt exists and has produced a review entry.
+- Every architecture rule is automated, covered by the reviewer prompt, or retired; the reviewer prompt exists and has produced a review entry.
 - The architecture doc describes the result, and `make done-checks` passes.
 
 ## Status (2026-12-02)
@@ -23,13 +23,13 @@ Order (Jeff, 2026-11-26; amended 2026-11-27): the public API goes off the air fi
 - PR 3, keys: #49, rehearsed on a fresh production copy, with a later fix refusing a hybrid that names itself or one species twice as its parents.
 - PR 4, the 70 placements: the import `hybrid-placements-2026-11-28` applied to production on 2026-11-28 (70 updates, matching its dry run).
 - PR 5, names, tags and links: #51. Links use `embeds_many` (section 2).
-- PR 6, the old columns dropped: #60, deployed 2026-12-02. It is also step 0 of [Workbench v1](workbench-v1-plan.md).
-- The second architecture review ([reviews.md](../architecture/reviews.md), 2026-11-28) and its fixes: #56, recorded in #58. That review entry meets the "reviewer has produced a review entry" condition above.
+- PR 6, the old columns dropped: #60, deployed 2026-12-02. It is also step 0 of Workbench v1.
+- The second architecture review (2026-11-28) and its fixes: #56, recorded in #58. That review entry meets the "reviewer has produced a review entry" condition above.
 - Outside this plan, the same days: the site's other hostnames redirect to oakcompendium.org (#50), adding photos from another observation while a batch is adding (#52), and the toast timeout (#53, fixed in #56).
 
-**Next** (Jeff, 2026-12-02): the workbench design session is done and [Workbench v1](workbench-v1-plan.md) is approved; the rule triage runs beside v1, its small PRs batched.
+**Next** (Jeff, 2026-12-02): the workbench design session is done and Workbench v1 is approved; the rule triage runs beside v1, its small PRs batched.
 
-1. **The rule triage** with Jeff (section 5). Start from the open items in the 2026-11-28 review entry (its proposed rules, checks to build, library gaps and unconfirmed questions) and the rules in [rules.md](../architecture/rules.md) whose check is manual or partial. Each ends as a conformance rule, Boundary, a router test, a CI change, the reviewer, or retired; then the small PRs it calls for, batched to save CI time.
+1. **The rule triage** with Jeff (section 5). Start from the open items in the 2026-11-28 review entry (its proposed rules, checks to build, library gaps and unconfirmed questions) and the [rules](../architecture/README.md#rules) whose check is manual or partial. Each ends as a conformance rule, Boundary, a router test, a CI change, the reviewer, or retired; then the small PRs it calls for, batched to save CI time.
 
 **Loose ends:**
 
@@ -46,7 +46,7 @@ Order (Jeff, 2026-11-26; amended 2026-11-27): the public API goes off the air fi
 - `OaksWeb.Plugs.ApiHost`: while off, `api.oakcompendium.org` answers 410 on every path but `/health` and the private API (`/api/private/`), including `/` (today a redirect to the docs). On, it behaves as today.
 - Removed: the `API_VERSION` file, `Oaks.Version.api_version/0` (`ApiSpec` takes the app version), the About page's "API:" text and its test, and CI's API Version Check job and the `API_VERSION` path filter. `mix smoke_test` replaces its API checks with one that `/api/v1/stats` answers 410, and keeps its page checks.
 - **GitHub, by Jeff before the PR can merge:** the `main-no-push` ruleset requires five checks, API Version Check among them. Once the job is gone it never reports, so it comes out of the ruleset's required checks first, or the PR can't merge.
-- Docs: W9 retired in rules.md (W2 stays true of the code); O2's check list and "Checks that exist" lose the job; the architecture README and AGENTS.md's Authentication section say the API is off the air.
+- Docs: W9 retired in the rules (W2 stays true of the code); O2's check list and "Checks that exist" lose the job; the architecture README and AGENTS.md's Authentication section say the API is off the air.
 
 **Tests:** with the flag off, `/api/v1/species`, `/api/v1/docs` and `api.oakcompendium.org/` answer 410, while `/health` and the private API's token and import endpoints answer as before.
 
@@ -68,8 +68,8 @@ Jeff: links by name are not good and need fixing.
 **Decided (Jeff, 2026-11-27):**
 
 - **Merge leaves the app** until Taxonomy brings synonymy back properly. Rename still records the old name as a synonym. Deleting a species that is a hybrid's parent is refused, and the dialog lists those hybrids.
-- **Today's data moves in migrations; content changes go through the import endpoint.** A migration that only puts the same data in a new shape (names resolved to keys, JSON lists into rows) runs with the schema change at boot, so there is never a window where the code reads columns nobody has filled. A change to what the data says (the placements below) is an import, dry run first, which Jeff reads before it applies. This refines "schema changes are migrations; data changes are imports" in the [Facts README](README.md#moving-todays-data).
-- **The 70 hybrid placements change in this phase.** The 62 unplaced hybrids are placed at their parents' lowest shared taxon, and so are the 8 whose stored placement disagrees with their parents' (of the nine listed in [taxonomy.md](taxonomy.md), × *autumnalis* already matches). This is the model sketch's rule: a hybrid sits at the lowest rank both parents share.
+- **Today's data moves in migrations; content changes go through the import endpoint.** A migration that only puts the same data in a new shape (names resolved to keys, JSON lists into rows) runs with the schema change at boot, so there is never a window where the code reads columns nobody has filled. A change to what the data says (the placements below) is an import, dry run first, which Jeff reads before it applies. This refines "schema changes are migrations; data changes are imports" in the Facts expansion's plan.
+- **The 70 hybrid placements change in this phase.** The 62 unplaced hybrids are placed at their parents' lowest shared taxon, and so are the 8 whose stored placement disagrees with their parents' (of the nine listed in [taxonomy.md](../plans/taxonomy.md), × *autumnalis* already matches). This is the model sketch's rule: a hybrid sits at the lowest rank both parents share.
 
 The 62, computed from the dev copy: 37 to a section, 4 to a subsection, 4 to a subgenus and 17 to the genus. The 17 are crosses between the two subgenera (*ilex*, *coccifera*, *suber* or *cerris* with a species of sect. *Quercus*). No parent is itself one of the 62, so one pass settles them all. The 8:
 
@@ -104,7 +104,7 @@ The 62, computed from the dev copy: 37 to a section, 4 to a subsection, 4 to a s
 | `species.hybrids` | 120 species, names; the reverse of their children's parents | Drop; derive by query (section 1) |
 | `species.closely_related_to` | 1 species, names; not shown | Drop |
 | `species.subspecies_varieties` | empty | Drop; varieties become child taxa in Taxonomy |
-| `species.synonyms` | 426 species, 1,160 names with their authority in the string; all valid JSON strings, no blanks, no repeats within a species; some names malformed (listed in [taxonomy.md](taxonomy.md)) | Move to the `names` table |
+| `species.synonyms` | 426 species, 1,160 names with their authority in the string; all valid JSON strings, no blanks, no repeats within a species; some names malformed (listed in [taxonomy.md](../plans/taxonomy.md)) | Move to the `names` table |
 | `species_sources.local_names` | 359 rows, 648 common names; no blanks, no repeats within a row; read for the title's common name, the source tabs, the comparison page, search and the API | Move to the `names` table |
 | `species.external_links` | 105 species, 224 entries `{name, source, url, logo}`; 102 carry the dead `logo`; every URL https | Keep as JSON, through one links embedded schema with validated URLs; drop `logo` |
 | `taxa.links` | 43 taxa, one `{label, url}` each (iNaturalist) | Keep as JSON, through the same embedded schema as species' links |
@@ -142,7 +142,7 @@ Done when the production config answers 410 on `/api/v1`, its docs and `api.oakc
 
 Removed end to end: `Oaks.Species.Merge`, `SpeciesMergeLive` and its route, the "Make synonym of…" item and merge picker in `species_detail_live.ex`, `Images.merge_species_images/3`, the `.merge-*` block in `app.css`, the merge examples in `dev_components_live.ex` (three menu items) and in `edit_menu`'s doc (`core_components.ex`), the merge mentions in docs/COMPONENTS.md (the `frame` width, the genus rule's "merge references" and "merge page's synonyms", the edit-menu row, the dialog row's "or merge"), and the tests (`merge_test.exs`, `merge_photos_test.exs`, `species_merge_live_test.exs`, the merge cases in `species_detail_live_test.exs`). Rename and delete keep using `References` until PR 3.
 
-Baselines lowered with it (`mix heartwood.baseline`): the `app.css` line budget; in rules.md, W1's merge-picker entry, U1's `species_merge_live.ex` entries and U6's `.merge-spinner`. The architecture README's context table loses `Merge`.
+Baselines lowered with it (`mix heartwood.baseline`): the `app.css` line budget; in the rules, W1's merge-picker entry, U1's `species_merge_live.ex` entries and U6's `.merge-spinner`. The architecture README's context table loses `Merge`.
 
 Done when nothing in `lib/`, `test/`, `assets/` or docs/COMPONENTS.md mentions merge, and `make done-checks` passes.
 
@@ -176,7 +176,7 @@ Done when no `lib/` code reads a name-link field, the before-and-after outputs m
 
 Content, so an import (no code; PR 3 already handles every rank). A throwaway script builds the body from a fresh `make download-db`: 70 `species` updates, each `{"$find": {"scientific_name": …}, "taxon_id": {"$find": {"level": …, "name": …}}}`, so the body names what it changes rather than carrying ids. Beside it the script writes a table for Jeff: hybrid, stored placement, new placement, parents and their placements.
 
-Dry run against production; Jeff reads the report and the table (62 placed, 8 moved); then the apply. Afterwards [taxonomy.md](taxonomy.md)'s nine-hybrids entry says it is settled.
+Dry run against production; Jeff reads the report and the table (62 placed, 8 moved); then the apply. Afterwards [taxonomy.md](../plans/taxonomy.md)'s nine-hybrids entry says it is settled.
 
 Done when the apply reports 70 updates, a re-send is a no-op, and the 17 genus-level hybrids are listed on `/taxonomy`.
 
@@ -209,9 +209,9 @@ After PR 5 has run in production long enough for Jeff to trust it. A fresh `make
 
 - Drop `idx_species_subgenus`, `idx_species_section` and `idx_taxa_parent`, then the columns: `species.subgenus`, `section`, `subsection`, `complex`, `parent1`, `parent2`, `hybrids`, `closely_related_to`, `subspecies_varieties` and `synonyms`; `species_sources.local_names`; `articles.tags`; `taxa.parent`. `margaretiae`'s `closely_related_to` value goes with its column, as Jeff decided on 2026-11-25.
 - `Species.changeset` requires `taxon_id`.
-- D4 reaches 0; rules.md, the architecture README (its context and table lists) and decision entries for sections 0–2 change in the same PR.
+- D4 reaches 0; the rules, the architecture README (its context and table lists) and decision entries for sections 0–2 change in the same PR.
 
-Done when the rehearsal passes, `make done-checks` passes, and rules.md shows D4 at 0.
+Done when the rehearsal passes, `make done-checks` passes, and the rules show D4 at 0.
 
 ## 3. Sharing with gallformers
 
@@ -235,7 +235,7 @@ Code shared with gallformers lives in heartwood (`jeffdc/heartwood`). Decision: 
    - **2a.** Tailwind 4.3.5 with `NODE_PATH` in the tailwind config (PR #36).
    - **2b.** Heartwood v0.2.0 ships the photo viewer.
    - **2c.** Done 2026-11-27 (PR #38). Oaks on `heartwood_ui` v0.2.0: the dependency and the two imports. Oaks keeps `<.species_photos>` and `.oc-photos`, with `.oc-photos` mapped to v0.2.0's custom properties. The viewer's filmstrip replaces oaks' paged rail and its step buttons; the 4/5 and 4/3 ratios stay as `.oc-photos` settings. Deleted: `OaksWeb.PhotoViewer`, `assets/js/photo_viewer.js`, the `pv-` block in `components.css` and the tests that moved to heartwood. The dev components page and the docs are updated to match.
-3. **The fragment-and-reader** is built in `heartwood_ui` ([Taxon pages](taxon-pages.md)).
+3. **The fragment-and-reader** is built in `heartwood_ui` ([Taxon pages](../plans/taxon-pages.md)).
 
 ## 4. The production toolchain
 
@@ -254,7 +254,7 @@ After sections 0–2 (Jeff, 2026-11-26; amended 2026-11-27), and on top of secti
   - A prompt in the repo that any model can follow: plain markdown, read-only, nothing specific to one harness.
   - A packet script that gathers the same evidence for every run: the context dependency graph from `mix xref`, every ratchet's output against its baseline, the commits since the last review, `mix heartwood.status` (the pinned heartwood tag against the latest), and the architecture docs. The reviewer starts from the packet and is free to explore beyond it.
   - A report in a fixed shape, with paths and evidence, confirmed in the code: proposed new rules (the pattern, where it occurs, why it matters, how it could be checked); manual rules that could be automated, and how; violations of the manual rules; rules worth retiring; places where the architecture doc no longer matches the code.
-  - Reports are kept local, one per model per run. Jeff combines them, with an agent if he likes, into one entry in [reviews.md](../architecture/reviews.md); a finding several models raise independently carries more weight.
+  - Reports are kept local, one per model per run. Jeff combines them, with an agent if he likes, into one review entry; a finding several models raise independently carries more weight.
   - **Where it lives (Jeff, 2026-11-26):** in `heartwood_guardrails`, beside the reuse review, so oaks, gallformers and heartwood share one reviewer; built in heartwood v0.1.1 (heartwood PR #5). `mix heartwood.architecture` writes the packet, `review/architect.md` is the prompt, and `bin/record-architecture <run> <model>` keeps a report. The task graphs the Mix project it runs in; each app sets its architecture docs, its own questions for the reviewer (oaks: `dev/guardrails/architecture.md`, on the rules that need judgement) and how many path segments name a context in `dev/guardrails/config.sh`, and lists its ratchets in `config :heartwood_guardrails, ratchets:`. The commits since the last review are those after the last commit that changed the app's `reviews.md`. Reports go in git's common directory, `<app>-architecture/<run>/<model>.md` (a run is the date and HEAD), shared by every worktree of a clone, with nothing to gitignore. Heartwood gets a small `docs/architecture/` of its own (README, rules, reviews) so the reviewer works the same in all three repos.
 
-**Then, rule by rule:** go through every rule in [rules.md](../architecture/rules.md) whose check is manual or partial, and the gaps and proposed rules in the [baseline review](../architecture/reviews.md), and decide for each: a conformance rule, Boundary (for context dependencies; now Sources and facts core's first step, it may move here), a test that walks the router, a CI change (`deps.unlock --check-unused`; Dialyzer has run in CI since PR #19, and check-ui's rules run in `mix test` as `OaksWeb.Conformance` since PR #31), the reviewer, or retire it. A first triage was discussed on 2026-11-26: most rules can be automated; about eight need judgement (S1's exceptions, D2's exceptions, new JSON columns, writing events that skip the scope check, logs that may carry personal data, page-local versions of library components, shared components staying app-free, tests reading seeds).
+**Then, rule by rule:** go through every [rule](../architecture/README.md#rules) whose check is manual or partial, and the gaps and proposed rules in the baseline review, and decide for each: a conformance rule, Boundary (for context dependencies; now Sources and facts core's first step, it may move here), a test that walks the router, a CI change (`deps.unlock --check-unused`; Dialyzer has run in CI since PR #19, and check-ui's rules run in `mix test` as `OaksWeb.Conformance` since PR #31), the reviewer, or retire it. A first triage was discussed on 2026-11-26: most rules can be automated; about eight need judgement (S1's exceptions, D2's exceptions, new JSON columns, writing events that skip the scope check, logs that may carry personal data, page-local versions of library components, shared components staying app-free, tests reading seeds).
