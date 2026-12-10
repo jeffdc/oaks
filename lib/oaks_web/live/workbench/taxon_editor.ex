@@ -11,9 +11,9 @@ defmodule OaksWeb.Workbench.TaxonEditor do
   taxon's path; the rank shows but can't change, and the parent is one of
   the taxa ranked above it (`Oaks.Taxonomy`'s rank rule). The author saves
   as it changes, the links with a button (the list replaced whole), and
-  the site text with a button in its own editor, from which "new section
-  from the selection" makes an Oak Compendium section of a passage
-  (`Oaks.Workbench.Editing.section_from_content/4`). The genus has only an
+  the site text with a button in its own editor, from which "add the
+  selection to the overview" adds a passage to the taxon's Oak Compendium
+  section (`Oaks.Workbench.Editing.section_from_content/4`). The genus has only an
   author, links and site text: its name doesn't change, it has no parent
   and it can't be deleted. Deleting asks inline first, naming what still
   uses the taxon, with no Delete while anything does. Every write goes
@@ -76,7 +76,7 @@ defmodule OaksWeb.Workbench.TaxonEditor do
             do: socket,
             else: assign(socket, :workspace, Workbench.reload(socket.assigns.workspace, :record))
 
-        {:ok, Phoenix.LiveView.push_patch(socket, to: Writing.section_path(socket, section.id))}
+        {:ok, Writing.open_saved(socket, section)}
 
       {:error, :not_in_content} ->
         {:error, :content, "select a passage of the text first"}
@@ -340,8 +340,9 @@ defmodule OaksWeb.Workbench.TaxonEditor do
   The taxon's site text (`content`), folded below the sections: rendered,
   with "edit" opening its Markdown in a textarea, saved with a button
   (not shown on the site: the taxon's sections are; docs/facts-expansion/
-  workbench-v1-step5-show.md, section 6). From the textarea, "new section from the
-  selection" makes an Oak Compendium section of the selected passage: the
+  workbench-v1-step5-show.md, section 6). From the textarea, "add the
+  selection to the overview" adds the selected passage to the taxon's
+  overview section, made if missing: the
   `WorkbenchKeys` hook sends it with the text, which is saved first.
   """
   attr :taxon, :map, required: true
@@ -376,7 +377,7 @@ defmodule OaksWeb.Workbench.TaxonEditor do
               Cancel
             </button>
             <button type="button" data-content-section-button class="ml-1 text-pencil">
-              new section from the selection
+              add the selection to the overview
             </button>
           </p>
         </form>

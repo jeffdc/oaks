@@ -1,6 +1,6 @@
 # Section kinds
 
-Oak Compendium's prose sections get a fixed list of kinds, each tied to the traits it describes, so writing a section puts the right traits at hand. Planned with Jeff on 2026-12-10 from his preview of `workbench-2`. **Status:** draft; the list of kinds and their traits is for Jeff to review.
+Oak Compendium's prose sections get a fixed list of kinds, each tied to the traits it describes, so writing a section puts the right traits at hand. Planned with Jeff on 2026-12-10 from his preview of `workbench-2`. **Status:** step 1 built (branch `section-kinds`); the list of kinds and their traits is for Jeff to review.
 
 **Why.** Writing a leaves section today shows every trait the species has, 40 rows and more, with the leaf traits somewhere in the middle; the hard-won trait information is there but not at hand. A section is open-ended (its label is its first tag, free text), so nothing ties it to the traits it describes.
 
@@ -36,28 +36,29 @@ The starting list is the old site fields (`species_sources`' text columns), whic
 
 Jeff, 2026-12-10: phenology is a new kind, with leaf-out time and flowering time; trunk goes with growth habit; branch goes with twigs, so that kind is "Twigs and branches"; fall color goes with leaves; miscellaneous becomes Notes. Phenology's place in the order, and the "Twigs and branches" label, are for Jeff to confirm.
 
-**Every character belongs somewhere.** A test fails when a character is in no kind but `notes`: one under a mapped part never is, so only a new plant character needs a decision.
+**Every character belongs somewhere.** A test fails when a character is in no kind but `notes`: one under a mapped part never is, so only a new plant character needs a decision. As built in step 1, the test (`kinds_test.exs`) checks that each root part but plant, and each plant character the list names, is in exactly one kind besides `notes`; tests have no vocabulary of their own to read, so a new plant character in the data is not caught yet.
 
 ## The data
 
-- **`sections.kind`**, text, not null, one of the keys above. Checked by the changeset, not by a CHECK constraint: SQLite can't change a CHECK without rebuilding the table, and a new kind is a deploy anyway.
+- **`sections.kind`**, text, one of the keys above. Checked by the changeset, not by a CHECK constraint: SQLite can't change a CHECK without rebuilding the table, and a new kind is a deploy anyway. As built, the column is nullable in the table: SQLite adds a NOT NULL column only with a default, and `sections` can't be rebuilt while `citations` points at it; the changeset requires it, and the migration refuses to finish with a section left without one.
 - **One per kind:** unique indexes on `(species_id, kind)` and `(taxon_id, kind)`.
 - **The migration sets `kind` from the section's one tag,** with `miscellaneous` becoming `notes`; no section starts as `phenology`. On the production copy of 2026-12-10, all 319 sections have exactly one tag, each an old field name or `overview`, and no species has two of a kind. Sections Jeff has added since, untagged or tagged otherwise, would stop the migration; check a fresh production copy before deploy and settle any by hand in the workbench first.
 - **`section_tags` is dropped,** with `Oaks.Sections.SectionTag` (a retirement), `Sections.list_tags/0`, `add_tag/3` and `remove_tag/2`. **`position` is dropped** with `Sections.move/3`: the kind's place in the list orders sections.
 - **`kind` never changes** once a section is made, like its subject and provenance.
 - **The import** takes `kind` on `sections` and loses `section_tags` ([docs/import.md](../import.md)).
+- **The migration** (`20261210…_give_sections_kinds`) raises, changing nothing, when a section has no tag or several, a tag that isn't a kind for its subject, or a second section of one kind. Its `down` puts `section_tags` and `position` back from the kinds (`notes` becoming `miscellaneous`, positions in the list's order). Run on a copy of the 2026-12-10 production copy, it gave every one of the 319 sections its tag's kind, and rolled back and forward again cleanly.
 
 ## The code
 
-- **`Oaks.Sections.Kinds`**, the one list: each kind's key, label, order, whether it's for species or taxa, and its traits (root part keys and single character keys). `Kinds.characters?(kind, character_key)` answers whether a trait belongs to a kind.
-- **One set of labels.** The public labels now in `Oaks.Entries` (`@field_labels`), `SpeciesCompareLive` and the API schemas come from `Kinds`. `Oaks.Workbench.Fields` stays: it places material and source text in the navigator, which is a different job.
+- **`Oaks.Sections.Kinds`**, the one list: each kind's key, label, order, whether it's for species or taxa, and its traits (root part keys and single character keys). `Kinds.traits?(kind, key)` answers whether a trait belongs to a kind, and `Kinds.for_field/1` maps an old site field to its kind.
+- **Labels.** A section's label is its kind's, from `Kinds`, on the public pages and in the workbench. As built, the old fields' labels stay where they label the old fields: `Oaks.Entries`' `@field_labels` for other sources' text tabs, and the source comparison's and the API schemas' field labels; the comparison finds Oak Compendium's text for a field from the section of its kind (`notes` for miscellaneous). `Oaks.Workbench.Fields` stays: it places material and source text in the navigator, which is a different job.
 - **The public pages** show sections in kind order under the kind's label; the compare page matches sections by kind instead of by first tag.
 
 ## The workbench
 
 **Sections list.** Sections in kind order. "+ add" lists the kinds the species doesn't have yet; picking one makes it. The tag chips and the arrows go. The section's heading is its kind's label.
 
-**From material.** "New section from this" becomes "add to section ▸ <kind>": the material's text is appended to that kind's section (made if missing) and the section cites the material. The kind is preselected from the material's field where it has one (`Fields`).
+**From material.** "New section from this" becomes "add to section ▸ <kind>": the material's text is appended to that kind's section (made if missing) and the section cites the material. The kind is preselected from the material's field where it has one (`Fields`). As built, a material item has no field of its own, only the parts and characters its links place it at: the kind preselected is that of the first of them with one besides `notes` (`Kinds.for_trait/1`), else `notes`. On a taxon page the choice is only Overview, and "new section from the selection" in the site text becomes "add the selection to the overview", which appends the passage to the overview (made if missing) and flags it agent text, as the 2026-11 load's sections are.
 
 **The trait list, filtered by kind.** With a section open, the trait list on the right shows only that kind's traits, with "all traits" one click away (and back). Filtered:
 

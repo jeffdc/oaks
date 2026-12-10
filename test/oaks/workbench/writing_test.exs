@@ -16,10 +16,11 @@ defmodule Oaks.Workbench.WritingTest do
   import Oaks.TaxonomyFixtures
   import Oaks.VocabularyFixtures
 
-  alias Oaks.AccountsFixtures
-  alias Oaks.Sections
+  alias Oaks.Sections.Kinds
   alias Oaks.Workbench
   alias Oaks.Workbench.Writing
+
+  doctest Writing
 
   setup do
     oak_compendium_fixture()
@@ -98,22 +99,47 @@ defmodule Oaks.Workbench.WritingTest do
   end
 
   describe "sections" do
-    test "the list: label, first line and citation count; the editor's chips", ctx do
-      section = section_fixture(species_id: ctx.species.id, text: "\n\n  First line.\nSecond.")
-      {:ok, _} = Sections.add_tag(AccountsFixtures.editor_scope_fixture(), section.id, "leaves")
+    test "the list in the kinds' order: label, first line and citation count; the editor's chips",
+         ctx do
+      section =
+        section_fixture(
+          species_id: ctx.species.id,
+          kind: "leaves",
+          text: "\n\n  First line.\nSecond."
+        )
+
       citation_fixture(section_id: section.id, claim_id: nil)
-      bare = section_fixture(species_id: ctx.species.id, text: "")
+      bare = section_fixture(species_id: ctx.species.id, kind: "range", text: "")
 
       ws = workspace(ctx)
 
-      assert [%{label: "leaves", first_line: "First line.", citations: 1}, %{label: "untagged"}] =
-               Writing.sections(ws)
+      assert [
+               %{label: "Geographic range"},
+               %{label: "Leaves", first_line: "First line.", citations: 1}
+             ] = Writing.sections(ws)
 
       assert %{target: "section:" <> _, provenance: "typed", chips: [_chip]} =
                Writing.section_editor(ws, section.id)
 
       assert Writing.section_editor(ws, bare.id).chips == []
       assert Writing.section_editor(ws, section_fixture().id) == nil
+    end
+
+    test "addable_kinds/1: the subject's kinds it has no section of yet, in order", ctx do
+      assert ctx |> workspace() |> Writing.addable_kinds() |> Enum.map(& &1.key) ==
+               Kinds.keys(:species)
+
+      section_fixture(species_id: ctx.species.id, kind: "leaves")
+      section_fixture(species_id: ctx.species.id, kind: "range")
+      keys = ctx |> workspace() |> Writing.addable_kinds() |> Enum.map(& &1.key)
+      assert hd(keys) == "growth_habit"
+      refute "leaves" in keys or "range" in keys or "overview" in keys
+
+      tree = taxon_tree_fixture()
+      path = [tree.subgenus.name, tree.section.name]
+      assert [%{key: "overview"}] = path |> Workbench.taxon_workspace() |> Writing.addable_kinds()
+      section_fixture(taxon_id: tree.section.id)
+      assert [] = path |> Workbench.taxon_workspace() |> Writing.addable_kinds()
     end
 
     test "reload(:sections) refreshes sections and their citations only", ctx do

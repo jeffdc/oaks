@@ -143,19 +143,14 @@ defmodule OaksWeb.SpeciesCompareLiveTest do
       species_source_fixture(species, other, leaves: "Their leaves.")
       row = species_source_fixture(species, oc, leaves: "Frozen leaves.", bark: "Frozen bark.")
 
-      for {tag, text} <- [
-            {"leaves", "Our leaves."},
-            {"leaves", "More leaves."},
-            {"overview", "Over."}
-          ] do
-        section = section_fixture(species_id: species.id, text: text)
-        section_tag_fixture(section_id: section.id, tag: tag)
-      end
+      for {kind, text} <- [{"leaves", "Our leaves."}, {"phenology", "Flowers late."}],
+          do: section_fixture(species_id: species.id, kind: kind, text: text)
 
       %{oc: oc, other: other, species: species, row: row}
     end
 
-    test "on a switched species, its column comes from its sections by field tag", ctx do
+    test "on a switched species, its column comes from its sections by their kinds' fields",
+         ctx do
       {:ok, _} =
         Oaks.Sources.update_species_source(editor_scope_fixture(), ctx.row, %{is_preferred: true})
 
@@ -163,7 +158,6 @@ defmodule OaksWeb.SpeciesCompareLiveTest do
 
       cell = ~s(.comparison-value-cell[data-source="#{ctx.oc.name}"])
       assert has_element?(view, cell, "Our leaves.")
-      assert has_element?(view, cell, "More leaves.")
 
       assert has_element?(
                view,
@@ -172,7 +166,7 @@ defmodule OaksWeb.SpeciesCompareLiveTest do
              )
 
       refute html =~ "Frozen"
-      refute html =~ "Over."
+      refute html =~ "Flowers late."
     end
 
     test "on a species not switched, Oak Compendium isn't offered", ctx do

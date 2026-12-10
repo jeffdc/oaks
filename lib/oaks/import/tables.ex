@@ -25,7 +25,7 @@ defmodule Oaks.Import.Tables do
   alias Oaks.Materials
   alias Oaks.Materials.{Link, Material}
   alias Oaks.Sections
-  alias Oaks.Sections.{Section, SectionTag}
+  alias Oaks.Sections.Section
   alias Oaks.Sources.Source
   alias Oaks.Sources.SpeciesSource
   alias Oaks.Species.Name
@@ -181,16 +181,15 @@ defmodule Oaks.Import.Tables do
         schema: Section,
         changeset: &Section.changeset/2,
         refs: %{source_id: "sources", species_id: "species", taxon_id: "taxa"},
-        immutable_on_update: [:external_key, :source_id, :species_id, :taxon_id, :provenance],
+        immutable_on_update: [
+          :external_key,
+          :source_id,
+          :species_id,
+          :taxon_id,
+          :kind,
+          :provenance
+        ],
         prepare: fn changeset, _action -> Sections.validate_source(changeset) end
-      },
-      %{
-        name: "section_tags",
-        schema: SectionTag,
-        changeset: &SectionTag.changeset/2,
-        refs: %{section_id: "sections"},
-        immutable_on_update: [:section_id],
-        prepare: nil
       }
     ]
   end

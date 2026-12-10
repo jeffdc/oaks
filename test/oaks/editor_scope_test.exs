@@ -23,7 +23,7 @@ defmodule Oaks.EditorScopeTest do
   alias Oaks.Claims.{Claim, ClaimValue, ValueTag}
   alias Oaks.Repo
   alias Oaks.Sections
-  alias Oaks.Sections.{Section, SectionTag}
+  alias Oaks.Sections.Section
   alias Oaks.Sources
   alias Oaks.Sources.SpeciesSource
   alias Oaks.Species
@@ -45,7 +45,6 @@ defmodule Oaks.EditorScopeTest do
     {:ok, tag} = Claims.add_tag(Oaks.AccountsFixtures.editor_scope_fixture(), value.id, "shade")
     conclusion = conclusion_fixture(species_id: species.id, character_id: character.id)
     section = section_fixture(species_id: species.id)
-    section_tag = section_tag_fixture(section_id: section.id)
     material = material_fixture()
     citation = citation_fixture(claim_id: conclusion.id, material_id: material.id)
     source = source_fixture()
@@ -61,7 +60,6 @@ defmodule Oaks.EditorScopeTest do
       tag: tag,
       conclusion: conclusion,
       section: section,
-      section_tag: section_tag,
       material: material,
       citation: citation,
       source: source,
@@ -103,12 +101,10 @@ defmodule Oaks.EditorScopeTest do
       }),
       &Vocabulary.rename_character(&1, ctx.character, "renamed"),
       &Vocabulary.delete_character(&1, ctx.unused_character),
-      &Sections.create_section(&1, {:species, ctx.species.id}),
+      &Sections.create_section(&1, {:species, ctx.species.id}, %{kind: "bark"}),
       &Sections.update_text(&1, ctx.section.id, "changed", 1),
+      &Sections.append_text(&1, ctx.section.id, "more"),
       &Sections.set_agent_text(&1, ctx.section.id, true),
-      &Sections.move(&1, ctx.section.id, :up),
-      &Sections.add_tag(&1, ctx.section.id, "new tag"),
-      &Sections.remove_tag(&1, ctx.section_tag.id),
       &Sections.delete_section(&1, ctx.section.id),
       &Citations.create_citation(&1, %{claim_id: ctx.conclusion.id, inat_observation_id: 9}),
       &Citations.delete_citation(&1, ctx.citation.id),
@@ -116,7 +112,7 @@ defmodule Oaks.EditorScopeTest do
       &Editing.cite(&1, {:claim, ctx.conclusion.id}, {:observation, 9}),
       &Editing.use_claim(&1, ctx.species.id, ctx.character.id, ctx.source_claim.id),
       &Editing.delete_claim(&1, ctx.source_claim.id),
-      &Editing.section_from_material(&1, {:species, ctx.species.id}, ctx.material.id),
+      &Editing.section_from_material(&1, {:species, ctx.species.id}, ctx.material.id, "bark"),
       &Species.create_species(&1, %{scientific_name: "new#{System.unique_integer([:positive])}"}),
       &Species.update_species(&1, ctx.species, %{author: "changed"}),
       &Species.delete_species(&1, ctx.species),
@@ -175,7 +171,6 @@ defmodule Oaks.EditorScopeTest do
           Term,
           Citation,
           Section,
-          SectionTag,
           SpeciesSchema,
           SpeciesSource,
           Name,

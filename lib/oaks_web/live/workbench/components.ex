@@ -7,6 +7,7 @@ defmodule OaksWeb.Workbench.Components do
 
   use OaksWeb, :html
 
+  alias Oaks.Sections.Kinds
   alias Oaks.Workbench
   alias Oaks.Workbench.Fields
   alias OaksWeb.Workbench, as: Paths
@@ -495,7 +496,11 @@ defmodule OaksWeb.Workbench.Components do
   attr :keys, :any, required: true, doc: "the keys of every material on this page"
   attr :empty, :string, default: "None."
   attr :cite, :boolean, default: false, doc: "offer to cite each item (an editor is open)"
-  attr :new_section, :boolean, default: false, doc: "offer a new section from each item"
+
+  attr :add_to, :atom,
+    default: nil,
+    doc: "offer to add each item's text to a section of a `:species` or `:taxon`"
+
   attr :pin, :boolean, default: false, doc: "offer to pin each item (the writing view)"
 
   def material_list(assigns) do
@@ -519,7 +524,7 @@ defmodule OaksWeb.Workbench.Components do
         home={@home}
         keys={@keys}
         cite={@cite}
-        new_section={@new_section}
+        add_to={@add_to}
         pin={@pin}
       />
       <button
@@ -538,7 +543,7 @@ defmodule OaksWeb.Workbench.Components do
           home={@home}
           keys={@keys}
           cite={@cite}
-          new_section={@new_section}
+          add_to={@add_to}
           pin={@pin}
         />
         <button
@@ -563,7 +568,11 @@ defmodule OaksWeb.Workbench.Components do
   attr :home, :any, default: nil
   attr :keys, :any, default: nil
   attr :cite, :boolean, default: false, doc: "offer to cite it, whole or by a selected passage"
-  attr :new_section, :boolean, default: false, doc: "offer a new section from its text"
+
+  attr :add_to, :atom,
+    default: nil,
+    doc: "offer to add its text to a section of a `:species` or `:taxon`"
+
   attr :pin, :boolean, default: false, doc: "offer to pin it (the writing view)"
 
   def material_item(assigns) do
@@ -579,7 +588,7 @@ defmodule OaksWeb.Workbench.Components do
       data-pin={@pin && "material:#{@item.material.id}"}
     >
       <.material_head material={@item.material} role={@item.role} places={@item.places} />
-      <p :if={@cite or @new_section or @pin} class="text-xs">
+      <p :if={@cite or @add_to != nil or @pin} class="text-xs">
         <OaksWeb.Workbench.TraitEditor.cite_button
           :if={@cite}
           cited={"material:#{@item.material.id}"}
@@ -591,15 +600,7 @@ defmodule OaksWeb.Workbench.Components do
           label="cite observation"
         />
         <.pin_button :if={@pin} ref={"material:#{@item.material.id}"} />
-        <button
-          :if={@new_section}
-          type="button"
-          phx-click="w:section_from_material"
-          phx-value-material={@item.material.id}
-          class="ml-1 text-pencil"
-        >
-          new section from this
-        </button>
+        <.add_to_section :if={@add_to} item={@item} subject={@add_to} />
       </p>
       <.material_text material={@item.material} home={@home} keys={@keys} />
       <details :if={@item.duplicates != []} class="mt-1">
@@ -614,6 +615,39 @@ defmodule OaksWeb.Workbench.Components do
         </div>
       </details>
     </article>
+    """
+  end
+
+  attr :item, :map, required: true
+  attr :subject, :atom, required: true, doc: "`:species` or `:taxon`: whose kinds to offer"
+
+  # "add to section ▸ <kind>" (docs/facts-expansion/section-kinds-plan.md,
+  # "From material"): the subject's kinds, the one its places suggest
+  # first chosen (`Workbench.Writing.material_kind/1`).
+  defp add_to_section(assigns) do
+    kinds = Kinds.for_subject(assigns.subject)
+    suggested = Workbench.Writing.material_kind(assigns.item)
+
+    selected =
+      if Enum.any?(kinds, &(&1.key == suggested)), do: suggested, else: hd(kinds).key
+
+    assigns = assign(assigns, kinds: kinds, selected: selected)
+
+    ~H"""
+    <form phx-submit="w:section_from_material" class="ml-1 inline" data-add-to-section>
+      <input type="hidden" name="material" value={@item.material.id} />
+      <button type="submit" class="text-pencil">add to section</button>
+      ▸
+      <select
+        name="kind"
+        aria-label="The section to add it to"
+        class="border border-ink-3/50 bg-white"
+      >
+        <option :for={kind <- @kinds} value={kind.key} selected={kind.key == @selected}>
+          {kind.label}
+        </option>
+      </select>
+    </form>
     """
   end
 

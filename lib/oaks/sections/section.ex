@@ -1,8 +1,11 @@
 defmodule Oaks.Sections.Section do
   @moduledoc """
   A section of Oak Compendium's prose about one species or higher taxon,
-  Markdown, labelled by its tags (`Oaks.Sections.SectionTag`), in order by
-  `position` then id (positions needn't be unique).
+  Markdown, of one kind (`Oaks.Sections.Kinds`), which labels it and
+  orders it among its subject's: a species' sections are of the species
+  kinds, a taxon's only `overview`, and a subject has at most one of each
+  (the unique indexes on `(species_id, kind)` and `(taxon_id, kind)`).
+  The kind never changes once stored.
 
   `text` is stored as typed: not trimmed, since that would fight the
   workbench's debounced saves, only `\\r\\n` made `\\n`, and at most
@@ -30,7 +33,7 @@ defmodule Oaks.Sections.Section do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Oaks.Sections.SectionTag
+  alias Oaks.Sections.Kinds
 
   @provenances ~w(typed from_material imported site_text_2026_11 agent_assembled)
   @max_text 20_000
@@ -40,20 +43,19 @@ defmodule Oaks.Sections.Section do
           source_id: integer() | nil,
           species_id: integer() | nil,
           taxon_id: integer() | nil,
+          kind: String.t() | nil,
           text: String.t(),
-          position: integer() | nil,
           provenance: String.t() | nil,
           agent_text: boolean(),
           external_key: String.t() | nil,
           lock_version: integer(),
-          tags: [SectionTag.t()] | Ecto.Association.NotLoaded.t(),
           inserted_at: DateTime.t() | nil,
           updated_at: DateTime.t() | nil
         }
 
   schema "sections" do
+    field :kind, :string
     field :text, :string, default: ""
-    field :position, :integer
     field :provenance, :string
     field :agent_text, :boolean, default: false
     field :external_key, :string
@@ -63,9 +65,6 @@ defmodule Oaks.Sections.Section do
     field :species_id, :integer
     field :taxon_id, :integer
 
-    # In the order they were added: the first is the section's label.
-    has_many :tags, SectionTag, preload_order: [asc: :id]
-
     timestamps(type: :utc_datetime)
   end
 
@@ -73,23 +72,23 @@ defmodule Oaks.Sections.Section do
   @spec provenances() :: [String.t()]
   def provenances, do: @provenances
 
-  @fields ~w(source_id species_id taxon_id position provenance agent_text external_key)a
+  @fields ~w(source_id species_id taxon_id kind provenance agent_text external_key)a
 
   @doc """
   The changeset for a whole section, as the import and `Oaks.Sections`'
-  create use it. The subject, source, provenance and key never change once
-  stored.
+  create use it. The subject, source, kind, provenance and key never change
+  once stored.
   """
   @spec changeset(t(), map()) :: Ecto.Changeset.t()
   def changeset(section, attrs) do
     section
     |> cast(attrs, @fields)
     |> cast_text(attrs)
-    |> validate_required([:source_id, :position, :provenance])
-    |> validate_number(:position, greater_than_or_equal_to: 0)
+    |> validate_required([:source_id, :kind, :provenance])
     |> validate_inclusion(:provenance, @provenances)
     |> validate_subject()
-    |> refuse_changes([:source_id, :species_id, :taxon_id, :provenance, :external_key])
+    |> validate_kind()
+    |> refuse_changes([:source_id, :species_id, :taxon_id, :kind, :provenance, :external_key])
     |> declare_constraints()
   end
 
@@ -125,6 +124,13 @@ defmodule Oaks.Sections.Section do
     end
   end
 
+  # One of the subject's kinds: a species' any but overview, a taxon's only
+  # overview.
+  defp validate_kind(changeset) do
+    subject = if get_field(changeset, :taxon_id), do: :taxon, else: :species
+    validate_inclusion(changeset, :kind, Kinds.keys(subject), message: "isn't a #{subject} kind")
+  end
+
   defp refuse_changes(%Ecto.Changeset{data: %{id: id}} = changeset, fields)
        when not is_nil(id) do
     Enum.reduce(fields, changeset, fn field, cs ->
@@ -142,5 +148,15 @@ defmodule Oaks.Sections.Section do
     |> foreign_key_constraint(:species_id)
     |> foreign_key_constraint(:taxon_id)
     |> unique_constraint(:external_key)
+    # SQLite names a column index's failure by its columns, whatever the
+    # index's name (`idx_sections_species_kind`, `idx_sections_taxon_kind`).
+    |> unique_constraint([:species_id, :kind],
+      error_key: :kind,
+      message: "is already a section of this species"
+    )
+    |> unique_constraint([:taxon_id, :kind],
+      error_key: :kind,
+      message: "is already a section of this taxon"
+    )
   end
 end

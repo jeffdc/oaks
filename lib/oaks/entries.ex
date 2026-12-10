@@ -20,6 +20,7 @@ defmodule Oaks.Entries do
   alias Oaks.Claims
   alias Oaks.Claims.{Claim, ValueText}
   alias Oaks.Sections
+  alias Oaks.Sections.Kinds
   alias Oaks.Sources
   alias Oaks.Sources.{Source, SpeciesSource}
   alias Oaks.Species
@@ -65,9 +66,8 @@ defmodule Oaks.Entries do
           switched: boolean()
         }
 
-  # The site's field labels, in the fields' order: a text tab's, and an
-  # Oak Compendium section's whose tag is a field's name, so the cut-over
-  # reads the same.
+  # The site's field labels, in the fields' order: a text tab's. Oak
+  # Compendium's sections are labelled by their kinds (`Kinds.label/1`).
   @field_labels [
     range: "Geographic range",
     growth_habit: "Growth habit",
@@ -80,8 +80,6 @@ defmodule Oaks.Entries do
     hardiness_habitat: "Hardiness and habitat",
     miscellaneous: "Additional information"
   ]
-
-  @tag_labels Map.new(@field_labels, fn {field, label} -> {Atom.to_string(field), label} end)
 
   # A conclusion's certainty shows unless Jeff is sure (or didn't say).
   @sure 4
@@ -174,25 +172,23 @@ defmodule Oaks.Entries do
 
   @doc """
   A switched species' sections by field, for the source comparison: each
-  field whose name tags a section, its sections' text joined in order.
-  Sections with other tags don't count. A species not switched has none.
+  section whose kind was an old field (`Kinds.for_field/1`: `notes` is
+  `miscellaneous`) under that field. A section of a kind that wasn't a
+  field (`phenology`) doesn't count. A species not switched has none.
   """
   @spec oak_compendium_fields(SpeciesSchema.t()) :: %{atom() => String.t()}
   def oak_compendium_fields(%SpeciesSchema{} = species) do
     if switched?(source_rows(species)) do
-      fields = Map.new(@field_labels, fn {field, _label} -> {Atom.to_string(field), field} end)
-
-      {:species, species.id}
-      |> Sections.list_for()
-      |> Enum.filter(&present?(&1.text))
-      |> Enum.flat_map(fn section ->
-        case section.tags do
-          [%{tag: tag} | _] when is_map_key(fields, tag) -> [{fields[tag], section.text}]
-          _ -> []
+      fields =
+        for {field, _label} <- @field_labels, kind = Kinds.for_field(field), into: %{} do
+          {kind, field}
         end
-      end)
-      |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
-      |> Map.new(fn {field, texts} -> {field, Enum.join(texts, "\n\n")} end)
+
+      for section <- Sections.list_for({:species, species.id}),
+          present?(section.text),
+          field = fields[section.kind],
+          into: %{},
+          do: {field, section.text}
     else
       %{}
     end
@@ -262,29 +258,16 @@ defmodule Oaks.Entries do
   defp section_view(section), do: %{label: section_label(section), text: section.text}
 
   @doc """
-  A section's label on the site, from its first tag: a field's name takes
-  the field's label ("hardiness_habitat" is "Hardiness and habitat"),
-  "overview" is "Overview", any other tag is shown as written with its
-  first letter capitalized and `-` or `_` as spaces, and an untagged
-  section is "Notes".
+  A section's label on the site: its kind's (`Kinds.label/1`).
 
-      iex> Oaks.Entries.section_label(%{tags: [%{tag: "miscellaneous"}]})
-      "Additional information"
+      iex> Oaks.Entries.section_label(%{kind: "hardiness_habitat"})
+      "Hardiness and habitat"
 
-      iex> Oaks.Entries.section_label(%{tags: [%{tag: "field_marks"}]})
-      "Field marks"
-
-      iex> Oaks.Entries.section_label(%{tags: []})
+      iex> Oaks.Entries.section_label(%{kind: "notes"})
       "Notes"
   """
-  @spec section_label(%{tags: [%{tag: String.t()}]}) :: String.t()
-  def section_label(%{tags: [%{tag: tag} | _]}) do
-    Map.get_lazy(@tag_labels, tag, fn ->
-      tag |> String.replace(["-", "_"], " ") |> capitalize()
-    end)
-  end
-
-  def section_label(_section), do: "Notes"
+  @spec section_label(%{kind: String.t()}) :: String.t()
+  def section_label(%{kind: kind}), do: Kinds.label(kind)
 
   # Conclusions in vocabulary order, grouped by root part in the parts'
   # order: a part's own characters, then its child parts', each by

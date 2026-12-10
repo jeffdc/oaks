@@ -150,26 +150,20 @@ defmodule OaksWeb.TaxonomyLiveTest do
   end
 
   describe "the taxon's sections (docs/facts-expansion/workbench-v1-step5-show.md, section 6)" do
-    test "show in place of its content, each after the first under its label", ctx do
+    test "its overview shows in place of its content, under no label of its own", ctx do
       %{conn: conn, q: q, section_q: section} = ctx
 
       {:ok, _} =
         Oaks.Taxonomy.update_taxon(editor_scope_fixture(), section, %{content: "Old text."})
 
-      first = section_fixture(taxon_id: section.id, text: "Leaves **lobed**.")
-      section_tag_fixture(section_id: first.id, tag: "overview")
-      section_fixture(taxon_id: section.id, text: " ")
-      second = section_fixture(taxon_id: section.id, text: "Acorns biennial.")
-      section_tag_fixture(section_id: second.id, tag: "acorns")
+      section_fixture(taxon_id: section.id, text: "Leaves **lobed**.")
 
       {:ok, view, html} = live(conn, ~p"/taxonomy/#{q}/#{q}")
 
       assert has_element?(view, "#taxon-about h2", "About this section")
       assert has_element?(view, "#taxon-about h2 small", "Updated #{Date.utc_today()}")
       assert has_element?(view, "#taxon-about .oc-prose strong", "lobed")
-      assert has_element?(view, "#taxon-about h3", "Acorns")
-      refute has_element?(view, "#taxon-about h3", "Overview")
-      assert has_element?(view, "#taxon-about .oc-prose", "Acorns biennial.")
+      refute has_element?(view, "#taxon-about h3")
       refute html =~ "Old text."
     end
 

@@ -12,8 +12,8 @@ defmodule OaksWeb.Workbench.TaxonLive do
   list, the pinboard, and the member taxa ("+ New member taxon") and the
   species placed in it, each opening its workspace; below it, Jeff's
   material linked to the taxon itself, with the Shell's filters (`?m=<key>`
-  finds one item), each citable into the open section or made into a new
-  one.
+  finds one item), each citable into the open section or added to the
+  taxon's one section, its overview.
 
   Writing events (`w:`) pass `OaksWeb.Workbench.Writes`, which calls
   `refresh/2` after each write and broadcasts it on the taxon's topic. A
@@ -37,7 +37,6 @@ defmodule OaksWeb.Workbench.TaxonLive do
     {:ok,
      assign(socket,
        workspace: nil,
-       section_tags: Writing.section_tags(),
        warning: nil,
        content_editing: false,
        new_taxon: nil
@@ -106,7 +105,6 @@ defmodule OaksWeb.Workbench.TaxonLive do
   def refresh(socket, :sections) do
     socket
     |> assign(:workspace, Workbench.reload(socket.assigns.workspace, :sections))
-    |> assign(:section_tags, Writing.section_tags())
     |> Writing.derive()
   end
 
@@ -175,6 +173,7 @@ defmodule OaksWeb.Workbench.TaxonLive do
         <div>
           <Writing.sections_list
             sections={@sections}
+            addable={@section_addable}
             open={@section_editor && @section_editor.section.id}
             path={@section_path}
           />
@@ -233,11 +232,12 @@ defmodule OaksWeb.Workbench.TaxonLive do
             generation={@section_generation}
           />
           <p :if={!@section_editor} class="text-ink-3">
-            No sections yet: <button
+            No overview yet: <button
               type="button"
               phx-click="w:section_add"
+              phx-value-kind="overview"
               class="text-pencil underline"
-            >add one</button>, or make one from a material item below ("new section from this").
+            >add it</button>, or add a material item's text to it below ("add to section").
           </p>
 
           <TaxonEditor.on_the_site
@@ -260,13 +260,10 @@ defmodule OaksWeb.Workbench.TaxonLive do
             empty="No material is linked to this taxon."
             cite={@section_editor != nil}
             pin
-            new_section
+            add_to={:taxon}
           />
         </div>
       </div>
-      <datalist id="section-tags">
-        <option :for={tag <- @section_tags} value={tag} />
-      </datalist>
       <Components.cite_picker :if={@cite_picker} picker={@cite_picker} target={@cite_picker.target} />
     </div>
     """

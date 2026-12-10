@@ -53,7 +53,7 @@ defmodule OaksWeb.Workbench.Writing do
        section_editor: nil,
        section_locks: %{},
        section_generation: 0,
-       section_tags: [],
+       section_addable: [],
        sheet: nil,
        sheet_open: MapSet.new(),
        sheet_filter: "",
@@ -85,6 +85,7 @@ defmodule OaksWeb.Workbench.Writing do
     socket
     |> Phoenix.Component.assign(
       sections: View.sections(workspace),
+      section_addable: View.addable_kinds(workspace),
       section_editor: editor,
       sheet: Map.has_key?(workspace, :claims) && View.fact_sheet(workspace),
       pins: View.resolve_pins(workspace, socket.assigns.pin_refs)
@@ -106,10 +107,6 @@ defmodule OaksWeb.Workbench.Writing do
       &Map.put_new(&1, section.id, section.lock_version)
     )
   end
-
-  @doc "Oak Compendium's section tags, for the tag input's suggestions."
-  @spec section_tags() :: [String.t()]
-  def section_tags, do: Sections.list_tags()
 
   @doc """
   Where the cite picker and the `c` key cite into: the open section in the
@@ -209,12 +206,12 @@ defmodule OaksWeb.Workbench.Writing do
   @doc """
   Handles one of the sections' writing events, or a citation into or out
   of a section, for the species or taxon page in `socket`, whose scope the
-  gate has checked. Every event names its section (or tag, citation or
-  material), checked to be this page's.
+  gate has checked. Every event names its section (or citation or
+  material), checked to be this page's, or the kind of section to add.
   """
   @spec handle_write(String.t(), map(), Phoenix.LiveView.Socket.t()) :: TraitEditor.result()
-  def handle_write("w:section_add", _params, socket) do
-    case Sections.create_section(scope(socket), subject(socket)) do
+  def handle_write("w:section_add", %{"kind" => kind}, socket) do
+    case Sections.create_section(scope(socket), subject(socket), %{kind: kind}) do
       {:ok, section} -> {:ok, open(socket, section.id)}
       error -> Writes.errors(error)
     end
@@ -243,34 +240,9 @@ defmodule OaksWeb.Workbench.Writing do
     end
   end
 
-  def handle_write("w:section_tag_add", %{"section" => id, "value" => tag}, socket) do
-    with {:ok, section} <- section_here(socket, id),
-         do: done(socket, Sections.add_tag(scope(socket), section.id, tag))
-  end
-
-  def handle_write("w:section_tag_remove", %{"tag" => id}, socket) do
-    socket.assigns.workspace.sections
-    |> Enum.flat_map(& &1.tags)
-    |> Enum.find(&(to_string(&1.id) == to_string(id)))
-    |> case do
-      nil -> {:error, :tag, "isn't a tag of a section here"}
-      tag -> done(socket, Sections.remove_tag(scope(socket), tag.id))
-    end
-  end
-
   def handle_write("w:section_agent", %{"section" => id, "agent_text" => flag}, socket) do
     with {:ok, section} <- section_here(socket, id),
          do: done(socket, Sections.set_agent_text(scope(socket), section.id, flag == "true"))
-  end
-
-  def handle_write("w:section_move", %{"section" => id, "direction" => direction}, socket)
-      when direction in ~w(up down) do
-    with {:ok, section} <- section_here(socket, id),
-         do:
-           done(
-             socket,
-             Sections.move(scope(socket), section.id, String.to_existing_atom(direction))
-           )
   end
 
   def handle_write("w:section_delete", %{"section" => id}, socket) do
@@ -281,14 +253,14 @@ defmodule OaksWeb.Workbench.Writing do
     end
   end
 
-  def handle_write("w:section_from_material", %{"material" => id}, socket) do
+  def handle_write("w:section_from_material", %{"material" => id, "kind" => kind}, socket) do
     with {:ok, {:material, material_id}} <- Writes.cited(socket, %{"cited" => "material:#{id}"}),
          {:ok, section} <-
            socket
            |> scope()
-           |> Editing.section_from_material(subject(socket), material_id)
+           |> Editing.section_from_material(subject(socket), material_id, kind)
            |> Writes.errors() do
-      {:ok, open(socket, section.id)}
+      {:ok, open_saved(socket, section)}
     end
   end
 
@@ -330,6 +302,19 @@ defmodule OaksWeb.Workbench.Writing do
   # Opens a section (nil: the first) in the page's writing view.
   defp open(socket, section_id), do: push_patch(socket, to: section_path(socket, section_id))
 
+  @doc """
+  Opens a section this tab has just added text to, with the saved text in
+  its field and its saved version as the one this tab saves against.
+  """
+  @spec open_saved(Phoenix.LiveView.Socket.t(), Oaks.Sections.Section.t()) ::
+          Phoenix.LiveView.Socket.t()
+  def open_saved(socket, section) do
+    socket
+    |> Phoenix.Component.update(:section_locks, &Map.put(&1, section.id, section.lock_version))
+    |> Phoenix.Component.update(:section_generation, &(&1 + 1))
+    |> open(section.id)
+  end
+
   @doc "The writing view's path on this page with `section_id` open (nil: the first)."
   @spec section_path(Phoenix.LiveView.Socket.t() | map(), integer() | nil) :: String.t()
   def section_path(%Phoenix.LiveView.Socket{assigns: assigns}, id), do: section_path(assigns, id)
@@ -342,25 +327,23 @@ defmodule OaksWeb.Workbench.Writing do
   # -- Components --
 
   @doc """
-  The sections list (frame F, 1): each section's label (its first tag),
-  first line, the agent-text flag and its citation count, with move up and
-  down and "+ add". The open one is marked.
+  The sections list (frame F, 1), in the kinds' order: each section's label
+  (its kind's), first line, the agent-text flag and its citation count, and
+  "+ add" with the kinds the subject has none of yet. The open one is
+  marked.
   """
   attr :sections, :list, required: true
+  attr :addable, :list, required: true, doc: "the kinds a new section can be"
   attr :open, :any, required: true, doc: "the open section's id"
   attr :path, :any, required: true, doc: "a section's path, given its id"
 
   def sections_list(assigns) do
     ~H"""
-    <Components.heading title="Sections">
-      <:note>
-        <button type="button" phx-click="w:section_add" class="text-pencil">+ add</button>
-      </:note>
-    </Components.heading>
+    <Components.heading title="Sections" />
     <p :if={@sections == []} class="text-ink-3">None yet.</p>
     <ol id="sections-list">
       <li
-        :for={{item, i} <- Enum.with_index(@sections)}
+        :for={item <- @sections}
         class="group flex items-start gap-1"
         data-section={item.section.id}
       >
@@ -382,35 +365,23 @@ defmodule OaksWeb.Workbench.Writing do
           </span>
           <span class="block truncate text-ink-3">{item.first_line}</span>
         </.link>
-        <span class="flex flex-col text-xs text-ink-3">
-          <button
-            :if={i > 0}
-            type="button"
-            phx-click="w:section_move"
-            phx-value-section={item.section.id}
-            phx-value-direction="up"
-            aria-label={"Move #{item.label} up"}
-          >
-            ↑
-          </button>
-          <button
-            :if={i < length(@sections) - 1}
-            type="button"
-            phx-click="w:section_move"
-            phx-value-section={item.section.id}
-            phx-value-direction="down"
-            aria-label={"Move #{item.label} down"}
-          >
-            ↓
-          </button>
-        </span>
       </li>
     </ol>
+    <form :if={@addable != []} id="section-add" phx-submit="w:section_add" class="mt-1">
+      <select
+        name="kind"
+        aria-label="The new section's kind"
+        class="max-w-full border border-ink-3/50 bg-white"
+      >
+        <option :for={kind <- @addable} value={kind.key}>{kind.label}</option>
+      </select>
+      <button type="submit" class="text-pencil">+ add</button>
+    </form>
     """
   end
 
   @doc """
-  The open section's editor (frame F, 2): its tags, provenance, the agent
+  The open section's editor (frame F, 2): its kind, provenance, the agent
   flag with "reworked" and "mark as agent text", a plain textarea (`@`
   opens the cite picker), the saved state, its references as chips, and
   Delete with an inline confirm; the preview of the saved text beside it on
@@ -457,34 +428,6 @@ defmodule OaksWeb.Workbench.Writing do
           mark as agent text
         </button>
       </p>
-      <p class="mt-1">
-        <span class="text-ink-3">tags:</span>
-        <span
-          :for={tag <- @section.tags}
-          class="mr-1 border border-rule px-1 text-xs"
-          data-tag={tag.id}
-        >
-          {tag.tag}<button
-            type="button"
-            phx-click="w:section_tag_remove"
-            phx-value-tag={tag.id}
-            class="ml-0.5 text-ink-3"
-            aria-label={"Remove the tag #{tag.tag}"}
-          >×</button>
-        </span>
-        <input
-          type="text"
-          id={"section-tag-input-#{@section.id}"}
-          phx-hook="TagInput"
-          data-add-event="w:section_tag_add"
-          data-params={Jason.encode!(%{section: @section.id})}
-          data-tag-input
-          list="section-tags"
-          placeholder="+ tag"
-          class="w-28 border border-ink-3/40 bg-white px-1 text-xs"
-        />
-      </p>
-      <.field_error save_error={@save_error} field={:tag} />
 
       <div class="mt-2 grid gap-3 2xl:grid-cols-2">
         <form id="section-text-form" phx-change="w:section_text" phx-submit="w:section_text">
@@ -532,7 +475,7 @@ defmodule OaksWeb.Workbench.Writing do
 
       <div class="mt-4 border-t border-rule pt-2">
         <p :if={@confirm == {:delete_section, @section.id}} id="confirm-delete-section" role="alert">
-          Delete this section, its {length(@section.tags)} tags and {length(@editor.chips)} citations?
+          Delete this section and its {length(@editor.chips)} citations?
           <button
             type="button"
             phx-click="w:section_delete"
@@ -766,7 +709,7 @@ defmodule OaksWeb.Workbench.Writing do
       item={item}
       cite
       pin
-      new_section
+      add_to={:species}
     />
     """
   end

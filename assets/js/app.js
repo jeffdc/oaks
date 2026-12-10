@@ -177,8 +177,8 @@ const Hooks = {
   // localStorage key, at most 50 refs such as claim:12): p or a pin button
   // (data-pin-button) pins or unpins the focused item (data-pin), and the
   // list is sent as wb:pins on mount and after each change; the server
-  // resolves the refs against what it has loaded. On a taxon page, "new
-  // section from the selection" (data-content-section-button) sends the
+  // resolves the refs against what it has loaded. On a taxon page, "add
+  // the selection to the overview" (data-content-section-button) sends the
   // passage selected in the site text's textarea (data-content-text) with
   // the whole text, which the server saves first.
   WorkbenchKeys: {
