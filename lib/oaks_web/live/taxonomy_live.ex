@@ -10,10 +10,17 @@ defmodule OaksWeb.TaxonomyLive do
   Taxa are edited in the workbench (docs/facts-expansion/
   workbench-editing-step2.md): an editor's Edit menu here has only Open in
   workbench.
+
+  A taxon's About section shows its Oak Compendium sections
+  (`Oaks.Entries.for_taxon/1`; docs/facts-expansion/workbench-v1-step5-show.md,
+  section 6), each after the first headed by its label, and when the newest
+  was saved; a taxon with none has no About section. `taxa.content` shows
+  nowhere public: it is the workbench's.
   """
 
   use OaksWeb, :live_view
 
+  alias Oaks.Entries
   alias Oaks.Markdown
   alias Oaks.Species
   alias Oaks.Taxonomy
@@ -54,6 +61,7 @@ defmodule OaksWeb.TaxonomyLive do
       taxonomy_path: [],
       current_level: "genus",
       current_taxon: nil,
+      about: nil,
       child_taxa: child_taxa,
       species: species,
       species_count: total,
@@ -84,6 +92,7 @@ defmodule OaksWeb.TaxonomyLive do
           taxonomy_path: path,
           current_level: current_taxon.level,
           current_taxon: current_taxon,
+          about: Entries.for_taxon(current_taxon),
           child_taxa: child_taxa,
           species: species,
           # Everything in the taxon, matching the count on its card one level up.
@@ -119,15 +128,18 @@ defmodule OaksWeb.TaxonomyLive do
       </:head>
 
       <div>
-        <%!-- Taxon content --%>
-        <section :if={@current_taxon && @current_taxon.content} class="taxon-section">
+        <%!-- The taxon's sections --%>
+        <section :if={@about && @about.sections != []} id="taxon-about" class="taxon-section">
           <.section_heading>
             About this {@current_level}
-            <:note :if={@current_taxon.content_updated_at}>
-              Updated {@current_taxon.content_updated_at}
-            </:note>
+            <:note>Updated {DateTime.to_date(@about.updated_at)}</:note>
           </.section_heading>
-          <div class="oc-prose">{raw(Markdown.render_html(@current_taxon.content))}</div>
+          <%= for {section, index} <- Enum.with_index(@about.sections) do %>
+            <.section_heading :if={index > 0} level="h3" class="mt-s7">
+              {section.label}
+            </.section_heading>
+            <div class="oc-prose">{raw(Markdown.render_html(section.text))}</div>
+          <% end %>
         </section>
 
         <%!-- Child taxa --%>

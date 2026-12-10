@@ -8,11 +8,15 @@ defmodule OaksWeb.SpeciesDetailLiveTest do
 
   import Phoenix.LiveViewTest
   import Oaks.AccountsFixtures
-  import Oaks.MaterialsFixtures
+  import Oaks.CitationsFixtures
+  import Oaks.ClaimsFixtures
+  import Oaks.SectionsFixtures
   import Oaks.SourcesFixtures
   import Oaks.SpeciesFixtures
   import Oaks.TaxonomyFixtures
+  import Oaks.VocabularyFixtures
 
+  alias Oaks.Claims
   alias Oaks.Repo
   alias Oaks.Sources.Source
 
@@ -336,35 +340,28 @@ defmodule OaksWeb.SpeciesDetailLiveTest do
     end
   end
 
-  describe "per-field fallback and Oak Compendium" do
-    setup %{alba_species: species} do
-      oc = source_with_id(3)
-      ootw = source_with_id(2)
-      %{species: species, oc: oc, ootw2: ootw}
+  describe "Oak Compendium, switched or not (docs/facts-expansion/workbench-v1-step5-show.md)" do
+    setup do
+      %{oc: oak_compendium_fixture(), ootw2: source_with_id(2)}
     end
 
-    test "blank Oak Compendium data: the notice shows and nothing is attributed to it", %{
-      conn: conn,
-      oc: oc,
-      ootw2: ootw
-    } do
+    test "not switched: no Oak Compendium tab or entry, the notice, nothing attributed to it",
+         %{conn: conn, oc: oc, ootw2: ootw} do
       species = species_fixture()
-      species_source_fixture(species, oc, leaves: "  ", local_names: [" "])
+      species_source_fixture(species, oc, leaves: "Frozen words.", local_names: ["Our oak"])
+      section_fixture(species_id: species.id, text: "Draft words.")
       species_source_fixture(species, ootw, leaves: "Lobed.", local_names: ["Their oak"])
 
-      {:ok, view, _html} = live(conn, ~p"/species/#{species.scientific_name}")
+      {:ok, view, html} = live(conn, ~p"/species/#{species.scientific_name}")
 
       assert has_element?(view, "#not-covered", "no account of this oak yet")
       assert has_element?(view, "#not-covered", "Everything on this page comes from the sources")
-      assert tab_names(view) == [oc.name, ootw.name]
+      assert tab_names(view) == [ootw.name]
       assert has_element?(view, "#source-tabs-tab-#{ootw.id}[aria-selected=true]")
       assert has_element?(view, "#species-title .oc-title-cn", "Their oak")
-      assert has_element?(view, "#species-title .oc-title-cn .oc-src", ootw.name)
-      refute has_element?(view, "#species-title .oc-title-cn .oc-src", oc.name)
+      refute has_element?(view, "#species-sources", oc.name)
 
-      view |> element("#source-tabs-tab-#{oc.id}") |> render_click()
-      assert has_element?(view, "#source-tabs-panel", "No text from #{oc.name} yet.")
-      refute has_element?(view, "#source-tabs-panel", "Lobed.")
+      for hidden <- ["Draft words.", "Frozen words.", "Our oak"], do: refute(html =~ hidden)
     end
 
     test "absent Oak Compendium data: Oaks of the World leads, ahead of the rest by name", %{
@@ -382,30 +379,163 @@ defmodule OaksWeb.SpeciesDetailLiveTest do
       assert has_element?(view, "#source-tabs-tab-#{ootw.id}[aria-selected=true]")
     end
 
-    test "Oak Compendium text: no notice, its tab opens first", %{
-      conn: conn,
-      oc: oc,
-      ootw2: ootw
-    } do
+    test "switched: its sections, never its old text; its tab first and open, no notice",
+         %{conn: conn, oc: oc, ootw2: ootw} do
       species = species_fixture()
       species_source_fixture(species, ootw, leaves: "O.", local_names: ["Theirs"])
-      species_source_fixture(species, oc, twigs: "Green.", local_names: ["Ours"])
 
-      {:ok, view, _html} = live(conn, ~p"/species/#{species.scientific_name}")
+      species_source_fixture(species, oc,
+        is_preferred: true,
+        twigs: "Frozen twigs.",
+        local_names: ["Ours"]
+      )
+
+      section = section_fixture(species_id: species.id, text: "Twigs **green**.")
+      section_tag_fixture(section_id: section.id, tag: "twigs")
+      section_fixture(species_id: species.id, text: "Seen in 2024.")
+
+      {:ok, view, html} = live(conn, ~p"/species/#{species.scientific_name}")
 
       refute has_element?(view, "#not-covered")
       assert tab_names(view) == [oc.name, ootw.name]
       assert has_element?(view, "#source-tabs-tab-#{oc.id}[aria-selected=true]")
       assert has_element?(view, "#species-title .oc-title-cn", "Ours")
+      assert has_element?(view, "#source-tabs-panel .oc-tabs-field h3", "Twigs")
+      assert has_element?(view, "#source-tabs-panel .oc-tabs-field h3", "Notes")
+      assert has_element?(view, "#source-tabs-panel .oc-prose strong", "green")
+      refute html =~ "Frozen twigs."
+      assert has_element?(view, "#species-sources", oc.name)
+
+      # Another source's tab is as today.
+      view |> element("#source-tabs-tab-#{ootw.id}") |> render_click()
+      assert has_element?(view, "#source-tabs-panel .oc-tabs-field", "O.")
+      refute has_element?(view, "#source-tabs-panel", "green")
     end
 
-    test "a species with no sources gets the notice without the sources line", %{
-      conn: conn,
-      velutina: velutina
-    } do
-      {:ok, view, _html} = live(conn, ~p"/species/#{velutina}")
-      assert has_element?(view, "#not-covered", "no account of this oak yet")
-      refute has_element?(view, "#not-covered", "Everything on this page")
+    test "switched with only common names: no notice, its tab shows them",
+         %{conn: conn, oc: oc, ootw2: ootw} do
+      species = species_fixture()
+      species_source_fixture(species, ootw, leaves: "O.")
+      species_source_fixture(species, oc, is_preferred: true, local_names: ["Ours"])
+
+      {:ok, view, _html} = live(conn, ~p"/species/#{species.scientific_name}")
+
+      refute has_element?(view, "#not-covered")
+      assert has_element?(view, "#source-tabs-tab-#{oc.id}[aria-selected=true]")
+      assert has_element?(view, "#source-tabs-panel .oc-tabs-field", "Ours")
+    end
+
+    test "switched with nothing: the notice, and it opens on the next tab",
+         %{conn: conn, oc: oc, ootw2: ootw} do
+      species = species_fixture()
+      species_source_fixture(species, ootw, leaves: "O.")
+      species_source_fixture(species, oc, is_preferred: true, leaves: "Frozen.")
+
+      {:ok, view, html} = live(conn, ~p"/species/#{species.scientific_name}")
+
+      assert has_element?(view, "#not-covered")
+      assert has_element?(view, "#source-tabs-tab-#{ootw.id}[aria-selected=true]")
+      view |> element("#source-tabs-tab-#{oc.id}") |> render_click()
+      assert has_element?(view, "#source-tabs-panel", "No text from #{oc.name} yet.")
+      refute html =~ "Frozen."
+    end
+
+    test "Traits and References render after the sections", %{conn: conn, oc: oc} do
+      species = species_fixture()
+      species_source_fixture(species, oc, is_preferred: true)
+      section = section_fixture(species_id: species.id, text: "Ours.")
+      leaf = part_fixture(name: "leaf", position: 0)
+      character = character_fixture(part_id: leaf.id, label: "leaf shape")
+      term = term_fixture(property_id: character.property_id, name: "obovate")
+      claim = conclusion_fixture(species_id: species.id, character_id: character.id)
+      scope = editor_scope_fixture()
+
+      {:ok, _} =
+        Claims.replace_values(scope, claim.id, [
+          %{kind: "term", term_id: term.id, tags: ["often"]}
+        ])
+
+      {:ok, _} = Claims.update_claim(scope, claim.id, %{certainty: 3, note: "A note."})
+      sibley = source_fixture(name: "Sibley #{System.unique_integer([:positive])}")
+      cited = claim_fixture(source_id: sibley.id)
+      citation_fixture(claim_id: claim.id, cited_claim_id: cited.id)
+      citation_fixture(section_id: section.id, inat_observation_id: 123_456)
+
+      {:ok, view, html} = live(conn, ~p"/species/#{species.scientific_name}")
+
+      assert has_element?(view, "#traits-leaf .oc-traits-label", "Leaf")
+      assert has_element?(view, "#traits-leaf .oc-trait-name", "Shape")
+      assert has_element?(view, "#traits-leaf .oc-trait-value", "obovate")
+      assert has_element?(view, "#traits-leaf .oc-trait-tag", "often")
+      assert has_element?(view, "#traits-leaf .oc-trait-certainty", "probable")
+      assert has_element?(view, "#traits-leaf .oc-trait-note", "A note.")
+
+      assert has_element?(
+               view,
+               ~s|#species-references a[href="/sources/#{sibley.id}"]|,
+               sibley.name
+             )
+
+      assert has_element?(
+               view,
+               ~s|#species-references a[href="https://www.inaturalist.org/observations/123456"]|,
+               "iNaturalist observation 123456"
+             )
+
+      labels = for label <- ["Ours.", ">Traits<", ">References<"], do: :binary.match(html, label)
+      assert labels == Enum.sort(labels)
+    end
+  end
+
+  describe "the preview (?preview=1)" do
+    setup %{conn: conn} do
+      oc = oak_compendium_fixture()
+      ootw = source_fixture(name: "Oaks of the World #{System.unique_integer([:positive])}")
+      species = species_fixture()
+      species_source_fixture(species, ootw, leaves: "Lobed.", local_names: ["Their oak"])
+      section_fixture(species_id: species.id, text: "Draft words.")
+      %{conn: conn, oc: oc, ootw: ootw, species: species}
+    end
+
+    test "logged out it is the plain page, with no stamp", %{conn: conn} = ctx do
+      {:ok, view, html} = live(conn, ~p"/species/#{ctx.species.scientific_name}?preview=1")
+
+      refute html =~ "Draft words."
+      refute has_element?(view, "#species-title .oc-status", "Preview")
+      assert tab_names(view) == [ctx.ootw.name]
+    end
+
+    test "for an editor: the stamp, the entry first, and tab patches keep it",
+         %{conn: conn} = ctx do
+      conn = log_in_user(conn, user_fixture())
+      name = ctx.species.scientific_name
+
+      {:ok, view, html} = live(conn, ~p"/species/#{name}")
+      refute html =~ "Draft words."
+      refute has_element?(view, "#species-title .oc-status", "Preview")
+
+      {:ok, view, html} = live(conn, ~p"/species/#{name}?preview=1")
+
+      assert has_element?(
+               view,
+               ~s|#species-title .oc-title-meta .oc-status.border-dashed[title="Oak Compendium's entry as it will show once switched; not public"]|,
+               "Preview"
+             )
+
+      assert tab_names(view) == [ctx.oc.name, ctx.ootw.name]
+      assert has_element?(view, "#source-tabs-tab-#{ctx.oc.id}[aria-selected=true]")
+      assert html =~ "Draft words."
+      refute has_element?(view, "#not-covered")
+
+      assert has_element?(
+               view,
+               ~s|#species-title .oc-title-cn a[href="/species/#{name}?source=#{ctx.ootw.id}&preview=1"]|
+             )
+
+      view |> element("#source-tabs-tab-#{ctx.ootw.id}") |> render_click()
+      assert_patch(view, ~p"/species/#{name}?source=#{ctx.ootw.id}&preview=1")
+      assert has_element?(view, "#species-title .oc-status", "Preview")
+      assert has_element?(view, "#source-tabs-panel", "Lobed.")
     end
   end
 

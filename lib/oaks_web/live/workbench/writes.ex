@@ -64,7 +64,7 @@ defmodule OaksWeb.Workbench.Writes do
   # The species record and its sources' text (docs/facts-expansion/
   # workbench-editing-step1.md); a new species is made from the index.
   @record_events ~w(w:species_name w:species_field w:synonyms w:links w:species_delete)
-  @text_events ~w(w:text w:common_names w:text_add w:text_delete)
+  @text_events ~w(w:text w:common_names w:text_add w:text_delete w:switch)
 
   # A taxon's record and site text (docs/facts-expansion/
   # workbench-editing-step2.md); a section from a passage of the text

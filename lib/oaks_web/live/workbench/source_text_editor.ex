@@ -14,10 +14,18 @@ defmodule OaksWeb.Workbench.SourceTextEditor do
   species has none from, and deleted after an inline confirm, its common
   names with it. Oak Compendium's text is written as sections: its row's
   text shows read-only, and it is neither added nor deleted here.
+
+  The header's "On the site" line (`on_site/1`) switches a species to Oak
+  Compendium and back (docs/facts-expansion/workbench-v1-step5-show.md,
+  section 5), after an inline confirm (`switch_confirm/2`): `w:switch`
+  with `to`, `"oak_compendium"` (`Oaks.Sources.prefer_oak_compendium/2`,
+  which makes the row when there is none) or a source's id, whose row it
+  makes preferred.
   """
 
   use OaksWeb, :html
 
+  alias Oaks.Entries
   alias Oaks.Sources
   alias Oaks.Workbench.Fields
   alias OaksWeb.Params
@@ -79,6 +87,26 @@ defmodule OaksWeb.Workbench.SourceTextEditor do
     end
   end
 
+  def handle_write("w:switch", %{"to" => "oak_compendium"}, socket) do
+    socket = Phoenix.Component.assign(socket, :confirm, nil)
+
+    socket
+    |> scope()
+    |> Sources.prefer_oak_compendium(socket.assigns.workspace.species)
+    |> done(socket, :switch)
+  end
+
+  def handle_write("w:switch", %{"to" => source}, socket) do
+    socket = Phoenix.Component.assign(socket, :confirm, nil)
+
+    with {:ok, row} <- row_here(socket, source) do
+      socket
+      |> scope()
+      |> Sources.update_species_source(row, %{"is_preferred" => "true"})
+      |> done(socket, :switch)
+    end
+  end
+
   def handle_write(_event, _params, _socket), do: {:error, :event, "the event is missing a field"}
 
   defp row_here(socket, source) do
@@ -91,6 +119,10 @@ defmodule OaksWeb.Workbench.SourceTextEditor do
   end
 
   defp done({:ok, _row}, socket, _key), do: {:ok, socket}
+
+  defp done({:error, :not_oak_compendium}, _socket, key),
+    do: {:error, key, "there is no Oak Compendium source"}
+
   # The error goes under the field it is about: one key per row and field.
   defp done(error, _socket, key), do: error |> Writes.errors() |> Writes.keyed(key)
 
@@ -100,7 +132,124 @@ defmodule OaksWeb.Workbench.SourceTextEditor do
 
   defp scope(socket), do: socket.assigns.current_scope
 
+  @doc """
+  The inline confirm a switch asks first, as `{:switch, to, message}`:
+  to Oak Compendium, what of its entry goes public and whose text it
+  replaces as the first tab; back to a source (its id), whose text shows
+  first. Nil for a source the species has no row of.
+  """
+  @spec switch_confirm(map(), String.t()) :: {:switch, String.t(), String.t()} | nil
+  def switch_confirm(workspace, "oak_compendium") do
+    entry =
+      Enum.find_value(Entries.for_species(workspace.species, preview: true).tabs, fn
+        %{content: {:entry, entry}} -> entry
+        _tab -> nil
+      end) || %{sections: [], traits: []}
+
+    counts =
+      [
+        Components.count_phrase(length(entry.sections), "section", "sections"),
+        Components.count_phrase(Enum.sum_by(entry.traits, &length(&1.rows)), "trait", "traits")
+      ]
+      |> Enum.reject(&is_nil/1)
+
+    what =
+      case counts do
+        [] -> ", with no sections or traits yet"
+        counts -> ": its " <> Enum.join(counts, " and ")
+      end
+
+    instead =
+      case workspace.on_site.source do
+        nil -> ""
+        source -> ", in place of #{source.name}'s text as the first tab"
+      end
+
+    {:switch, "oak_compendium", "Oak Compendium's entry goes public now#{what}#{instead}."}
+  end
+
+  def switch_confirm(workspace, source) do
+    id = Params.int(source)
+
+    case Enum.find(workspace.sources, &(&1.source_id == id)) do
+      nil ->
+        nil
+
+      row ->
+        {:switch, to_string(id),
+         "Oak Compendium's entry leaves the site; #{row.source.name}'s text shows first."}
+    end
+  end
+
   # -- Components --
+
+  @doc """
+  The header's "On the site" line: the source the public page shows first,
+  a link to the page, and the switch: to Oak Compendium, with a preview
+  of the page as it will read (a new tab), on a species not switched; back
+  to one of its other sources, in the source order, on one switched.
+  """
+  attr :workspace, :map, required: true
+  attr :confirm, :any, default: nil
+  attr :save_error, :map, required: true
+
+  def on_site(assigns) do
+    assigns =
+      assign(assigns,
+        name: assigns.workspace.species.scientific_name,
+        others: Enum.reject(assigns.workspace.sources, &(&1.source.kind == "oak_compendium"))
+      )
+
+    ~H"""
+    <div id="on-site" class="text-ink-2">
+      On the site: <b :if={@workspace.on_site.source}>{@workspace.on_site.source.name}</b>
+      <span :if={!@workspace.on_site.source}>no source yet</span>
+      <.link href={~p"/species/#{@name}"} class="ml-2 text-pencil">public page</.link>
+      <%= if @workspace.on_site.switched do %>
+        <form :if={@others != []} id="switch-back" phx-submit="wb:confirm" class="ml-2 inline">
+          <input type="hidden" name="what" value="switch" />
+          <label for="switch-back-to">switch back to</label>
+          <select id="switch-back-to" name="to" class="border border-ink-3/50 bg-white">
+            <option :for={row <- @others} value={row.source_id}>{row.source.name}</option>
+          </select>
+          <button type="submit" class="text-pencil">Switch back</button>
+        </form>
+      <% else %>
+        <.link
+          href={~p"/species/#{@name}?preview=1"}
+          target="_blank"
+          id="preview-link"
+          class="ml-2 text-pencil"
+        >
+          preview with Oak Compendium
+        </.link>
+        <button
+          type="button"
+          id="switch-to-oak-compendium"
+          phx-click="wb:confirm"
+          phx-value-what="switch"
+          phx-value-to="oak_compendium"
+          class="ml-2 text-pencil"
+        >
+          Switch to Oak Compendium
+        </button>
+      <% end %>
+      <p :if={match?({:switch, _, _}, @confirm)} id="confirm-switch" role="alert" class="text-xs">
+        {elem(@confirm, 2)}
+        <button
+          type="button"
+          phx-click="w:switch"
+          phx-value-to={elem(@confirm, 1)}
+          class="ml-1 font-semibold underline"
+        >
+          Confirm
+        </button>
+        <button type="button" phx-click="wb:keep" class="ml-1 underline">Keep</button>
+      </p>
+      <TraitEditor.field_error save_error={@save_error} field={:switch} />
+    </div>
+    """
+  end
 
   @doc """
   The Source text entry: every source row of the species, `focus` (a
@@ -174,7 +323,7 @@ defmodule OaksWeb.Workbench.SourceTextEditor do
       </Components.heading>
       <p :if={@oak_compendium} class="text-xs text-ink-3">
         Oak Compendium's text is written as sections (<OaksWeb.Workbench.Layouts.kbd>w</OaksWeb.Workbench.Layouts.kbd>):
-        it shows here as the public page has it.
+        this is its text from before them, which the public page no longer shows.
       </p>
 
       <%= for field <- Fields.fields() do %>

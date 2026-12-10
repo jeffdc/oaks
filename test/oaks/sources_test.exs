@@ -259,6 +259,38 @@ defmodule Oaks.SourcesTest do
       assert Repo.get(SpeciesSource, row.id)
     end
 
+    test "prefer_oak_compendium/2 switches a species, making its row when missing", ctx do
+      oc = oak_compendium_fixture()
+      species = species_fixture()
+      other = species_source_fixture(species, ctx.ootw, leaves: "Lobed.", is_preferred: true)
+
+      assert {:ok, %SpeciesSource{is_preferred: true} = row} =
+               Sources.prefer_oak_compendium(scope(), species)
+
+      assert %{source_id: source_id, url: nil, leaves: nil} = Repo.get!(SpeciesSource, row.id)
+      assert source_id == oc.id
+      refute Repo.get!(SpeciesSource, other.id).is_preferred
+
+      # Again, and after switching back: the same row, preferred.
+      assert {:ok, _} = Sources.update_species_source(scope(), other, %{is_preferred: true})
+      refute Repo.get!(SpeciesSource, row.id).is_preferred
+      assert {:ok, %{id: same}} = Sources.prefer_oak_compendium(scope(), species)
+      assert same == row.id
+      assert Repo.get!(SpeciesSource, row.id).is_preferred
+      refute Repo.get!(SpeciesSource, other.id).is_preferred
+
+      # A row the import made keeps its text and names.
+      kept = species_fixture()
+
+      existing =
+        species_source_fixture(kept, oc, leaves: "Jeff's words.", local_names: ["an oak"])
+
+      assert {:ok, %{id: id}} = Sources.prefer_oak_compendium(scope(), kept)
+      assert id == existing.id
+      assert %{leaves: "Jeff's words.", is_preferred: true} = Repo.get!(SpeciesSource, id)
+      assert [%{name: "an oak"}] = Oaks.Species.source_common_names(kept.id, oc.id)
+    end
+
     test "a species has one preferred row: setting one clears the others", ctx do
       species = species_fixture()
 

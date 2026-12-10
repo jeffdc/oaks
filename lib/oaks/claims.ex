@@ -73,6 +73,20 @@ defmodule Oaks.Claims do
     |> Repo.all()
   end
 
+  @doc """
+  Each of these claims' source, keyed by claim id; an id that is no claim
+  is absent. The public species page names a cited claim by its source
+  (`Oaks.Entries`).
+  """
+  @spec source_ids([integer()]) :: %{integer() => integer()}
+  def source_ids([]), do: %{}
+
+  def source_ids(claim_ids) do
+    from(c in Claim, where: c.id in ^claim_ids, select: {c.id, c.source_id})
+    |> Repo.all()
+    |> Map.new()
+  end
+
   @doc "How many claims each source makes, keyed by source id; one with none is absent."
   @spec count_by_source() :: %{integer() => pos_integer()}
   def count_by_source do

@@ -6,10 +6,17 @@ defmodule OaksWeb.SpeciesCompareLive do
   matching the V1 SourceComparison component behavior. A synonym's address
   redirects to its species' comparison; an unknown name raises
   `OaksWeb.NotFoundError`, a real 404.
+
+  It offers the sources the species page shows, in its order
+  (`Oaks.Entries.for_species/2`; docs/facts-expansion/
+  workbench-v1-step5-show.md, section 7): Oak Compendium only on a
+  switched species, its column filled from its sections tagged with each
+  field's name (`Oaks.Entries.oak_compendium_fields/1`).
   """
 
   use OaksWeb, :live_view
 
+  alias Oaks.Entries
   alias Oaks.Markdown
   alias Oaks.Species
   alias OaksWeb.Params
@@ -59,7 +66,7 @@ defmodule OaksWeb.SpeciesCompareLive do
         end
 
       species ->
-        sources = species.species_sources
+        sources = shown_sources(species)
         # Default: select up to 3 sources
         default_ids = sources |> Enum.take(3) |> Enum.map(& &1.source.id)
 
@@ -240,6 +247,25 @@ defmodule OaksWeb.SpeciesCompareLive do
   end
 
   # -- Data helpers --
+
+  # The species page's tabs' rows, in its order; Oak Compendium's, on a
+  # switched species, with its sections in place of its frozen text.
+  defp shown_sources(species) do
+    entries = Entries.for_species(species)
+    rows = Map.new(species.species_sources, &{&1.source_id, &1})
+
+    for %{source: source, content: content} <- entries.tabs do
+      case content do
+        {:text, ss} -> ss
+        {:entry, _entry} -> with_sections(rows[source.id], species)
+      end
+    end
+  end
+
+  defp with_sections(row, species) do
+    blank = Map.new(Oaks.Sources.description_fields(), &{&1, nil})
+    struct(row, Map.merge(blank, Entries.oak_compendium_fields(species)))
+  end
 
   defp get_source_value(species_source, %{key: :common_names, type: :array}) do
     case Species.common_names(species_source) do

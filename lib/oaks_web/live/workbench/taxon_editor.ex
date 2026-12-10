@@ -339,7 +339,8 @@ defmodule OaksWeb.Workbench.TaxonEditor do
   @doc """
   The taxon's site text (`content`), folded below the sections: rendered,
   with "edit" opening its Markdown in a textarea, saved with a button
-  (the public page shows it). From the textarea, "new section from the
+  (not shown on the site: the taxon's sections are; docs/facts-expansion/
+  workbench-v1-step5-show.md, section 6). From the textarea, "new section from the
   selection" makes an Oak Compendium section of the selected passage: the
   `WorkbenchKeys` hook sends it with the text, which is saved first.
   """
@@ -369,7 +370,7 @@ defmodule OaksWeb.Workbench.TaxonEditor do
           >{Phoenix.HTML.Form.normalize_value("textarea", @taxon.content)}</textarea>
           <TraitEditor.field_error save_error={@save_error} field={:content} />
           <p class="text-xs text-ink-3">
-            Markdown, as the public page shows it; empty text clears it.
+            Markdown, not shown on the site: the taxon's sections are; empty text clears it.
             <button type="submit" class="ml-1 text-pencil">Save</button>
             <button type="button" phx-click="content_cancel" class="ml-1 text-pencil">
               Cancel

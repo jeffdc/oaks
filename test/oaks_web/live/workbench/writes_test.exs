@@ -60,7 +60,8 @@ defmodule OaksWeb.Workbench.WritesTest do
     "passage" => "Leaves",
     "part" => "leaf",
     "label" => "renamed",
-    "new_character" => %{"property_id" => "1", "label" => "x", "key" => "leaf.x"}
+    "new_character" => %{"property_id" => "1", "label" => "x", "key" => "leaf.x"},
+    "to" => "oak_compendium"
   }
 
   # The sources page's events name their source (`source`), set below.
@@ -117,6 +118,23 @@ defmodule OaksWeb.Workbench.WritesTest do
     assert %{name: name, content: "Leaves lobed."} = Oaks.Taxonomy.get_taxon_by_id(ctx.taxon.id)
     assert name == ctx.taxon.name
     assert Oaks.Sources.get_source(ctx.unused.id) == ctx.unused
+  end
+
+  test "a switch on a species page, forged with no editor's scope, changes nothing" do
+    species = species_fixture()
+    row = species_source_fixture(species, source_fixture(), leaves: "L.", is_preferred: true)
+    page = %{workspace: Oaks.Workbench.species_workspace(species.scientific_name)}
+    before = counts()
+
+    for scope <- [nil, %Scope{user: nil}], to <- ["oak_compendium", to_string(row.source_id)] do
+      assert {:halt, socket} =
+               forge("w:switch", %{"to" => to}, Map.put(page, :current_scope, scope))
+
+      assert socket.assigns.flash["error"] =~ "Log in to edit"
+    end
+
+    assert counts() == before
+    assert Repo.get!(SpeciesSource, row.id).is_preferred
   end
 
   test "an event not in the list is halted unhandled; anything else passes on" do

@@ -309,10 +309,10 @@ defmodule Oaks.Species do
   the source's name (ties by id, so the order is stable). Each row needs
   its `source` preloaded, as `get_species_full/1` does.
 
-  The species page shows its tabs in this order and opens the first with
-  any text (`default_source/1`); the title's common name is the first
-  nonempty one in it (`common_name/1`). "Preferred" only decides the order;
-  it is never shown.
+  The workbench shows a species' rows in this order, and the species page
+  builds its tabs on it (`Oaks.Entries.for_species/2`), opening on the
+  first with any text (`default_source/1`). "Preferred" only decides the
+  order; it is never shown.
   """
   @spec ordered_sources([SpeciesSource.t()]) :: [SpeciesSource.t()]
   def ordered_sources(species_sources) do
@@ -451,30 +451,6 @@ defmodule Oaks.Species do
   end
 
   defp names_for(species_id), do: from(n in Name, where: n.species_id == ^species_id)
-
-  @doc """
-  Returns the common name for a species' title, with the row that supplies
-  it: the first name of the first row in `rows` (already in the source
-  order) that has one; nil when none does.
-  """
-  @spec common_name([SpeciesSource.t()]) :: {String.t(), SpeciesSource.t()} | nil
-  def common_name(rows) do
-    Enum.find_value(rows, fn ss ->
-      case common_names(ss) do
-        [name | _] -> {name, ss}
-        [] -> nil
-      end
-    end)
-  end
-
-  @doc """
-  Whether the Oak Compendium covers a species: its Oak Compendium row has
-  any text. A taxon it doesn't cover gets the not-covered notice.
-  """
-  @spec covered?([SpeciesSource.t()]) :: boolean()
-  def covered?(species_sources) do
-    Enum.any?(species_sources, &(&1.source_id == @oak_compendium and has_text?(&1)))
-  end
 
   defp present?(value) when is_binary(value), do: String.trim(value) != ""
   defp present?(_value), do: false
