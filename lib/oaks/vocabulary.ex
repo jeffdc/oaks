@@ -238,10 +238,10 @@ defmodule Oaks.Vocabulary do
          do: Repo.transact(fn -> merge_term_rows(old_id, kept_id) end)
   end
 
-  @doc """
-  `merge_terms/3`'s merge, in the caller's transaction: the import runs it
-  in its own, which goes on past an error to report every record's.
-  """
+  # `merge_terms/3`'s merge, in the caller's transaction, with no scope:
+  # only for the import, which runs it in its own transaction (going on past
+  # an error to report every record's) behind its agent token (W1).
+  @doc false
   @spec merge_term_rows(integer(), integer()) :: {:ok, merge()} | {:error, String.t()}
   def merge_term_rows(old_id, kept_id) do
     old = get_term(old_id)
