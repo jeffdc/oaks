@@ -17,8 +17,6 @@ defmodule OaksWeb.SpeciesDetailLiveTest do
   import Oaks.VocabularyFixtures
 
   alias Oaks.Claims
-  alias Oaks.Repo
-  alias Oaks.Sources.Source
 
   # alba has two sources (the preferred one with full data) and lists
   # ×bebbiana, stellata as closely related, a synonym, a variety and a
@@ -77,16 +75,6 @@ defmodule OaksWeb.SpeciesDetailLiveTest do
       ootw: ootw,
       inat: inat
     }
-  end
-
-  # The source the display contract treats by its id (3 is Oak Compendium,
-  # 2 Oaks of the World): created when the test database has none.
-  defp source_with_id(id) do
-    Repo.insert!(%Source{id: id, name: "Source #{id}", source_type: "website"},
-      on_conflict: :nothing
-    )
-
-    Repo.get!(Source, id)
   end
 
   # The tabs' names, in order.
@@ -342,7 +330,8 @@ defmodule OaksWeb.SpeciesDetailLiveTest do
 
   describe "Oak Compendium, switched or not (docs/facts-expansion/workbench-v1-step5-show.md)" do
     setup do
-      %{oc: oak_compendium_fixture(), ootw2: source_with_id(2)}
+      ootw = source_fixture(name: "Oaks of the World #{System.unique_integer([:positive])}")
+      %{oc: oak_compendium_fixture(), ootw2: ootw}
     end
 
     test "not switched: no Oak Compendium tab or entry, the notice, nothing attributed to it",
@@ -364,19 +353,20 @@ defmodule OaksWeb.SpeciesDetailLiveTest do
       for hidden <- ["Draft words.", "Frozen words.", "Our oak"], do: refute(html =~ hidden)
     end
 
-    test "absent Oak Compendium data: Oaks of the World leads, ahead of the rest by name", %{
+    test "absent Oak Compendium data: the sources by name, opening on the first", %{
       conn: conn,
       ootw2: ootw
     } do
       species = species_fixture()
-      species_source_fixture(species, source_fixture(name: "Aardvark"), leaves: "A.")
+      aardvark = source_fixture(name: "Aardvark #{System.unique_integer([:positive])}")
+      species_source_fixture(species, aardvark, leaves: "A.")
       species_source_fixture(species, ootw, leaves: "O.")
 
       {:ok, view, _html} = live(conn, ~p"/species/#{species.scientific_name}")
 
       assert has_element?(view, "#not-covered")
-      assert tab_names(view) == [ootw.name, "Aardvark"]
-      assert has_element?(view, "#source-tabs-tab-#{ootw.id}[aria-selected=true]")
+      assert tab_names(view) == [aardvark.name, ootw.name]
+      assert has_element?(view, "#source-tabs-tab-#{aardvark.id}[aria-selected=true]")
     end
 
     test "switched: its sections, never its old text; its tab first and open, no notice",
