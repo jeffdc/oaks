@@ -311,15 +311,15 @@ defmodule Oaks.Vocabulary do
   end
 
   # Whether a term is narrower than another, through its broader terms.
-  defp narrower_than?(term, ancestor_id, seen \\ MapSet.new())
+  defp narrower_than?(term, ancestor_id, seen \\ [])
   defp narrower_than?(nil, _ancestor_id, _seen), do: false
   defp narrower_than?(%Term{broader_id: nil}, _ancestor_id, _seen), do: false
   defp narrower_than?(%Term{broader_id: id}, id, _seen), do: true
 
   defp narrower_than?(%Term{broader_id: id}, ancestor_id, seen) do
-    if MapSet.member?(seen, id),
+    if id in seen,
       do: false,
-      else: narrower_than?(get_term(id), ancestor_id, MapSet.put(seen, id))
+      else: narrower_than?(get_term(id), ancestor_id, [id | seen])
   end
 
   defp blank?(text), do: is_nil(text) or String.trim(text) == ""
