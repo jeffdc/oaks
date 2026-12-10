@@ -45,7 +45,7 @@ If you're unsure about scope, ASK. Examples:
 
 The docs are a few stable references, a backlog and short-lived plans.
 
-- **Stable references:** `README.md`, `PRODUCT.md`, `DESIGN.md` with `docs/COMPONENTS.md`, `docs/architecture/` and `docs/import.md`. A stable doc changes only when what it describes changes.
+- **Stable references:** `README.md`, `PRODUCT.md`, `DESIGN.md` with `docs/COMPONENTS.md`, `docs/architecture/`, `docs/operations.md` and `docs/import.md`. A stable doc changes only when what it describes changes.
 - **The backlog:** `docs/backlog.md`, the bugs and ideas no plan holds, kept current.
 - **Plans:** one doc per piece of planned work, in `docs/`, written with Jeff. A plan holds the scope and the decisions, not build specs, status, history or quotes, and it is deleted when the work ships.
 - **History** (what was built, how, and why it changed) goes in commit messages and PR bodies.
@@ -174,11 +174,6 @@ mix test test/path:42          # Run specific test at line
 
 Code never names a source by its id. The site's own sources, Oak Compendium and Jeff's research, are one of their kind and found by it (`Sources.get_source_by_kind/1`); any other source is data.
 
-### Key Design Decisions
-
-- **Source order**: a species' sources show in the source order (`Species.ordered_sources/1`): the row marked preferred, then Oak Compendium, then the rest by name
-- **Source attribution**: Every data point is linked to its source via `species_sources` table
-- **Fly.io database is the single source of truth**: Local copies are for development only
 
 ## SQLite Compatibility
 
@@ -195,25 +190,13 @@ where: fragment("lower(?) LIKE ?", s.name, ^search_term)
 
 ## Authentication
 
-- Editors log in with a password and a TOTP code (or a recovery code) at `/users/log-in`; built from `phx.gen.auth` (item 0249). Code: `Oaks.Accounts` (users, Argon2id hashes, encrypted TOTP secrets, hashed tokens and recovery codes) and `OaksWeb.UserAuth` (sessions, plugs, `on_mount`).
-- There is no sign-up. `Oaks.Release.setup_link/1` creates a user (or recovers one) and prints a one-time setup link; see its doc for the `fly ssh` command. Any number of users is allowed, and every user can edit.
-- Locally, the login page has a "Log in as dev user" button: `POST /dev/log-in` (`OaksWeb.DevLoginController`) logs in as `dev@localhost` with no password or code. Its route is compiled only when `config :oaks, dev_routes: true` (dev and test), so a production release has none.
-- Every browser request and LiveView has `@current_scope`: an `Oaks.Accounts.Scope` when logged in, `nil` when not. It is set on the static render too, so LiveViews redirect logged-out visitors straight away (no `connected?/1` check).
-- Gate editing UI with `@current_scope`, and re-check `socket.assigns[:current_scope]` in every `handle_event` that writes.
-- GET/read pages are public. The public JSON API (`/api/v1`) is off the air while the Facts expansion lands (`config :oaks, :public_api`; it answers 410): its code stays read-only and unauthenticated, and its tests run with the flag on. The private API is unaffected. See [decisions.md](docs/architecture/decisions.md), 2026-11-27.
-- Agents use the private API (`/api/private/v1`, not in the OpenAPI spec) with agent tokens an editor issues and revokes at `/users/settings/api-tokens` (item fbd0). Code: `Oaks.Accounts.ApiToken` (hashed, scoped `materials:read` / `packages:submit`, expiring) and `OaksWeb.Plugs.ApiToken` (Bearer check, rate limits, `require_api_scope/2` for routes that need a scope). Completing setup from a setup link revokes a user's tokens; a password change doesn't.
-- Bulk data changes go through the private API's import endpoint (`POST /api/private/v1/import`, `packages:submit`, item f8f5), always dry-run first; see [docs/import.md](docs/import.md).
-- Production needs the `LOGIN_ENCRYPTION_KEY` secret (32 bytes, base64; see `config/runtime.exs`). Changing it makes enrolled authenticator apps unusable until a setup link is used.
-- Login attempts are rate limited in memory (`OaksWeb.LoginLimiter`), fine for the one app machine.
+- Editors log in at `/users/log-in` with a password and a TOTP code; there is no sign-up (`Oaks.Release.setup_link/1` makes a user and prints a one-time setup link). Locally, "Log in as dev user" logs in with neither.
+- Reads are public. Every request and LiveView has `@current_scope` (`nil` when logged out): gate editing UI on it, and re-check `socket.assigns[:current_scope]` in every `handle_event` that writes.
+- Agents use the private API (`/api/private/v1`) with a scoped agent token (AGENTS.local.md says where it is). Bulk data changes go through its import endpoint, dry run first ([docs/import.md](docs/import.md)).
 
 ## Git Workflow
 
-**Push approval rules:**
-| Change Type | Approval Required | Notes |
-|-------------|-------------------|-------|
-| Everything else | **Yes** | Always ask user before pushing |
-
-**Pull requests:** main changes only through pull requests, as in gallformers. Work goes on a branch, the branch is pushed (with Jeff's OK), a PR is opened, and Jeff merges it on GitHub. Don't merge into local main.
+**Branches and pull requests:** main changes only through pull requests. Push work branches and open pull requests without asking, and tell Jeff each time (the branch, or the PR's link); Jeff merges on GitHub. Don't merge into local main.
 
 **Push guard:** `make hooks` (also run by `make setup`) installs `dev/githooks/pre-push`, heartwood's push guard, which blocks force pushes and pushes to main or master from anyone. Jeff can push main for a one-off with `OAKS_PUSH_MAIN=1 git push ...`; agents never set it.
 
@@ -221,46 +204,6 @@ where: fragment("lower(?) LIKE ?", s.name, ^search_term)
 
 **CRITICAL: Never amend commits.** Always create new commits.
 
-## Fly.io Deployment
+## Operations
 
-- **App**: `oaks` (Phoenix app)
-- **Region**: Always use `iad` (Ashburn, Virginia)
-- **Configuration**: `fly.toml` in project root
-- **Domains**: `oakcompendium.org`, `oakcompendium.com`, and `www.`/`api.` subdomains
-- **CI/CD**: Push to `main` triggers CI, successful CI triggers deploy + smoke tests
-- See gallformers CLAUDE.md for Fly.io operational rules (same patterns apply)
-
-### The "sleep infinity" pattern for database operations
-
-This is the correct way to perform file operations on a Fly.io machine's volume:
-
-1. Stop machine (if running)
-2. Update machine command: `fly machine update <id> --command "sleep infinity" --app oaks`
-3. Start machine (now runs `sleep infinity` instead of app — releases DB lock)
-4. Perform file operations (backup, upload, verify)
-5. Clear command override: `fly machine update <id> --command "" --app oaks`
-6. Restart machine (reverts to Dockerfile CMD with fly.toml config)
-
-**Why this works:**
-- Machine starts successfully (`sleep infinity` never fails)
-- App is not running, so DB lock is released
-- Machine keeps all its configuration (memory, health checks, etc.)
-- Clearing command override reverts to original Dockerfile CMD
-- No machine destruction/recreation needed
-
-**Important:** When updating to `sleep infinity`, the flyctl CLI will appear to hang waiting for a health check that will never pass (the app isn't running, so nothing serves HTTP). This is expected — the machine IS running, flyctl is just waiting. Check `fly machine status <id>` to confirm state is `started`, then kill the stuck flyctl process and proceed with file operations.
-
-## Old item IDs (mull history)
-
-Work used to be tracked in mull, which is retired. Don't run the `mull` CLI, don't create items, and don't add `Mull:` commit trailers or `<id>-` branch names. Cite a commit, PR or plan doc instead.
-
-Old IDs remain throughout code comments, docs, commits and branch names: four hex characters such as "item a44d", "question 96e8" or "matter 16bb". They record why something is the way it is, often in Jeff's words, and are worth reading before changing what they cite. Both stores are read-only history: never edit them.
-
-- **Item, idea, bug, question or decision `<id>`**: a mull record on the `mull` git branch. Read it with git, without checking the branch out:
-  - `git ls-tree -r --name-only mull | grep <id>` finds every file for it.
-  - `git show mull:items/<id>.md`: an item, idea or bug (title, plan, stage, and the request).
-  - `git show mull:reports/<id>-1.md`: its done report (summary, design notes, tour).
-  - `git show mull:inbox/<id>.md`: a question or decision and its answer.
-  - `git show mull:plans/<slug>.md` and `mull:docs/`: plans and their phase docs.
-  - `git log --all --grep "Mull: <id>"`: the commits that did it.
-- **Matter `<id>`**: the tracker before mull, in `.mull/matters/<id>-*.md` on main.
+Production runs on Fly.io (app `oaks`, region `iad`); a push to main deploys it after CI. How to deploy, reach the machine and work on its database file is in [docs/operations.md](docs/operations.md): read it before any operation on production.
