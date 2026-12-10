@@ -150,6 +150,24 @@ defmodule OaksWeb.Workbench.WritesTest do
     assert counts() == before
   end
 
+  test "a section's event on a page with no sections is refused, not crashed on", ctx do
+    scope = Oaks.AccountsFixtures.editor_scope_fixture()
+    before = counts()
+
+    for page <- [%{}, %{workspace: ctx.sources}],
+        {event, params} <- [
+          {"w:section_add", %{"kind" => "notes"}},
+          {"w:section_insert", %{"section" => "1", "claim" => "1"}},
+          {"w:section_draft", %{"section" => "1"}},
+          {"w:cite", %{"target" => "section:1", "cited" => "observation:5"}}
+        ] do
+      assert {:halt, socket} = forge(event, params, Map.put(page, :current_scope, scope)), event
+      assert %{event: "isn't a writing event of this page"} = socket.assigns.save_error, event
+    end
+
+    assert counts() == before
+  end
+
   test "no w: event is sent or handled outside the gate's list" do
     sent =
       for path <-

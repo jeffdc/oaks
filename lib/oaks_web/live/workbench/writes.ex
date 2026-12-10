@@ -9,7 +9,7 @@ defmodule OaksWeb.Workbench.Writes do
   halts with a flash when it isn't an editor's, halts on a `w:` event not
   in the list, and dispatches the rest: the sections' events, and a
   citation into or out of a section (its `target` is `section:<id>`), to
-  `OaksWeb.Workbench.Writing`; the species record's to
+  `OaksWeb.Workbench.Writing`, on a species or taxon page only; the species record's to
   `OaksWeb.Workbench.SpeciesEditor` and its sources' text to
   `OaksWeb.Workbench.SourceTextEditor`, on a species page only, as are the
   trait editor's, to `OaksWeb.Workbench.TraitEditor`; a taxon's record and
@@ -184,10 +184,14 @@ defmodule OaksWeb.Workbench.Writes do
 
     cond do
       Map.has_key?(@create_events, event) -> {@create_events[event], nil}
-      event in @section_events or section_target?(params) -> {Writing, :sections}
+      event in @section_events or section_target?(params) -> section_route(page)
       true -> page_route(page, event)
     end
   end
+
+  # Only a species page and a taxon page have sections.
+  defp section_route(page) when page in [:species, :taxon], do: {Writing, :sections}
+  defp section_route(_page), do: nil
 
   defp page_route(:taxon, event), do: taxon_route(event)
   defp page_route(:species, event), do: species_route(event)

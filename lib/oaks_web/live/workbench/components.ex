@@ -180,6 +180,30 @@ defmodule OaksWeb.Workbench.Components do
   end
 
   @doc """
+  Two or more choices, one on, as "a / b": each a button sending `event`
+  with its value under `name`, the one on pressed.
+  """
+  attr :event, :string, required: true
+  attr :name, :string, required: true, doc: "the event's value's name"
+  attr :choices, :list, required: true, doc: "`{value, label}`s"
+  attr :on, :atom, required: true, doc: "the value that is on"
+  attr :separator, :string, default: " / "
+
+  def switch(assigns) do
+    ~H"""
+    <%= for {{value, label}, i} <- Enum.with_index(@choices) do %>
+      <span :if={i > 0}>{@separator}</span><button
+        type="button"
+        phx-click={@event}
+        {%{"phx-value-#{@name}" => value}}
+        aria-pressed={to_string(@on == value)}
+        class="aria-pressed:font-semibold aria-pressed:text-ink"
+      >{label}</button>
+    <% end %>
+    """
+  end
+
+  @doc """
   One claim in full: its source (linked to its URL when it has one),
   whether it is unchecked and who made it (code or an agent), its value,
   the source's words when they say more than the value, page, quote,

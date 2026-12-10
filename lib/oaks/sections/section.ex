@@ -12,7 +12,9 @@ defmodule Oaks.Sections.Section do
   #{20_000} codepoints. An empty text is allowed: a new section is empty
   until written. `lock_version` is Ecto's optimistic lock on the text
   (`Oaks.Sections.update_text/4`), so a save from a second tab returns
-  `{:error, :stale}` instead of overwriting.
+  `{:error, :stale}` instead of overwriting. Any other change to a stored
+  section's text (an import's update) moves the version on too, so a tab
+  that loaded the old text can't save over the new.
 
   `provenance` is how the section came in, and never changes:
 
@@ -89,6 +91,7 @@ defmodule Oaks.Sections.Section do
     |> validate_subject()
     |> validate_kind()
     |> refuse_changes([:source_id, :species_id, :taxon_id, :kind, :provenance, :external_key])
+    |> next_version()
     |> declare_constraints()
   end
 
@@ -130,6 +133,16 @@ defmodule Oaks.Sections.Section do
     subject = if get_field(changeset, :taxon_id), do: :taxon, else: :species
     validate_inclusion(changeset, :kind, Kinds.keys(subject), message: "isn't a #{subject} kind")
   end
+
+  # A stored section's new text is a new version of it.
+  defp next_version(%Ecto.Changeset{data: %{id: id, lock_version: version}} = changeset)
+       when not is_nil(id) do
+    if changed?(changeset, :text),
+      do: put_change(changeset, :lock_version, version + 1),
+      else: changeset
+  end
+
+  defp next_version(changeset), do: changeset
 
   defp refuse_changes(%Ecto.Changeset{data: %{id: id}} = changeset, fields)
        when not is_nil(id) do

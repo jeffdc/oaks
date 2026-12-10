@@ -8,6 +8,7 @@ defmodule Oaks.Workbench.Writing do
   kept fresh by `Oaks.Workbench.reload/2`); nothing new is fetched.
   """
 
+  alias Oaks.Entries
   alias Oaks.Sections.{Kinds, Section}
   alias Oaks.Workbench
   alias Oaks.Workbench.Traits
@@ -99,7 +100,7 @@ defmodule Oaks.Workbench.Writing do
   defp section_item(workspace, section) do
     %{
       section: section,
-      label: Workbench.section_label(section),
+      label: Kinds.label(section.kind),
       first_line: first_line(section.text),
       citations: workspace.section_citations |> Map.get(section.id, []) |> length()
     }
@@ -321,8 +322,7 @@ defmodule Oaks.Workbench.Writing do
   """
   @spec draft_line(String.t()) :: String.t()
   def draft_line(text) do
-    {first, rest} = String.split_at(text, 1)
-    line = String.upcase(first) <> rest
+    line = Entries.capitalize(text)
     if String.ends_with?(line, "."), do: line, else: line <> "."
   end
 

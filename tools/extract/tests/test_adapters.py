@@ -23,15 +23,14 @@ def make_db(path):
         create table claims (id integer primary key, source_id int, species_id int, kind text, character_id int,
           value_as_written text, page text, url text);
         create table claim_values (id integer primary key, claim_id int);
-        create table sections (id integer primary key, source_id int, species_id int, text text,
-          position int, agent_text boolean);
-        create table section_tags (id integer primary key, section_id int, tag text);
+        create table sections (id integer primary key, source_id int, species_id int, taxon_id int, kind text,
+          text text, agent_text boolean);
         insert into sources values (2, 'Invented World', 'website'), (3, 'Oak Compendium', 'oak_compendium'),
           (6, 'Invented Guide', 'book'), (7, 'Field notes', 'jeff_research');
-        insert into sections values (20, 3, 1, 'Twigs thin. Buds fuzzy.', 1, 0), (21, 3, 1, 'East and south.', 0, 0),
-          (22, 3, 1, 'Agent words.', 2, 1), (23, 3, 3, 'Leaf thin.', 0, 0), (24, 3, 1, 'Named for x.', 3, 0);
-        insert into section_tags (section_id, tag) values (20, 'twigs'), (21, 'range'), (22, 'leaves'),
-          (23, 'leaves'), (24, 'miscellaneous');
+        insert into sections values (20, 3, 1, null, 'twigs', 'Twigs thin. Buds fuzzy.', 0),
+          (21, 3, 1, null, 'range', 'East and south.', 0), (22, 3, 1, null, 'leaves', 'Agent words.', 1),
+          (23, 3, 3, null, 'leaves', 'Leaf thin.', 0), (24, 3, 1, null, 'notes', 'Named for x.', 0),
+          (25, 3, null, 1, 'overview', 'A section of a taxon.', 0);
         insert into species values (1, 'alba'), (2, 'rubra'), (3, 'nigra');
         insert into characters values (1, 'twig.color');
         insert into species_sources (species_id, source_id, range, leaves, bark, miscellaneous, url) values
@@ -97,18 +96,18 @@ class Adapters(unittest.TestCase):
 
     def test_sections_reads_only_jeffs_words_as_his_research_source(self):
         passages, event = sections.ingest(
-            self.args(as_source=7, config="jeff-sections", include_miscellaneous=False), self.run)
+            self.args(as_source=7, config="jeff-sections", include_notes=False), self.run)
         self.assertEqual([(p["passage_id"], p["field"], p["source_id"]) for p in passages],
                          [("section:20", "twigs", 7)])
         self.assertEqual(passages[0]["text"], "Twigs thin. Buds fuzzy.")
         self.assertEqual(event["skipped_sections"], 2)
         passages, _ = sections.ingest(
-            self.args(as_source=7, config="jeff-sections", include_miscellaneous=True), self.run)
-        self.assertEqual([p["field"] for p in passages], ["twigs", "miscellaneous"])
+            self.args(as_source=7, config="jeff-sections", include_notes=True), self.run)
+        self.assertEqual([p["field"] for p in passages], ["twigs", "notes"])
 
     def test_sections_refuses_a_source_that_isnt_jeffs_research(self):
         with self.assertRaises(UsageError):
-            sections.ingest(self.args(as_source=6, config="jeff-sections", include_miscellaneous=False), self.run)
+            sections.ingest(self.args(as_source=6, config="jeff-sections", include_notes=False), self.run)
 
     def test_plain_text_format(self):
         meta, sections = plain_text.parse(

@@ -430,14 +430,15 @@ defmodule Oaks.Claims do
 
   # -- Writing values and tags --
 
-  @doc """
-  Moves every value of term `old_id` to term `kept_id`, for a merge of the
-  two (`Oaks.Vocabulary.merge_terms/3`), in the caller's transaction. A
-  claim that already holds the kept term keeps that value, which takes the
-  other's tags, and loses the other. The claims aren't touched: what they
-  say hasn't changed, so neither has whether Jeff checked them. Returns how
-  many values moved, and how many were folded into one their claim had.
-  """
+  # Moves every value of term `old_id` to term `kept_id`, for a merge of the
+  # two (`Oaks.Vocabulary.merge_terms/3`), in the caller's transaction. A
+  # claim that already holds the kept term keeps that value, which takes the
+  # other's tags, and loses the other. The claims aren't touched: what they
+  # say hasn't changed, so neither has whether Jeff checked them. Returns how
+  # many values moved, and how many were folded into one their claim had.
+  # It takes no scope: only Vocabulary's merge calls it, for the import
+  # (W1) and `merge_terms/3`, which checks the scope first.
+  @doc false
   @spec retarget_term(integer(), integer()) :: %{
           moved: non_neg_integer(),
           merged: non_neg_integer()

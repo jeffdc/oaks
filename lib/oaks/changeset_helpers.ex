@@ -99,7 +99,7 @@ defmodule Oaks.ChangesetHelpers do
   @tag_length 40
 
   @doc """
-  Normalizes a tag field (a value's tag, a section's tag): trimmed, inner
+  Normalizes a tag field (a claim value's tag): trimmed, inner
   whitespace collapsed to one space, lowercased, and at most
   #{@tag_length} characters. An empty tag is left for `validate_required/2`
   to refuse.
