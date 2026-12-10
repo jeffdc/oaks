@@ -524,6 +524,62 @@ defmodule OaksWeb.Workbench.WritingTest do
     end
   end
 
+  describe "a draft from traits" do
+    test "puts the kind's conclusions at the caret, cites each once, flags agent text", ctx do
+      shape = Oaks.Vocabulary.get_character_by_key("leaf.shape")
+      conclusion = conclusion_fixture(species_id: ctx.species.id, character_id: shape.id)
+      obovate = term_fixture(property_id: shape.property_id, name: "obovate")
+      claim_value_fixture(claim_id: conclusion.id, kind: "term", term_id: obovate.id)
+
+      {:ok, view, _html} = write(ctx)
+      assert has_element?(view, "#section-draft", "2 of Oak Compendium's conclusions")
+
+      view |> element("#section-draft button", "draft from traits") |> render_click()
+      assert_push_event(view, "section:insert", %{section: id, text: text})
+      assert id == ctx.section.id
+
+      # The navigator's order is the read model's to test; here, the lines.
+      assert text |> String.split("\n") |> Enum.sort() == ["Shape obovate.", "Vestiture hairy."]
+
+      cited = fn ->
+        Citations.list_for(%{claims: [], sections: [ctx.section.id]})
+        |> Map.get({:section, ctx.section.id}, [])
+        |> Enum.map(& &1.cited_claim_id)
+        |> Enum.sort()
+      end
+
+      assert cited.() == Enum.sort([conclusion.id, ctx.conclusion.id])
+      assert Sections.get_section(ctx.section.id).agent_text
+      assert has_element?(view, "#sections-list", "agent ⚠")
+
+      view |> element("#section-draft button") |> render_click()
+      assert_push_event(view, "section:insert", %{text: ^text})
+      assert cited.() == Enum.sort([conclusion.id, ctx.conclusion.id])
+    end
+
+    test "with no conclusions on the kind's traits, there is nothing to draft", ctx do
+      bark = section_fixture(species_id: ctx.species.id, kind: "bark")
+      {:ok, view, _html} = write(ctx, section: bark.id)
+
+      assert has_element?(view, "#section-draft", "no conclusions to draft from yet")
+      refute has_element?(view, "#section-draft button")
+
+      render_click(view, "w:section_draft", %{"section" => bark.id})
+      assert has_element?(view, "[data-field-error=draft]", "no conclusions to draft from yet")
+      refute_push_event(view, "section:insert", %{})
+      refute Sections.get_section(bark.id).agent_text
+    end
+
+    test "notes and range have no draft from traits", ctx do
+      for kind <- ~w(notes range) do
+        section = section_fixture(species_id: ctx.species.id, kind: kind)
+        {:ok, view, _html} = write(ctx, section: section.id)
+        assert has_element?(view, "#section-editor h2", Kinds.label(kind))
+        refute has_element?(view, "#section-draft")
+      end
+    end
+  end
+
   describe "the pinboard" do
     test "resolves this species' pins and drops the rest", ctx do
       other = claim_fixture(value_as_written: "elsewhere")

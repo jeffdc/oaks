@@ -28,7 +28,9 @@ defmodule OaksWeb.Workbench.Writing do
   A value from the fact sheet inserts into the open section's text at the
   cursor (`"w:section_insert"`, a write: the section cites the claim): the
   text goes to the browser as `"section:insert"`, where the textarea's
-  `SectionText` hook puts it in and saves it as typing.
+  `SectionText` hook puts it in and saves it as typing. A draft from
+  traits (`"w:section_draft"`) goes in the same way, its conclusions cited
+  and the section flagged agent text.
 
   A section's text saves on change, debounced like the trait editor's
   fields, under an optimistic lock (`Oaks.Sections.update_text/4`). The
@@ -330,6 +332,24 @@ defmodule OaksWeb.Workbench.Writing do
     end
   end
 
+  # A draft from traits at the cursor, by the same way as an insert: the
+  # section cites each line's conclusion (once) and is flagged agent text.
+  def handle_write("w:section_draft", %{"section" => id}, socket) do
+    with {:ok, section} <- section_here(socket, id),
+         [_ | _] = lines <- View.draft(socket.assigns.workspace, section.kind),
+         {:ok, _section} <-
+           socket
+           |> scope()
+           |> Editing.draft_section(section.id, Enum.map(lines, & &1.claim_id))
+           |> Writes.errors() do
+      text = Enum.map_join(lines, "\n", & &1.line)
+      {:ok, push_event(socket, "section:insert", %{section: section.id, text: text})}
+    else
+      [] -> {:error, :draft, "no conclusions to draft from yet"}
+      error -> error
+    end
+  end
+
   def handle_write("w:cite", %{"target" => "section:" <> id} = params, socket) do
     with {:ok, section} <- section_here(socket, id),
          {:ok, cited} <- Writes.cited(socket, params) do
@@ -511,6 +531,22 @@ defmodule OaksWeb.Workbench.Writing do
             class="w-full border border-ink-3/50 bg-white px-2 py-1.5 font-mono text-[13px] leading-relaxed"
           >{Phoenix.HTML.Form.normalize_value("textarea", @section.text)}</textarea>
           <.saved_state section={@section} save_error={@save_error} />
+          <p :if={@editor.drafts} id="section-draft" class="text-xs text-ink-3">
+            <%= if @editor.drafts > 0 do %>
+              <button
+                type="button"
+                phx-click="w:section_draft"
+                phx-value-section={@section.id}
+                class="text-pencil"
+              >
+                draft from traits
+              </button>
+              · {@editor.drafts} of Oak Compendium's conclusions, a line each, at the cursor, cited; marks the section agent text
+            <% else %>
+              draft from traits: no conclusions to draft from yet
+            <% end %>
+          </p>
+          <.field_error save_error={@save_error} field={:draft} />
           <p class="text-xs text-ink-3">
             Markdown.
             <OaksWeb.Workbench.Layouts.kbd>@</OaksWeb.Workbench.Layouts.kbd>

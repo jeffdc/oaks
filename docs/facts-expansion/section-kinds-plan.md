@@ -1,6 +1,6 @@
 # Section kinds
 
-Oak Compendium's prose sections get a fixed list of kinds, each tied to the traits it describes, so writing a section puts the right traits at hand. Planned with Jeff on 2026-12-10 from his preview of `workbench-2`. **Status:** steps 1 to 3 built (branches `section-kinds`, `section-sheet`); the list of kinds and their traits is for Jeff to review.
+Oak Compendium's prose sections get a fixed list of kinds, each tied to the traits it describes, so writing a section puts the right traits at hand. Planned with Jeff on 2026-12-10 from his preview of `workbench-2`. **Status:** steps 1 to 4 built (branches `section-kinds`, `section-sheet`); the list of kinds and their traits is for Jeff to review.
 
 **Why.** Writing a leaves section today shows every trait the species has, 40 rows and more, with the leaf traits somewhere in the middle; the hard-won trait information is there but not at hand. A section is open-ended (its label is its first tag, free text), so nothing ties it to the traits it describes.
 
@@ -73,6 +73,8 @@ As built in step 2: the heading reads "<kind label> traits", or "All traits" wit
 As built in step 3: "insert" sits beside cite and pin on the conclusion and on each source's claim in a row's details, only with a section open and only for a claim that says something (not a conclusion with no value yet). The trait's name is the character's own label (`characters.label`: "leaf length", "cup color", "lower surface: color"), not the navigator's path title; labels already name their part and none repeats across the vocabulary as of 2026-12-10. The value is the text the list shows for the claim, on one line. The server cites the claim (once: citing it again makes no second citation) and sends the text to the textarea's `SectionText` hook, which puts it in at the cursor or over the selection, leaves the cursor after it and saves it through the same debounced change as typing, under the same lock. No space is added around it.
 
 **Draft from traits.** A button on a section assembles its kind's conclusions, in navigator order, into starter text (one line per trait: "Leaf length 10–20 cm."), inserted at the cursor, each line's claim cited. Only conclusions, not sources' claims. Generated words are not Jeff's, so a draft sets the section's "agent text" flag until he marks it reworked.
+
+As built in step 4: "draft from traits" sits under the section's text, with how many conclusions it would draft, for the kinds with traits of their own (not notes, range or overview); with none to draft from it says "no conclusions to draft from yet" instead. A line is the step 3 insert text with its first letter capitalized and a period unless it ends with one; a conclusion with no value yet is left out. The lines go in at the cursor through the same insert as step 3, and in one transaction the section cites each line's conclusion (once) and is flagged agent text (`Editing.draft_section/3`). A second draft inserts the lines again and cites nothing new.
 
 ## Steps
 

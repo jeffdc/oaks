@@ -95,6 +95,35 @@ defmodule Oaks.Workbench.Editing do
          do: Repo.transact(fn -> cite_into(scope, target, cited) end)
   end
 
+  @doc """
+  A draft from traits into a section (docs/facts-expansion/
+  section-kinds-plan.md, "Draft from traits"), in one transaction: the
+  section cites each of `claim_ids` (once: a claim it cites already isn't
+  cited again) and is flagged agent text, since the drafted words aren't
+  Jeff's. The text itself goes in at the browser's cursor and saves as
+  typing.
+  """
+  @spec draft_section(Scope.t() | nil, integer(), [integer()]) ::
+          {:ok, Section.t()} | {:error, Citations.write_error() | Sections.write_error()}
+  def draft_section(scope, section_id, claim_ids) do
+    with :ok <- Scope.require_editor(scope),
+         do: Repo.transact(fn -> draft_into(scope, section_id, claim_ids) end)
+  end
+
+  defp draft_into(scope, section_id, claim_ids) do
+    claim_ids
+    |> Enum.reduce_while(:ok, fn id, :ok ->
+      case cite_into(scope, {:section, section_id}, {:claim, id}) do
+        {:ok, _citation} -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
+    |> case do
+      :ok -> Sections.set_agent_text(scope, section_id, true)
+      error -> error
+    end
+  end
+
   defp cite_into(scope, target, cited) do
     with {:ok, citer} <- citer(scope, target),
          do: Citations.create_citation(scope, Map.merge(citer, cited_attrs(cited)))

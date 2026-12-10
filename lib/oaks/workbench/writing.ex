@@ -114,7 +114,9 @@ defmodule Oaks.Workbench.Writing do
 
   @doc """
   The open section's editor, or nil when `section_id` isn't one of the
-  workspace's: its list item, how it came in, and its citations as chips.
+  workspace's: its list item, how it came in, its citations as chips, and
+  how many lines a draft from traits would make (`draft/2`; nil for a kind
+  that doesn't draft, or a taxon's).
   """
   @spec section_editor(map(), integer() | nil) :: map() | nil
   def section_editor(workspace, section_id) do
@@ -130,7 +132,11 @@ defmodule Oaks.Workbench.Writing do
         |> Map.merge(%{
           target: "section:#{section.id}",
           provenance: provenance_label(section.provenance),
-          chips: Traits.citation_chips(workspace, citations)
+          chips: Traits.citation_chips(workspace, citations),
+          drafts:
+            if(Map.has_key?(workspace, :claims) and drafts?(section.kind),
+              do: length(draft(workspace, section.kind))
+            )
         })
     end
   end
@@ -271,6 +277,53 @@ defmodule Oaks.Workbench.Writing do
     else
       _ -> nil
     end
+  end
+
+  @doc """
+  A draft from traits for a section of kind `key` (docs/facts-expansion/
+  section-kinds-plan.md, "Draft from traits"): one line per Oak
+  Compendium conclusion with a value on the kind's traits, in the
+  navigator's order (`draft_line/1`), each with the claim it cites. Only
+  conclusions, never sources' claims; none for a kind with no traits of
+  its own to draft from (notes, which has every trait, range and
+  overview).
+  """
+  @spec draft(map(), Kinds.key()) :: [%{claim_id: integer(), line: String.t()}]
+  def draft(workspace, key) do
+    if Map.has_key?(workspace, :claims) and drafts?(key) do
+      for %{conclusion: %{} = conclusion} = row <- fact_sheet(workspace, key).rows,
+          text = insert_text(row.label, conclusion),
+          text != nil,
+          do: %{claim_id: conclusion.claim.id, line: draft_line(text)}
+    else
+      []
+    end
+  end
+
+  # Whether a kind drafts from traits: it narrows the fact sheet to some.
+  defp drafts?(key) do
+    case sheet_kind(key) do
+      %{traits: %{parts: [], characters: []}} -> false
+      kind -> kind != nil
+    end
+  end
+
+  @doc """
+  A line of a draft from traits: an inserted trait and value
+  (`insert_text/2`) as a sentence, its first letter capitalized, ending
+  with a period unless it has one.
+
+      iex> Oaks.Workbench.Writing.draft_line("leaf length 10–20 cm")
+      "Leaf length 10–20 cm."
+
+      iex> Oaks.Workbench.Writing.draft_line("habitat dry ridges, rocky slopes.")
+      "Habitat dry ridges, rocky slopes."
+  """
+  @spec draft_line(String.t()) :: String.t()
+  def draft_line(text) do
+    {first, rest} = String.split_at(text, 1)
+    line = String.upcase(first) <> rest
+    if String.ends_with?(line, "."), do: line, else: line <> "."
   end
 
   @doc """
