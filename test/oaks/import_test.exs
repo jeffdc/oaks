@@ -1557,6 +1557,35 @@ defmodule Oaks.ImportTest do
                })
     end
 
+    test "a new text moves the lock on, so a tab that loaded the old text can't save over it",
+         ctx do
+      n = System.unique_integer([:positive])
+      apply!(sections_body(n, ctx))
+      [loaded] = Sections.list_for({:species, ctx.species.id})
+      find = %{"$find" => %{"external_key" => "site-2026-11:species:#{n}:leaves"}}
+
+      apply!(%{"sections" => [Map.put(find, "agent_text", false)]})
+      assert [%Section{lock_version: same}] = Sections.list_for({:species, ctx.species.id})
+      assert same == loaded.lock_version
+
+      {report, _digest} = dry_run!(%{"sections" => [Map.put(find, "text", "Imported.")]})
+      # The report says so.
+      assert [%{changes: %{"lock_version" => %{"from" => from, "to" => to}}}] = report.records
+      assert {from, to} == {loaded.lock_version, loaded.lock_version + 1}
+
+      apply!(%{"sections" => [Map.put(find, "text", "Imported.")]})
+
+      assert {:error, :stale} =
+               Sections.update_text(
+                 editor_scope_fixture(),
+                 loaded.id,
+                 "Typed.",
+                 loaded.lock_version
+               )
+
+      assert [%Section{text: "Imported."}] = Sections.list_for({:species, ctx.species.id})
+    end
+
     test "a section's rules are record errors: one subject, Oak Compendium's only, a kind of its subject's",
          ctx do
       body = %{
