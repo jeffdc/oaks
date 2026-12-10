@@ -68,7 +68,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
        editor: nil,
        claim_editor: nil,
        editing_claim: nil,
-       term_offer: nil,
+       picker: nil,
        warning: nil,
        record_options: nil,
        properties: nil,
@@ -99,7 +99,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
        escape_path: !writing && selection && Paths.species_path(name, nil),
        peek: nil,
        material_limit: 100,
-       term_offer: nil,
+       picker: nil,
        confirm: nil,
        editing_claim: nil,
        cite_picker: nil,
@@ -340,8 +340,9 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     {:noreply, socket |> assign(editing_claim: id, confirm: nil) |> derive()}
   end
 
-  def handle_event("wb:term_offer_cancel", _params, socket),
-    do: {:noreply, assign(socket, :term_offer, nil)}
+  # The term and tag pickers' own events (`TraitEditor.handle_picker/3`).
+  def handle_event("wb:pick_" <> _ = event, params, socket),
+    do: {:noreply, TraitEditor.handle_picker(event, params, socket)}
 
   # The `w` key: the writing view, or back to the traits, keeping the
   # selection and the open section.
@@ -421,7 +422,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
           :if={@editor}
           editor={@editor}
           save_error={@save_error}
-          term_offer={@term_offer}
+          picker={@picker}
           confirm={@confirm}
           warning={@warning}
         />
@@ -443,7 +444,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
                 editor: @editor,
                 claim_editor: @claim_editor,
                 save_error: @save_error,
-                term_offer: @term_offer,
+                picker: @picker,
                 confirm: @confirm,
                 warning: @warning,
                 record_options: @record_options,
@@ -505,9 +506,6 @@ defmodule OaksWeb.Workbench.SpeciesLive do
           <Writing.pinboard pins={@pins} />
         </aside>
       </div>
-      <datalist id="value-tags">
-        <option :for={tag <- @value_tags} value={tag} />
-      </datalist>
       <Components.cite_picker :if={@cite_picker} picker={@cite_picker} target={@cite_picker.target} />
       <footer class="border-t border-rule bg-paper-2 px-3 py-1.5">
         <b>Problems</b> <span class="text-ink-3">none yet (step 5)</span>
@@ -1137,7 +1135,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       :if={@editing}
       claim_editor={@writing.claim_editor}
       save_error={@writing.save_error}
-      term_offer={@writing.term_offer}
+      picker={@writing.picker}
       confirm={@writing.confirm}
       warning={@writing.warning}
     />

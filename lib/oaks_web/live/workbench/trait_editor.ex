@@ -45,24 +45,26 @@ defmodule OaksWeb.Workbench.TraitEditor do
   species page in `socket`, whose scope the gate has checked.
   """
   @spec handle_write(String.t(), map(), Phoenix.LiveView.Socket.t()) :: result()
-  def handle_write("w:term", %{"target" => target, "term" => name}, socket) do
+  # Enter in a term picker: the highlighted term, or when that is the new
+  # one, the offer to add it, never the new term itself.
+  def handle_write("w:term", %{"target" => target, "term" => name} = params, socket) do
     with {:ok, row} <- target_row(socket, target) do
-      name = String.trim(name)
       terms = Vocabulary.list_terms(row.item.property_id)
 
-      case Enum.find(terms, &(String.downcase(&1.name) == String.downcase(name))) do
-        nil when name == "" ->
-          {:error, :term, "type a term"}
+      case picked(socket, params["picker"], terms, name) do
+        nil -> {:error, :term, "type a term"}
+        {:new, name} -> {:ok, offer(socket, params["picker"], name, terms)}
+        term -> add_term(socket, target, term)
+      end
+    end
+  end
 
-        nil ->
-          {:ok, assign(socket, :term_offer, %{target: target, name: name})}
-
-        term ->
-          on_claim(
-            socket,
-            target,
-            &Claims.add_value(scope(socket), &1.id, term_value(term), opts(socket))
-          )
+  # A term clicked in a picker's offer.
+  def handle_write("w:term_pick", %{"target" => target, "term_id" => id}, socket) do
+    with {:ok, row} <- target_row(socket, target) do
+      case Enum.find(Vocabulary.list_terms(row.item.property_id), &(to_string(&1.id) == id)) do
+        nil -> {:error, :term, "isn't a term of this property"}
+        term -> add_term(socket, target, term)
       end
     end
   end
@@ -70,13 +72,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
   def handle_write("w:term_add", %{"target" => target, "name" => name}, socket) do
     with {:ok, row} <- target_row(socket, target),
          {:ok, term} <- Vocabulary.add_term(scope(socket), row.item.property_id, name) do
-      socket = assign(socket, :term_offer, nil)
-
-      on_claim(
-        socket,
-        target,
-        &Claims.add_value(scope(socket), &1.id, term_value(term), opts(socket))
-      )
+      add_term(socket, target, term)
     end
     |> errors()
   end
@@ -127,9 +123,18 @@ defmodule OaksWeb.Workbench.TraitEditor do
          do: done(socket, Claims.remove_value(scope(socket), value.id))
   end
 
-  def handle_write("w:tag_add", %{"value_id" => id, "value" => tag}, socket) do
-    with {:ok, value} <- value_here(socket, id),
-         do: done(socket, Claims.add_tag(scope(socket), value.id, tag))
+  # Enter in a tag picker: the highlighted tag, or the new one, offered
+  # first when tags close to it exist; a click (`pick`) adds what it names.
+  def handle_write("w:tag_add", %{"value_id" => id, "value" => text} = params, socket) do
+    with {:ok, value} <- value_here(socket, id) do
+      tags = socket.assigns.value_tags
+
+      case tag_picked(socket, params, tags, text) do
+        nil -> {:ok, socket}
+        {:new, text} -> new_tag(socket, value, text, tags, params["picker"])
+        tag -> add_tag(socket, value, tag)
+      end
+    end
   end
 
   def handle_write("w:tag_remove", %{"tag" => id}, socket) do
@@ -330,6 +335,31 @@ defmodule OaksWeb.Workbench.TraitEditor do
 
   defp term_value(term), do: %{kind: "term", term_id: term.id}
 
+  defp add_term(socket, target, term) do
+    with {:ok, socket} <-
+           on_claim(
+             socket,
+             target,
+             &Claims.add_value(scope(socket), &1.id, term_value(term), opts(socket))
+           ),
+         do: {:ok, clear_picker(socket)}
+  end
+
+  defp tag_picked(_socket, %{"pick" => _}, _tags, text), do: text
+  defp tag_picked(socket, params, tags, text), do: picked(socket, params["picker"], tags, text)
+
+  # A new tag is added straight away unless tags close to it exist.
+  defp new_tag(socket, value, text, tags, picker) do
+    if Vocabulary.similar_names(tags, text) == [],
+      do: add_tag(socket, value, text),
+      else: {:ok, offer(socket, picker, text, tags)}
+  end
+
+  defp add_tag(socket, value, tag) do
+    with {:ok, socket} <- done(socket, Claims.add_tag(scope(socket), value.id, tag)),
+         do: {:ok, clear_picker(socket)}
+  end
+
   # A measure field's values: none when it is emptied, else the measure it
   # reads as, or why it doesn't.
   defp measure_values(_row, ""), do: {:ok, []}
@@ -367,6 +397,123 @@ defmodule OaksWeb.Workbench.TraitEditor do
   defp scope(socket), do: socket.assigns.current_scope
   defp opts(socket), do: Editing.value_opts(socket.assigns.workspace.species.id)
 
+  # -- Pickers --
+
+  @typedoc """
+  The term or tag picker being typed in (the page's `picker`): its input's
+  id, what is typed, the options it matches (`Oaks.Vocabulary.match_names/2`:
+  terms or tags, then `{:new, text}` unless one equals it), the highlighted
+  one, whether they show, and, once Jeff picks the new one, the offer to
+  add it, with the names close to it (`Oaks.Vocabulary.similar_names/3`)
+  to pick instead.
+  """
+  @type picker :: %{
+          id: String.t(),
+          query: String.t(),
+          options: [option()],
+          cursor: non_neg_integer(),
+          open: boolean(),
+          offer: nil | %{name: String.t(), similar: [Vocabulary.Term.t() | String.t()]}
+        }
+  @type option :: Vocabulary.Term.t() | String.t() | {:new, String.t()}
+
+  @doc """
+  Handles a picker's own events, which write nothing: `wb:pick_query` (what
+  is typed changed: its options again, the first highlighted),
+  `wb:pick_move` (`by` one, the arrow keys, or `to` one, a click before its
+  Enter), `wb:pick_close` (Esc or leaving the input: the options hide,
+  and Enter still picks the highlighted one) and `wb:pick_cancel` (the offer's
+  Cancel: all of it goes).
+  """
+  @spec handle_picker(String.t(), map(), Phoenix.LiveView.Socket.t()) ::
+          Phoenix.LiveView.Socket.t()
+  def handle_picker("wb:pick_query", %{"picker" => id} = params, socket) do
+    text = String.trim(params["term"] || params["value"] || "")
+
+    case picker_names(socket, params) do
+      {:ok, names} ->
+        assign(socket, :picker, %{
+          id: id,
+          query: text,
+          options: options(names, text),
+          cursor: 0,
+          open: true,
+          offer: nil
+        })
+
+      _error ->
+        socket
+    end
+  end
+
+  def handle_picker("wb:pick_move", %{"picker" => id} = params, socket) do
+    case socket.assigns.picker do
+      %{id: ^id, options: [_ | _] = options, cursor: cursor} = picker ->
+        to = Params.int(params["to"]) || cursor + (Params.int(params["by"]) || 0)
+
+        cursor = to |> max(0) |> min(length(options) - 1)
+        assign(socket, :picker, %{picker | cursor: cursor, open: true})
+
+      _other ->
+        socket
+    end
+  end
+
+  def handle_picker("wb:pick_close", _params, socket) do
+    case socket.assigns.picker do
+      %{} = picker -> assign(socket, :picker, %{picker | open: false})
+      nil -> socket
+    end
+  end
+
+  def handle_picker("wb:pick_cancel", _params, socket), do: assign(socket, :picker, nil)
+
+  defp picker_names(socket, %{"kind" => "term", "target" => target}) do
+    with {:ok, row} <- target_row(socket, target),
+         do: {:ok, Vocabulary.list_terms(row.item.property_id)}
+  end
+
+  defp picker_names(socket, %{"kind" => "tag"}), do: {:ok, socket.assigns.value_tags}
+  defp picker_names(_socket, _params), do: :error
+
+  defp options(_names, ""), do: []
+
+  defp options(names, text) do
+    matches = Vocabulary.match_names(names, text)
+
+    if Enum.any?(matches, &Vocabulary.same_name?(&1, text)),
+      do: matches,
+      else: matches ++ [{:new, text}]
+  end
+
+  # What Enter picks: the highlighted option when the picker shows what was
+  # sent, else the first that matches it (a debounced change not yet in).
+  defp picked(socket, id, names, text) do
+    text = String.trim(text)
+
+    {options, cursor} =
+      case socket.assigns.picker do
+        %{id: ^id, query: ^text, options: options, cursor: cursor} -> {options, cursor}
+        _other -> {options(names, text), 0}
+      end
+
+    Enum.at(options, cursor)
+  end
+
+  defp offer(socket, id, name, names) do
+    assign(socket, :picker, %{
+      id: id,
+      query: name,
+      options: [],
+      cursor: 0,
+      open: false,
+      offer: %{name: name, similar: Vocabulary.similar_names(names, name)}
+    })
+  end
+
+  # After a pick: the picker closes and its input empties.
+  defp clear_picker(socket), do: assign(socket, :picker, nil)
+
   @doc "The editor's read model for a character row (`Oaks.Workbench.Traits.editor/2`)."
   defdelegate editor(workspace, row), to: Traits
 
@@ -389,7 +536,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
   """
   attr :editor, :map, required: true
   attr :save_error, :map, required: true
-  attr :term_offer, :map, default: nil
+  attr :picker, :map, default: nil, doc: "the term or tag picker typed in (`picker/0`)"
   attr :confirm, :any, default: nil
   attr :warning, :map, default: nil, doc: "the delete warning, while confirming"
 
@@ -425,7 +572,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
       <.values_editor
         editor={@editor}
         save_error={@save_error}
-        term_offer={@term_offer}
+        picker={@picker}
         confirm={@confirm}
         first
       />
@@ -554,7 +701,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
   """
   attr :editor, :map, required: true
   attr :save_error, :map, required: true
-  attr :term_offer, :map, default: nil
+  attr :picker, :map, default: nil, doc: "the term or tag picker typed in (`picker/0`)"
   attr :confirm, :any, default: nil
   attr :first, :boolean, default: false, doc: "its first field is the editor's (the e key)"
 
@@ -587,14 +734,14 @@ defmodule OaksWeb.Workbench.TraitEditor do
           >
             ×
           </button>
-          <.tags value={v.value} />
+          <.tags value={v.value} picker={@picker} />
         </li>
       </ul>
       <%= if !@relative? do %>
         <.term_picker
           :if={@editor.kind == "categorical"}
           editor={@editor}
-          term_offer={@term_offer}
+          picker={@picker}
           first={@first}
         />
         <.presence_buttons :if={@editor.kind == "presence"} editor={@editor} first={@first} />
@@ -614,8 +761,11 @@ defmodule OaksWeb.Workbench.TraitEditor do
   end
 
   attr :value, :map, required: true
+  attr :picker, :map, default: nil
 
   defp tags(assigns) do
+    assigns = assign(assigns, :id, "tag-input-#{assigns.value.id}")
+
     ~H"""
     <span class="ml-2">
       <span :for={tag <- @value.tags} class="mr-1 border border-rule px-1 text-xs" data-tag={tag.id}>
@@ -627,55 +777,181 @@ defmodule OaksWeb.Workbench.TraitEditor do
           aria-label={"Remove the tag #{tag.tag}"}
         >×</button>
       </span>
-      <input
-        type="text"
-        id={"tag-input-#{@value.id}"}
-        phx-hook="TagInput"
-        data-add-event="w:tag_add"
-        data-params={Jason.encode!(%{value_id: @value.id})}
-        data-tag-input
-        list="value-tags"
-        placeholder="# tag"
-        class="w-24 border border-ink-3/40 bg-white px-1 text-xs"
-      />
+      <form
+        id={"tag-picker-#{@value.id}"}
+        phx-change="wb:pick_query"
+        phx-submit="w:tag_add"
+        class="inline-block"
+      >
+        <input type="hidden" name="kind" value="tag" />
+        <input type="hidden" name="picker" value={@id} />
+        <input type="hidden" name="value_id" value={@value.id} />
+        <.picker_field
+          id={@id}
+          name="value"
+          picker={@picker}
+          noun="tag"
+          placeholder="# tag"
+          class="w-24 border border-ink-3/40 bg-white px-1 text-xs"
+          data-tag-input
+          data-comma-picks
+        />
+      </form>
+      <span
+        :if={@picker && @picker.id == @id && @picker.offer}
+        id="tag-offer"
+        class="mt-1 block text-xs"
+      >
+        <span :if={@picker.offer.similar != []} class="text-ink-2">
+          Close to it:
+          <button
+            :for={tag <- @picker.offer.similar}
+            type="button"
+            phx-click="w:tag_add"
+            phx-value-value_id={@value.id}
+            phx-value-value={tag}
+            phx-value-pick="true"
+            class="ml-1 border border-ink-3/50 bg-white px-1"
+          >
+            {tag}
+          </button>
+        </span>
+        <button
+          type="button"
+          phx-click="w:tag_add"
+          phx-value-value_id={@value.id}
+          phx-value-value={@picker.offer.name}
+          phx-value-pick="true"
+          class="ml-2 text-pencil underline"
+        >
+          Add the tag '{@picker.offer.name}' anyway
+        </button>
+        <button type="button" phx-click="wb:pick_cancel" class="ml-2 text-ink-3">Cancel</button>
+      </span>
     </span>
     """
   end
 
   attr :editor, :map, required: true
-  attr :term_offer, :map, default: nil
+  attr :picker, :map, default: nil
   attr :first, :boolean, default: false
 
   defp term_picker(assigns) do
+    assigns = assign(assigns, :id, "term-input-#{assigns.editor.dom_id}")
+
     ~H"""
-    <form id={"term-picker-#{@editor.dom_id}"} phx-submit="w:term" class="mt-1">
+    <form
+      id={"term-picker-#{@editor.dom_id}"}
+      phx-change="wb:pick_query"
+      phx-submit="w:term"
+      class="mt-1"
+    >
+      <input type="hidden" name="kind" value="term" />
+      <input type="hidden" name="picker" value={@id} />
       <input type="hidden" name="target" value={@editor.target} />
+      <.picker_field
+        id={@id}
+        name="term"
+        picker={@picker}
+        noun="term"
+        placeholder={"a term of #{@editor.character.property.name}: type to find one"}
+        class="w-64 border border-ink-3/50 bg-white px-1.5"
+        data-editor-first={@first}
+      />
+    </form>
+    <div :if={@picker && @picker.id == @id && @picker.offer} class="mt-1" id="term-offer">
+      <p :if={@picker.offer.similar != []} class="text-ink-2">
+        Close to it:
+        <button
+          :for={term <- @picker.offer.similar}
+          type="button"
+          phx-click="w:term_pick"
+          phx-value-target={@editor.target}
+          phx-value-term_id={term.id}
+          class="ml-1 border border-ink-3/50 bg-white px-1.5"
+        >
+          {term.name}
+        </button>
+      </p>
+      <p>
+        <button
+          type="button"
+          phx-click="w:term_add"
+          phx-value-target={@editor.target}
+          phx-value-name={@picker.offer.name}
+          class="text-pencil underline"
+        >
+          Add '{@picker.offer.name}'{if @picker.offer.similar != [], do: " anyway"} to {@editor.character.property.name}'s terms
+        </button>
+        <span class="text-ink-3">(offered on every character of that property)</span>
+        <button type="button" phx-click="wb:pick_cancel" class="ml-2 text-ink-3">Cancel</button>
+      </p>
+    </div>
+    """
+  end
+
+  # A picker's input and, while it is the one typed in, the options it
+  # matches (the `Picker` hook: arrows move, Enter or a click picks, Esc
+  # closes). Picking the new one offers it rather than adding it.
+  attr :id, :string, required: true
+  attr :name, :string, required: true
+  attr :picker, :map, default: nil
+  attr :noun, :string, required: true
+  attr :placeholder, :string, required: true
+  attr :class, :string, required: true
+  attr :rest, :global
+
+  defp picker_field(assigns) do
+    assigns =
+      assign(
+        assigns,
+        :open,
+        assigns.picker && assigns.picker.id == assigns.id && assigns.picker.open &&
+          assigns.picker.options != []
+      )
+
+    ~H"""
+    <span id={"#{@id}-box"} phx-hook="Picker" class="relative inline-block">
       <input
         type="text"
-        name="term"
-        list={"terms-#{@editor.dom_id}"}
+        id={@id}
+        name={@name}
+        value={@picker && @picker.id == @id && @picker.query}
         autocomplete="off"
-        placeholder={"a term of #{@editor.character.property.name}, Enter adds it"}
-        data-editor-first={@first}
-        class="w-64 border border-ink-3/50 bg-white px-1.5"
+        spellcheck="false"
+        role="combobox"
+        aria-expanded={to_string(@open)}
+        aria-controls={"#{@id}-options"}
+        phx-debounce="120"
+        placeholder={@placeholder}
+        data-picker-input
+        class={@class}
+        {@rest}
       />
-      <datalist id={"terms-#{@editor.dom_id}"}>
-        <option :for={term <- @editor.terms} value={term.name} />
-      </datalist>
-    </form>
-    <p :if={@term_offer && @term_offer.target == @editor.target} class="mt-1" id="term-offer">
-      <button
-        type="button"
-        phx-click="w:term_add"
-        phx-value-target={@editor.target}
-        phx-value-name={@term_offer.name}
-        class="text-pencil underline"
+      <ul
+        :if={@open}
+        id={"#{@id}-options"}
+        role="listbox"
+        class="absolute top-full left-0 z-20 mt-0.5 max-h-64 min-w-full overflow-y-auto border border-ink-3/50 bg-white text-sm shadow"
       >
-        Add '{@term_offer.name}' to {@editor.character.property.name}'s terms
-      </button>
-      <span class="text-ink-3">(offered on every character of that property)</span>
-      <button type="button" phx-click="wb:term_offer_cancel" class="ml-2 text-ink-3">Cancel</button>
-    </p>
+        <li
+          :for={{option, i} <- Enum.with_index(@picker.options)}
+          role="option"
+          data-index={i}
+          aria-selected={to_string(i == @picker.cursor)}
+          class="cursor-pointer whitespace-nowrap px-1.5 py-0.5 aria-selected:bg-pencil/15"
+        >
+          <%= case option do %>
+            <% {:new, text} -> %>
+              <span class="text-pencil">Add '{text}' as a new {@noun}…</span>
+            <% %{name: name} -> %>
+              {name}
+            <% tag -> %>
+              {tag}
+          <% end %>
+        </li>
+      </ul>
+    </span>
     """
   end
 
@@ -900,7 +1176,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
   """
   attr :claim_editor, :map, required: true
   attr :save_error, :map, required: true
-  attr :term_offer, :map, default: nil
+  attr :picker, :map, default: nil, doc: "the term or tag picker typed in (`picker/0`)"
   attr :confirm, :any, default: nil
   attr :warning, :map, default: nil
 
@@ -971,7 +1247,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
       <.values_editor
         editor={@claim_editor}
         save_error={@save_error}
-        term_offer={@term_offer}
+        picker={@picker}
         confirm={@confirm}
       />
       <p class="mt-1">

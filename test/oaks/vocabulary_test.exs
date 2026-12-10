@@ -286,6 +286,43 @@ defmodule Oaks.VocabularyTest do
 
       assert {:error, :unauthorized} = Vocabulary.add_term(nil, property.id, "hairy")
     end
+
+    test "match_names/2 finds every word anywhere, the equal one first, then by start" do
+      names = [
+        "acidic soil",
+        "dry upland",
+        "dry",
+        "moist soil",
+        "sandy",
+        "dry soil",
+        "gray-brown"
+      ]
+
+      assert ["dry", "dry upland", "dry soil"] == Vocabulary.match_names(names, " DRY ")
+      assert ["acidic soil", "moist soil", "dry soil"] == Vocabulary.match_names(names, "soil")
+      assert ["dry soil"] == Vocabulary.match_names(names, "soil dr")
+      assert ["dry upland", "sandy"] == Vocabulary.match_names(names, "and")
+      assert ["gray-brown"] == Vocabulary.match_names(names, "gray brown")
+      assert [] == Vocabulary.match_names(names, "  ")
+
+      property = property_fixture()
+      term = term_fixture(property_id: property.id, name: "Glabrous", position: 0)
+      assert [term] == Vocabulary.match_names([term], "glab")
+    end
+
+    test "similar_names/3 offers close ones, the most alike first, never the equal one" do
+      names = ["dry", "dry upland", "acidic soil", "sandy", "dry soil", "rocky"]
+
+      assert ["dry soil", "dry", "dry upland", "acidic soil"] ==
+               Vocabulary.similar_names(names, "dry soils")
+
+      assert ["acidic soil", "dry soil"] == Vocabulary.similar_names(names, "soil")
+      assert ["rocky"] == Vocabulary.similar_names(names, "rockey")
+      assert [] == Vocabulary.similar_names(names, "Sandy")
+      assert ["dry soil"] == Vocabulary.similar_names(names, "dry soils", 1)
+      assert Vocabulary.same_name?("Well-drained  soil", "well drained soil")
+      refute Vocabulary.same_name?("dry soil", "dry soils")
+    end
   end
 
   describe "editing parts and characters from the workbench" do
