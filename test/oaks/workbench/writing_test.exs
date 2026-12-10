@@ -98,6 +98,64 @@ defmodule Oaks.Workbench.WritingTest do
     end
   end
 
+  describe "the fact sheet, narrowed to a section's kind" do
+    setup ctx do
+      plant = part_fixture(key: "plant", name: "plant", position: 2)
+      fall = character_fixture(key: "plant.fall-color", label: "fall color", part_id: plant.id)
+      character_fixture(key: "plant.height", label: "height", part_id: plant.id, position: 1)
+
+      conclusion_fixture(species_id: ctx.species.id, character_id: ctx.shape.id)
+
+      for character <- [ctx.shape, ctx.color, fall],
+          do:
+            claim_fixture(
+              source_id: ctx.flora.id,
+              species_id: ctx.species.id,
+              character_id: character.id
+            )
+
+      :ok
+    end
+
+    test "lists every trait of the kind in the navigator's order, those with nothing too", ctx do
+      sheet = Writing.fact_sheet(workspace(ctx), "leaves")
+
+      assert sheet.kind.key == "leaves"
+      assert Enum.map(sheet.rows, & &1.key) == ~w(leaf.shape leaf.lobes plant.fall-color)
+      assert [%{empty: false}, %{empty: true, conclusion: nil, sources: []}, _fall] = sheet.rows
+      assert sheet.empty == 1
+    end
+
+    test "with no kind, or notes, every character with a claim, as before", ctx do
+      ws = workspace(ctx)
+      all = Writing.fact_sheet(ws)
+
+      assert all.kind == nil
+      assert Enum.map(all.rows, & &1.key) == ~w(leaf.shape bark.color plant.fall-color)
+      assert Enum.all?(all.rows, &(!&1.empty))
+      assert all.empty == Enum.count(ws.outline, &(&1.type == :character)) - 3
+      assert Writing.fact_sheet(ws, "notes") == all
+    end
+
+    test "range and overview have no traits", ctx do
+      ws = workspace(ctx)
+
+      for kind <- ~w(range overview) do
+        assert %{rows: [], empty: 0, kind: %{key: ^kind}} = Writing.fact_sheet(ws, kind)
+      end
+    end
+
+    test "the filter and mine work within the kind", ctx do
+      %{rows: rows} = Writing.fact_sheet(workspace(ctx), "leaves")
+      keys = &Enum.map(Writing.filter_sheet(rows, &1, &2), fn row -> row.key end)
+
+      assert keys.("", :mine) == ["leaf.shape"]
+      assert keys.("lobes", :all) == ["leaf.lobes"]
+      assert keys.("color", :all) == ["plant.fall-color"]
+      assert keys.("bark", :all) == []
+    end
+  end
+
   describe "sections" do
     test "the list in the kinds' order: label, first line and citation count; the editor's chips",
          ctx do

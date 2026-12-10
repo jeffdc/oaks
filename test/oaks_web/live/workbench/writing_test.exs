@@ -208,8 +208,8 @@ defmodule OaksWeb.Workbench.WritingTest do
     end
 
     test "a material item's text added to the section of its trait's kind, citing it", ctx do
+      # Narrowed to Leaves, the fact sheet's rows show open.
       {:ok, view, _html} = write(ctx)
-      render_hook(view, "wb:sheet_toggle", %{"key" => "leaf.shape"})
       add = ~s|#fact-sheet [data-material="#{ctx.material.external_key}"] [data-add-to-section]|
 
       # Placed at leaf.shape, it is offered to Leaves first.
@@ -330,9 +330,8 @@ defmodule OaksWeb.Workbench.WritingTest do
       refute has_element?(view, ~s|#fact-sheet [data-sheet-row="leaf.vestiture"]|)
     end
 
-    test "a row opens in place to its sources, material and actions", ctx do
+    test "narrowed to a kind, a row shows open: its sources, material and actions", ctx do
       {:ok, view, _html} = write(ctx)
-      view |> element(~s|[data-sheet-row="leaf.shape"] button|) |> render_click()
 
       details = ~s|#fact-sheet [data-sheet-details="leaf.shape"]|
       assert has_element?(view, details, ctx.flora.name)
@@ -343,6 +342,120 @@ defmodule OaksWeb.Workbench.WritingTest do
                details <> ~s| a[href="/workbench/#{ctx.species.scientific_name}?c=leaf.shape"]|,
                "open in the trait editor"
              )
+    end
+  end
+
+  describe "the fact sheet, narrowed to the open section's kind" do
+    setup ctx do
+      leaf = Oaks.Vocabulary.get_part_by_key("leaf")
+      character_fixture(key: "leaf.lobes", label: "lobes", part_id: leaf.id, position: 5)
+      bark = part_fixture(key: "bark", name: "bark", position: 1)
+      color = character_fixture(key: "bark.color", label: "color", part_id: bark.id)
+
+      claim_fixture(
+        source_id: ctx.flora.id,
+        species_id: ctx.species.id,
+        character_id: color.id,
+        value_as_written: "gray"
+      )
+
+      :ok
+    end
+
+    defp sheet_row(view, key), do: has_element?(view, ~s|#fact-sheet [data-sheet-row="#{key}"]|)
+
+    defp details?(view, key),
+      do: has_element?(view, ~s|#fact-sheet [data-sheet-details="#{key}"]|)
+
+    test "shows the kind's traits, those with nothing too; all traits and back", ctx do
+      {:ok, view, _html} = write(ctx)
+
+      assert has_element?(view, "#fact-sheet-title", "Leaves traits")
+      assert has_element?(view, ~s|#fact-sheet-view [aria-pressed="true"]|, "Leaves traits")
+      assert sheet_row(view, "leaf.vestiture") and sheet_row(view, "leaf.shape")
+      refute sheet_row(view, "bark.color")
+
+      assert has_element?(
+               view,
+               ~s|[data-sheet-row="leaf.lobes"] a[href="/workbench/#{ctx.species.scientific_name}?c=leaf.lobes"]|,
+               "nothing yet"
+             )
+
+      refute details?(view, "leaf.lobes")
+      assert has_element?(view, "#fact-sheet", "1 characters have nothing yet.")
+
+      view |> element("#fact-sheet-view button", "all traits") |> render_click()
+      assert has_element?(view, "#fact-sheet-title", "All traits")
+      assert sheet_row(view, "bark.color")
+      refute sheet_row(view, "leaf.lobes")
+      refute details?(view, "leaf.shape")
+
+      view |> element("#fact-sheet-view button", "Leaves traits") |> render_click()
+      assert has_element?(view, "#fact-sheet-title", "Leaves traits")
+      refute sheet_row(view, "bark.color")
+    end
+
+    test "opening another section narrows it to that one's kind again", ctx do
+      bark = section_fixture(species_id: ctx.species.id, kind: "bark")
+      {:ok, view, _html} = write(ctx)
+
+      view |> element("#fact-sheet-view button", "all traits") |> render_click()
+
+      render_patch(
+        view,
+        Workbench.species_path(ctx.species.scientific_name, nil, write: true, section: bark.id)
+      )
+
+      assert has_element?(view, "#fact-sheet-title", "Bark traits")
+      assert sheet_row(view, "bark.color")
+      refute sheet_row(view, "leaf.shape")
+    end
+
+    test "a folded row stays folded through a write; the others stay open", ctx do
+      {:ok, view, _html} = write(ctx)
+
+      view |> element(~s|[data-sheet-row="leaf.shape"] button|) |> render_click()
+      refute details?(view, "leaf.shape")
+
+      text_form(view, ctx.section, "Leaves obovate.")
+      assert %{text: "Leaves obovate."} = Sections.get_section(ctx.section.id)
+      refute details?(view, "leaf.shape")
+      assert details?(view, "leaf.vestiture")
+
+      view |> element(~s|[data-sheet-row="leaf.shape"] button|) |> render_click()
+      assert details?(view, "leaf.shape")
+    end
+
+    test "the filter and mine work within the kind", ctx do
+      {:ok, view, _html} = write(ctx)
+
+      render_click(view, "wb:sheet_which", %{"which" => "mine"})
+      assert sheet_row(view, "leaf.vestiture")
+      refute sheet_row(view, "leaf.lobes") or sheet_row(view, "leaf.shape")
+
+      render_click(view, "wb:sheet_which", %{"which" => "all"})
+      view |> form("#fact-sheet-filter", %{"filter" => "lobes"}) |> render_change()
+      assert sheet_row(view, "leaf.lobes")
+      refute sheet_row(view, "leaf.shape")
+
+      view |> form("#fact-sheet-filter", %{"filter" => "gray"}) |> render_change()
+      assert has_element?(view, "#fact-sheet", "None match.")
+    end
+
+    test "notes shows every trait, with no switch; range none, with the switch", ctx do
+      notes = section_fixture(species_id: ctx.species.id, kind: "notes")
+      range = section_fixture(species_id: ctx.species.id, kind: "range")
+
+      {:ok, view, _html} = write(ctx, section: notes.id)
+      assert has_element?(view, "#fact-sheet-title", "Traits")
+      refute has_element?(view, "#fact-sheet-view")
+      assert sheet_row(view, "bark.color") and sheet_row(view, "leaf.shape")
+      refute sheet_row(view, "leaf.lobes")
+
+      {:ok, view, _html} = write(ctx, section: range.id)
+      assert has_element?(view, "#fact-sheet", "Geographic range has no traits.")
+      view |> element("#fact-sheet-view button", "all traits") |> render_click()
+      assert sheet_row(view, "bark.color")
     end
   end
 

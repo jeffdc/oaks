@@ -1,6 +1,6 @@
 # Section kinds
 
-Oak Compendium's prose sections get a fixed list of kinds, each tied to the traits it describes, so writing a section puts the right traits at hand. Planned with Jeff on 2026-12-10 from his preview of `workbench-2`. **Status:** step 1 built (branch `section-kinds`); the list of kinds and their traits is for Jeff to review.
+Oak Compendium's prose sections get a fixed list of kinds, each tied to the traits it describes, so writing a section puts the right traits at hand. Planned with Jeff on 2026-12-10 from his preview of `workbench-2`. **Status:** steps 1 and 2 built (branches `section-kinds`, `section-sheet`); the list of kinds and their traits is for Jeff to review.
 
 **Why.** Writing a leaves section today shows every trait the species has, 40 rows and more, with the leaf traits somewhere in the middle; the hard-won trait information is there but not at hand. A section is open-ended (its label is its first tag, free text), so nothing ties it to the traits it describes.
 
@@ -36,7 +36,7 @@ The starting list is the old site fields (`species_sources`' text columns), whic
 
 Jeff, 2026-12-10: phenology is a new kind, with leaf-out time and flowering time; trunk goes with growth habit; branch goes with twigs, so that kind is "Twigs and branches"; fall color goes with leaves; miscellaneous becomes Notes. Phenology's place in the order, and the "Twigs and branches" label, are for Jeff to confirm.
 
-**Every character belongs somewhere.** A test fails when a character is in no kind but `notes`: one under a mapped part never is, so only a new plant character needs a decision. As built in step 1, the test (`kinds_test.exs`) checks that each root part but plant, and each plant character the list names, is in exactly one kind besides `notes`; tests have no vocabulary of their own to read, so a new plant character in the data is not caught yet.
+**Every character belongs somewhere.** A test fails when a character is in no kind but `notes`: one under a mapped part never is, so only a new plant character needs a decision. As built in step 1, the test (`kinds_test.exs`) checks that each root part but plant, and each plant character the list names, is in exactly one kind besides `notes`; tests have no vocabulary of their own to read, so a new plant character in the data is not caught by it. As built in step 2, the workbench catches it instead: a character in no kind but `notes` (`Kinds.for_trait/1` is nil) is marked "in no section kind; only Notes" on the character block's fold, in the trait view.
 
 ## The data
 
@@ -65,6 +65,8 @@ Jeff, 2026-12-10: phenology is a new kind, with leaf-out time and flowering time
 - every trait of the kind is listed, including those with nothing yet, so the gaps show;
 - each row shows sources' values open, not folded;
 - the filter box and "mine / all sources" still work within it.
+
+As built in step 2: the heading reads "<kind label> traits", or "All traits" with the switch on all; the switch ("<kind label> traits / all traits") goes back to the kind's view whenever another section opens. `notes` doesn't narrow (it has every trait), so with it open the list is the unfiltered one, with no switch; `range` says it has no traits, with the switch. A trait with nothing yet reads "nothing yet", linked to the trait editor, and has nothing to unfold unless material is placed at it. Rows show open in the kind's view and folded in all traits', as before; each view keeps its own folds and opens through writes, and opening another section opens its rows again. With "mine", the traits with nothing yet hide like those with only sources' claims; the "n characters have nothing yet" line counts the kind's.
 
 **Insert at the cursor.** Each value in the trait list (Oak Compendium's conclusion, or a source's claim) can be inserted into the text where the cursor is, as the trait's name and value ("leaf length 10–20 cm", "leaf shape obovate; elliptic"; Jeff, 2026-12-10), and the section cites that claim. The text editor keeps its cursor through the insert, and the insert saves like typing.
 

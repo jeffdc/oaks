@@ -18,6 +18,7 @@ defmodule OaksWeb.Workbench.VocabularyEditor do
 
   use OaksWeb, :html
 
+  alias Oaks.Sections.Kinds
   alias Oaks.Vocabulary
   alias Oaks.Vocabulary.{Character, Part}
   alias Oaks.Workbench.Fields
@@ -336,7 +337,9 @@ defmodule OaksWeb.Workbench.VocabularyEditor do
 
   @doc """
   The character block, folded at the top of a character's view: its label,
-  key and property, and Delete.
+  key and property, and Delete. A character in no section kind but Notes
+  (`Oaks.Sections.Kinds.for_trait/1`), a new plant character, is marked on
+  its fold, so it gets mapped in `Kinds`.
   """
   attr :character, Character, required: true
   attr :save_error, :map, required: true
@@ -348,6 +351,13 @@ defmodule OaksWeb.Workbench.VocabularyEditor do
     <details id="character-block" class="mb-3" phx-mounted={JS.ignore_attributes(["open"])}>
       <summary class="cursor-pointer text-[11px] uppercase tracking-wider text-ink-3">
         The character <span class="normal-case tracking-normal">· label, delete</span>
+        <span
+          :if={!Kinds.for_trait(@character.key)}
+          id="character-unmapped"
+          class="normal-case tracking-normal text-ink"
+        >
+          · in no section kind; only Notes
+        </span>
       </summary>
 
       <Components.heading title="Label" />

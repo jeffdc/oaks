@@ -24,14 +24,15 @@ defmodule Oaks.Workbench.Writing do
         }
 
   @typedoc """
-  A row of the fact sheet: one character with any claim. Oak Compendium's
-  conclusion and its citations as chips when there is one; the other
-  sources' claims, also grouped by value; and the material linked to the
-  character.
+  A row of the fact sheet: one character, with any claim (or, narrowed to
+  a section's kind, with none: `empty`). Oak Compendium's conclusion and
+  its citations as chips when there is one; the other sources' claims,
+  also grouped by value; and the material linked to the character.
   """
   @type sheet_row :: %{
           key: String.t(),
           title: String.t(),
+          empty: boolean(),
           conclusion: Workbench.claim_item() | nil,
           chips: [Traits.chip()],
           sources: [Workbench.claim_item()],
@@ -142,24 +143,63 @@ defmodule Oaks.Workbench.Writing do
 
   # -- The fact sheet --
 
+  @typedoc """
+  The fact sheet: its rows, how many of its characters have nothing, and
+  the kind it is narrowed to (nil: every trait).
+  """
+  @type sheet :: %{rows: [sheet_row()], empty: non_neg_integer(), kind: Kinds.t() | nil}
+
   @doc """
   A species' fact sheet: one row per character with any claim, in the
   navigator's order, Oak Compendium's conclusion first and the sources'
   claims where it has none; and how many characters have nothing.
+
+  Narrowed to a section's kind (`sheet_kind/1`), it has a row for every
+  character of the kind (`Kinds.traits?/2`), those with nothing too, so
+  the gaps show; a kind with no traits has none.
   """
-  @spec fact_sheet(map()) :: %{rows: [sheet_row()], empty: non_neg_integer()}
-  def fact_sheet(workspace) do
+  @spec fact_sheet(map(), Kinds.key() | nil) :: sheet()
+  def fact_sheet(workspace, kind \\ nil) do
     by_place = Enum.group_by(workspace.claims, & &1.place)
     characters = Enum.filter(workspace.outline, &(&1.type == :character))
+    claims = &Map.get(by_place, {:character, &1.key}, [])
 
-    rows =
-      for row <- characters,
-          claims = Map.get(by_place, {:character, row.key}, []),
-          claims != [] do
-        sheet_row(workspace, row, claims)
-      end
+    case sheet_kind(kind) do
+      nil ->
+        rows =
+          for row <- characters,
+              found = claims.(row),
+              found != [],
+              do: sheet_row(workspace, row, found)
 
-    %{rows: rows, empty: length(characters) - length(rows)}
+        %{rows: rows, empty: length(characters) - length(rows), kind: nil}
+
+      kind ->
+        rows =
+          for row <- characters,
+              Kinds.traits?(kind.key, row.key),
+              do: sheet_row(workspace, row, claims.(row))
+
+        %{rows: rows, empty: Enum.count(rows, & &1.empty), kind: kind}
+    end
+  end
+
+  @doc """
+  The kind the fact sheet narrows to for a section of kind `key`: the kind,
+  or nil for none open and for `notes`, which has every trait.
+
+      iex> Oaks.Workbench.Writing.sheet_kind("bark").label
+      "Bark"
+
+      iex> Oaks.Workbench.Writing.sheet_kind("notes")
+      nil
+  """
+  @spec sheet_kind(Kinds.key() | nil) :: Kinds.t() | nil
+  def sheet_kind(key) do
+    case Kinds.get(key) do
+      %{traits: :all} -> nil
+      kind -> kind
+    end
   end
 
   defp sheet_row(workspace, row, claims) do
@@ -170,6 +210,7 @@ defmodule Oaks.Workbench.Writing do
     %{
       key: row.key,
       title: Workbench.row_title(row),
+      empty: claims == [],
       conclusion: conclusion,
       chips: Traits.chips(workspace, conclusion),
       sources: others,

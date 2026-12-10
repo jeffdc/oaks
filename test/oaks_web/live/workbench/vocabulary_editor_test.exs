@@ -186,6 +186,17 @@ defmodule OaksWeb.Workbench.VocabularyEditorTest do
       assert has_element?(view, "#navigator [aria-current]", "inner bark colour")
     end
 
+    test "in no section kind but Notes, is marked; a mapped one isn't", %{conn: conn} = ctx do
+      {:ok, view, _html} = open(conn, ctx.species, {:character, ctx.character.key})
+      assert has_element?(view, "#character-block summary", "in no section kind; only Notes")
+
+      bark = part_fixture(key: "bark", name: "bark")
+      texture = character_fixture(key: "bark.texture", label: "texture", part_id: bark.id)
+      {:ok, view, _html} = open(conn, ctx.species, {:character, texture.key})
+      assert has_element?(view, "#character-block")
+      refute has_element?(view, "#character-unmapped")
+    end
+
     test "with a claim, can't be deleted, and says so", %{conn: conn} = ctx do
       claim_fixture(species_id: ctx.species.id, character_id: ctx.character.id)
       {:ok, view, _html} = open(conn, ctx.species, {:character, ctx.character.key})

@@ -10,8 +10,13 @@ defmodule OaksWeb.Workbench.Writing do
     * the cite picker (`"wb:cite_picker"`, `"wb:cite_query"`), into the
       open section or the trait editor's conclusion, whichever is open;
     * the fact sheet's rows opened in place (`"wb:sheet_toggle"`), its
-      filter (`"wb:sheet_filter"`) and mine or all sources
-      (`"wb:sheet_which"`);
+      filter (`"wb:sheet_filter"`), mine or all sources
+      (`"wb:sheet_which"`), and the open section's kind's traits or all
+      traits (`"wb:sheet_view"`; docs/facts-expansion/
+      section-kinds-plan.md, "The trait list, filtered by kind"). Narrowed
+      to a kind, its rows show open and fold (`:sheet_folded`); with all
+      traits, they show folded and open (`:sheet_open`). Opening another
+      section narrows it to that one's kind again, its rows all open;
     * the pinboard: the `WorkbenchKeys` hook keeps the pins in the
       browser's `localStorage` and sends them as `"wb:pins"`; they are
       resolved only against the loaded workspace
@@ -56,6 +61,8 @@ defmodule OaksWeb.Workbench.Writing do
        section_addable: [],
        sheet: nil,
        sheet_open: MapSet.new(),
+       sheet_folded: MapSet.new(),
+       sheet_all: false,
        sheet_filter: "",
        sheet_which: :all,
        pin_refs: [],
@@ -83,14 +90,43 @@ defmodule OaksWeb.Workbench.Writing do
     editor = View.section_editor(workspace, open)
 
     socket
+    |> reset_sheet_view(editor)
     |> Phoenix.Component.assign(
       sections: View.sections(workspace),
       section_addable: View.addable_kinds(workspace),
       section_editor: editor,
-      sheet: Map.has_key?(workspace, :claims) && View.fact_sheet(workspace),
       pins: View.resolve_pins(workspace, socket.assigns.pin_refs)
     )
+    |> put_sheet()
     |> remember_lock(editor)
+  end
+
+  # Another section opened: the fact sheet narrows to its kind, rows open.
+  defp reset_sheet_view(socket, editor) do
+    if section_of(socket.assigns.section_editor) == section_of(editor),
+      do: socket,
+      else: Phoenix.Component.assign(socket, sheet_all: false, sheet_folded: MapSet.new())
+  end
+
+  defp section_of(%{section: section}), do: section.id
+  defp section_of(nil), do: nil
+
+  # A species' fact sheet, narrowed to the open section's kind unless all
+  # traits are asked for; a taxon has none.
+  defp put_sheet(%{assigns: %{writing: false}} = socket), do: socket
+
+  defp put_sheet(%{assigns: %{workspace: workspace}} = socket) do
+    kind =
+      case socket.assigns do
+        %{sheet_all: false, section_editor: %{section: section}} -> section.kind
+        _ -> nil
+      end
+
+    Phoenix.Component.assign(
+      socket,
+      :sheet,
+      Map.has_key?(workspace, :claims) && View.fact_sheet(workspace, kind)
+    )
   end
 
   defp first_section_id(%{sections: [section | _]}), do: section.id
@@ -141,12 +177,21 @@ defmodule OaksWeb.Workbench.Writing do
     end
   end
 
+  # Narrowed to a kind, rows show open: a toggle folds one; else it opens one.
   defp handle_event("wb:sheet_toggle", %{"key" => key}, socket) do
+    set =
+      if socket.assigns.sheet && socket.assigns.sheet.kind, do: :sheet_folded, else: :sheet_open
+
     {:halt,
-     Phoenix.Component.update(socket, :sheet_open, fn open ->
-       if MapSet.member?(open, key), do: MapSet.delete(open, key), else: MapSet.put(open, key)
+     Phoenix.Component.update(socket, set, fn keys ->
+       if MapSet.member?(keys, key), do: MapSet.delete(keys, key), else: MapSet.put(keys, key)
      end)}
   end
+
+  defp handle_event("wb:sheet_view", %{"view" => view}, socket) when view in ~w(kind all),
+    do: {:halt, socket |> Phoenix.Component.assign(:sheet_all, view == "all") |> put_sheet()}
+
+  defp handle_event("wb:sheet_view", _params, socket), do: {:halt, socket}
 
   defp handle_event("wb:sheet_filter", %{"filter" => filter}, socket),
     do: {:halt, Phoenix.Component.assign(socket, :sheet_filter, filter)}
@@ -544,41 +589,63 @@ defmodule OaksWeb.Workbench.Writing do
   end
 
   @doc """
-  The fact sheet (frame F, 4; `Oaks.Workbench.Writing.fact_sheet/1`): a
+  The fact sheet (frame F, 4; `Oaks.Workbench.Writing.fact_sheet/2`): a
   row per character with any claim, Oak Compendium's conclusion first and
   the sources' values where it has none, filtered, each opening in place to
   its certainty, note, citations, sources' claims and words, and material,
   with cite, open in the trait editor and pin.
+
+  With a section open whose kind narrows it (`sheet_kind/1`), it shows that
+  kind's traits, those with nothing yet too, each open unless folded, and
+  a switch to all traits and back; the heading says which.
   """
   attr :sheet, :map, required: true
-  attr :open, :any, required: true, doc: "the keys of the rows opened in place"
+  attr :open, :any, required: true, doc: "the keys of the rows opened in place (all traits)"
+  attr :folded, :any, required: true, doc: "the keys of the rows folded (a kind's traits)"
+  attr :section_kind, :string, default: nil, doc: "the open section's kind"
   attr :filter, :string, required: true
   attr :which, :atom, required: true
   attr :pinned, :any, required: true
   attr :workspace, :map, required: true
 
   def fact_sheet(assigns) do
+    kind = View.sheet_kind(assigns.section_kind)
+
     assigns =
-      assign(assigns, :rows, View.filter_sheet(assigns.sheet.rows, assigns.filter, assigns.which))
+      assign(assigns,
+        rows: View.filter_sheet(assigns.sheet.rows, assigns.filter, assigns.which),
+        kind: kind,
+        title:
+          cond do
+            assigns.sheet.kind -> "#{assigns.sheet.kind.label} traits"
+            kind -> "All traits"
+            true -> "Traits"
+          end
+      )
 
     ~H"""
     <section id="fact-sheet" aria-label="Fact sheet">
       <h4 class="mb-1 flex flex-wrap justify-between gap-2 text-[11px] uppercase tracking-wider text-ink-3">
-        <span>Traits · <Components.sci name={@workspace.species.scientific_name} /></span>
+        <span id="fact-sheet-title">
+          {@title} · <Components.sci name={@workspace.species.scientific_name} />
+        </span>
         <span class="normal-case tracking-normal">
-          <%= for {which, label} <- [mine: "mine", all: "all sources"] do %>
-            <button
-              type="button"
-              phx-click="wb:sheet_which"
-              phx-value-which={which}
-              aria-pressed={to_string(@which == which)}
-              class="aria-pressed:font-semibold aria-pressed:text-ink"
-            >
-              {label}
-            </button><span :if={which == :mine}> / </span>
-          <% end %>
+          <.switch
+            event="wb:sheet_which"
+            name="which"
+            choices={[mine: "mine", all: "all sources"]}
+            on={@which}
+          />
         </span>
       </h4>
+      <p :if={@kind} id="fact-sheet-view" class="mb-1 text-xs text-ink-3">
+        <.switch
+          event="wb:sheet_view"
+          name="view"
+          choices={[kind: "#{@kind.label} traits", all: "all traits"]}
+          on={if @sheet.kind, do: :kind, else: :all}
+        />
+      </p>
       <form id="fact-sheet-filter" phx-change="wb:sheet_filter" phx-submit="wb:sheet_filter">
         <input
           name="filter"
@@ -591,10 +658,17 @@ defmodule OaksWeb.Workbench.Writing do
         />
       </form>
       <p :if={@rows == []} class="text-ink-3">
-        {if @sheet.rows == [], do: "No character has a claim yet.", else: "None match."}
+        <%= cond do %>
+          <% @sheet.rows != [] -> %>
+            None match.
+          <% @sheet.kind -> %>
+            {@sheet.kind.label} has no traits.
+          <% true -> %>
+            No character has a claim yet.
+        <% end %>
       </p>
       <table class="w-full border-collapse">
-        <%= for {row, open} <- Enum.map(@rows, &{&1, MapSet.member?(@open, &1.key)}) do %>
+        <%= for {row, details, open} <- sheet_items(@rows, @sheet, @open, @folded) do %>
           <tr
             class={["border-b border-paper-2 align-top", open && "bg-pencil/10"]}
             data-sheet-row={row.key}
@@ -606,18 +680,26 @@ defmodule OaksWeb.Workbench.Writing do
               data-cite={cite_ref(row)}
               data-pin={cite_ref(row)}
             >
-              <%= if row.conclusion do %>
-                <span class="whitespace-pre-line">{row.conclusion.shown}</span>
-                <span :if={row.conclusion.claim.certainty} class="text-ink-3">
-                  · {Oaks.Claims.Claim.certainty_label(row.conclusion.claim.certainty)}
-                </span>
-                <span :if={row.chips == []} class="text-ink">· no cite</span>
-              <% else %>
-                <span class="line-clamp-2 text-ink-3">sources only: {sources_only(row.groups)}</span>
+              <%= cond do %>
+                <% row.conclusion -> %>
+                  <span class="whitespace-pre-line">{row.conclusion.shown}</span>
+                  <span :if={row.conclusion.claim.certainty} class="text-ink-3">
+                    · {Oaks.Claims.Claim.certainty_label(row.conclusion.claim.certainty)}
+                  </span>
+                  <span :if={row.chips == []} class="text-ink">· no cite</span>
+                <% row.empty -> %>
+                  <.link patch={trait_path(@workspace, row)} class="text-ink-3">
+                    nothing yet
+                  </.link>
+                <% true -> %>
+                  <span class="line-clamp-2 text-ink-3">
+                    sources only: {sources_only(row.groups)}
+                  </span>
               <% end %>
             </td>
             <td class="w-6 py-0.5 text-right">
               <button
+                :if={details}
                 type="button"
                 phx-click="wb:sheet_toggle"
                 phx-value-key={row.key}
@@ -642,6 +724,46 @@ defmodule OaksWeb.Workbench.Writing do
     </section>
     """
   end
+
+  attr :event, :string, required: true
+  attr :name, :string, required: true, doc: "the event's value's name"
+  attr :choices, :list, required: true, doc: "`{value, label}`s"
+  attr :on, :atom, required: true, doc: "the value that is on"
+
+  # Two or more choices, one on, as "a / b".
+  defp switch(assigns) do
+    ~H"""
+    <%= for {{value, label}, i} <- Enum.with_index(@choices) do %>
+      <span :if={i > 0}> / </span><button
+        type="button"
+        phx-click={@event}
+        {%{"phx-value-#{@name}" => value}}
+        aria-pressed={to_string(@on == value)}
+        class="aria-pressed:font-semibold aria-pressed:text-ink"
+      >{label}</button>
+    <% end %>
+    """
+  end
+
+  # Each row, whether it has details (a row with nothing has none, unless
+  # material), and whether they show: narrowed to a kind, open unless
+  # folded; else folded unless opened.
+  defp sheet_items(rows, sheet, open, folded) do
+    for row <- rows do
+      details = !row.empty or row.material != []
+
+      shown =
+        if sheet.kind,
+          do: not MapSet.member?(folded, row.key),
+          else: MapSet.member?(open, row.key)
+
+      {row, details, details and shown}
+    end
+  end
+
+  # A row's character in the trait editor.
+  defp trait_path(workspace, row),
+    do: Paths.species_path(workspace.species.scientific_name, {:character, row.key})
 
   # A row with no conclusion: its sources' first few values.
   defp sources_only(groups) do
@@ -675,10 +797,7 @@ defmodule OaksWeb.Workbench.Writing do
     <% end %>
     <p class="mt-1 text-xs">
       <TraitEditor.cite_button :if={@row.conclusion} cited={"claim:#{@row.conclusion.claim.id}"} />
-      <.link
-        patch={Paths.species_path(@workspace.species.scientific_name, {:character, @row.key})}
-        class="ml-1 text-pencil"
-      >
+      <.link patch={trait_path(@workspace, @row)} class="ml-1 text-pencil">
         open in the trait editor
       </.link>
       <Components.pin_button

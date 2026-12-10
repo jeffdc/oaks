@@ -498,6 +498,8 @@ defmodule OaksWeb.Workbench.SpeciesLive do
           <Writing.fact_sheet
             sheet={@sheet}
             open={@sheet_open}
+            folded={@sheet_folded}
+            section_kind={@section_editor && @section_editor.section.kind}
             filter={@sheet_filter}
             which={@sheet_which}
             pinned={MapSet.new(@pins, & &1.ref)}
