@@ -10,7 +10,8 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   The workspace loads once on mount; a selection is filtered from it in
   memory. A character shows its sources' claims grouped by value (Jeff's
   own sources first, each group's sources named on expand), each with
-  "use", "cite" and "edit", then its part's other characters' claims,
+  "use", "cite", "edit" and "check" (an unchecked claim says so, and so
+  does its folded group), then its part's other characters' claims,
   folded, then descriptions (with "extract"). Jeff's material shows below,
   citable whole or by a selected passage: a character's, then its parts',
   then the rest one click away (the material entry), with the Shell's
@@ -27,6 +28,11 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   context, the editor and the writing view are worked out, for a selection
   and after a write, so a write keeps the open palette peek and the "show
   more" limit. The problems list (step 5) says "none yet" where it will be.
+
+  A part's or character's view opens with its vocabulary block
+  (`OaksWeb.Workbench.VocabularyEditor`): rename, add a character, delete.
+  The vocabulary is every species page's, so after its writes, here or in
+  another tab, the workspace loads anew.
   """
 
   use OaksWeb, :live_view
@@ -37,7 +43,17 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   alias Oaks.Workbench.Traits
   alias OaksWeb.Params
   alias OaksWeb.Workbench, as: Paths
-  alias OaksWeb.Workbench.{Components, Shell, TraitEditor, Writes, Writing}
+
+  alias OaksWeb.Workbench.{
+    Components,
+    Shell,
+    SourceTextEditor,
+    SpeciesEditor,
+    TraitEditor,
+    VocabularyEditor,
+    Writes,
+    Writing
+  }
 
   on_mount OaksWeb.Workbench.Shell
   on_mount OaksWeb.Workbench.Writes
@@ -52,10 +68,13 @@ defmodule OaksWeb.Workbench.SpeciesLive do
        editor: nil,
        claim_editor: nil,
        editing_claim: nil,
-       term_offer: nil,
+       picker: nil,
        warning: nil,
-       value_tags: Claims.list_value_tags(),
-       section_tags: Writing.section_tags()
+       record_options: nil,
+       properties: nil,
+       character_draft: nil,
+       text_available: [],
+       value_tags: Claims.list_value_tags()
      )}
   end
 
@@ -80,10 +99,12 @@ defmodule OaksWeb.Workbench.SpeciesLive do
        escape_path: !writing && selection && Paths.species_path(name, nil),
        peek: nil,
        material_limit: 100,
-       term_offer: nil,
+       picker: nil,
        confirm: nil,
        editing_claim: nil,
-       cite_picker: nil
+       cite_picker: nil,
+       character_draft: nil,
+       text_source: Params.int(params["src"])
      )
      |> derive()
      |> Shell.find_material(params["m"])}
@@ -108,22 +129,35 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       claim_editor:
         socket.assigns.editing_claim &&
           Traits.claim_editor(workspace, socket.assigns.editing_claim),
-      warning:
-        case socket.assigns.confirm do
-          {:delete, id} -> Traits.delete_warning(workspace, id)
-          _ -> nil
-        end
+      warning: delete_warning(socket.assigns.confirm, workspace, context.row),
+      properties: if(part_block?(context.row), do: Oaks.Vocabulary.list_properties()),
+      record_options: selection == {:entry, "names"} && SpeciesEditor.options(),
+      text_available:
+        if(selection == {:entry, "text"},
+          do: Sources.available_sources_for_species(workspace.species.id),
+          else: []
+        )
     )
     |> Writing.derive()
   end
 
+  # What still uses what an open delete confirm would delete.
+  defp delete_warning({:delete, id}, workspace, _row), do: Traits.delete_warning(workspace, id)
+
+  defp delete_warning(:species_delete, workspace, _row),
+    do: SpeciesEditor.delete_warning(workspace)
+
+  defp delete_warning(confirm, _workspace, row), do: VocabularyEditor.delete_warning(confirm, row)
+
   @doc """
-  Reloads what a write changes (`Oaks.Workbench.reload/2`: `:claims` or
-  `:sections`) and works out the panel, editor and writing view again,
+  Reloads what a write changes (`Oaks.Workbench.reload/2`: `:claims`,
+  `:sections` or `:record`) and works out the panel, editor and writing
+  view again,
   keeping the peek and the material limit: `OaksWeb.Workbench.Writes`
   calls it after a write, and the page on another tab's.
   """
-  @spec refresh(Phoenix.LiveView.Socket.t(), :claims | :sections) :: Phoenix.LiveView.Socket.t()
+  @spec refresh(Phoenix.LiveView.Socket.t(), :claims | :sections | :record | :vocabulary) ::
+          Phoenix.LiveView.Socket.t()
   def refresh(socket, :claims) do
     socket
     |> assign(:workspace, Workbench.reload(socket.assigns.workspace, :claims))
@@ -131,12 +165,82 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     |> derive()
   end
 
+  # The record: a rename moves the page to the new name's path, and a
+  # delete, here or in another tab, leaves for the index.
+  def refresh(socket, :record) do
+    old = socket.assigns.workspace
+
+    case Workbench.reload(old, :record) do
+      nil ->
+        socket
+        |> put_flash(:info, "#{old.species.scientific_name} was deleted.")
+        |> push_navigate(to: ~p"/workbench")
+
+      %{species: %{scientific_name: name} = species} = workspace ->
+        socket =
+          socket
+          |> assign(
+            workspace: workspace,
+            page_title: "#{name} · Workbench",
+            opened: name,
+            references: Paths.references(species, workspace.sources)
+          )
+          |> derive()
+
+        if name == old.species.scientific_name,
+          do: socket,
+          else: push_patch(socket, to: Paths.species_path(name, socket.assigns.selection))
+    end
+  end
+
+  # A part or character changed: the workspace loads anew. A selection that
+  # is gone (deleted, here or in another tab) moves to the nearest part
+  # above it that is still there, or to the species.
+  def refresh(socket, :vocabulary) do
+    old_row = socket.assigns.context.row
+
+    case Workbench.reload(socket.assigns.workspace, :vocabulary) do
+      nil ->
+        refresh(socket, :record)
+
+      workspace ->
+        socket =
+          socket
+          |> assign(
+            workspace: workspace,
+            material_keys: Components.material_keys(workspace.material)
+          )
+          |> derive()
+
+        if old_row && !socket.assigns.context.row,
+          do:
+            push_patch(socket,
+              to: Paths.species_path(socket.assigns.opened, nearest(workspace, old_row))
+            ),
+          else: socket
+    end
+  end
+
   def refresh(socket, :sections) do
     socket
     |> assign(:workspace, Workbench.reload(socket.assigns.workspace, :sections))
-    |> assign(:section_tags, Writing.section_tags())
     |> derive()
   end
+
+  defp nearest(workspace, row) do
+    row.chain
+    |> Enum.reverse()
+    |> Enum.find_value(fn part ->
+      if Enum.any?(workspace.outline, &(&1.type == :part and &1.key == part.key)),
+        do: {:part, part.key}
+    end)
+  end
+
+  # Whether a selected outline row shows its part's block: a part's, and a
+  # character's that stands for its part.
+  defp part_block?(%{type: :part}), do: true
+  defp part_block?(%{merged: merged}), do: merged
+  defp part_block?(_row), do: false
 
   @impl true
   def handle_info({Writes, changed}, socket), do: {:noreply, refresh(socket, changed)}
@@ -147,8 +251,10 @@ defmodule OaksWeb.Workbench.SpeciesLive do
         raise OaksWeb.NotFoundError, kind: :species, query: name
 
       workspace ->
-        if connected?(socket),
-          do: Phoenix.PubSub.subscribe(Oaks.PubSub, Writes.topic(workspace.subject))
+        if connected?(socket) do
+          Phoenix.PubSub.subscribe(Oaks.PubSub, Writes.topic(workspace.subject))
+          Phoenix.PubSub.subscribe(Oaks.PubSub, Writes.topic(:vocabulary))
+        end
 
         assign(socket,
           workspace: workspace,
@@ -188,6 +294,44 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   def handle_event("wb:confirm", %{"what" => "stated"}, socket),
     do: {:noreply, assign(socket, :confirm, :stated)}
 
+  # Deleting the species, or a source's data on it (by its source).
+  def handle_event("wb:confirm", %{"what" => "species_delete"}, socket),
+    do: {:noreply, socket |> assign(:confirm, :species_delete) |> derive()}
+
+  # Deleting the selected part or character.
+  def handle_event("wb:confirm", %{"what" => what}, socket)
+      when what in ~w(part_delete character_delete),
+      do: {:noreply, socket |> assign(:confirm, String.to_existing_atom(what)) |> derive()}
+
+  # Switching the species to Oak Compendium, or back to a source.
+  def handle_event("wb:confirm", %{"what" => "switch", "to" => to}, socket),
+    do:
+      {:noreply,
+       assign(socket, :confirm, SourceTextEditor.switch_confirm(socket.assigns.workspace, to))}
+
+  def handle_event("wb:confirm", %{"what" => "text_delete", "source" => source}, socket) do
+    case Params.int(source) do
+      nil -> {:noreply, socket}
+      id -> {:noreply, assign(socket, :confirm, {:text_delete, id})}
+    end
+  end
+
+  # The new character form: the label gives the key until it is edited.
+  def handle_event("wb:character_draft", %{"new_character" => params}, socket) do
+    case socket.assigns.context.row do
+      %{chain: chain} = row when is_map(params) ->
+        if part_block?(row) do
+          draft = VocabularyEditor.draft(socket.assigns.character_draft, List.last(chain), params)
+          {:noreply, assign(socket, :character_draft, draft)}
+        else
+          {:noreply, socket}
+        end
+
+      _ ->
+        {:noreply, socket}
+    end
+  end
+
   # A source's claim's edit form: open one, or close it.
   def handle_event("wb:edit_claim", params, socket) do
     id = Params.int(params["claim"])
@@ -196,8 +340,9 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     {:noreply, socket |> assign(editing_claim: id, confirm: nil) |> derive()}
   end
 
-  def handle_event("wb:term_offer_cancel", _params, socket),
-    do: {:noreply, assign(socket, :term_offer, nil)}
+  # The term and tag pickers' own events (`TraitEditor.handle_picker/3`).
+  def handle_event("wb:pick_" <> _ = event, params, socket),
+    do: {:noreply, TraitEditor.handle_picker(event, params, socket)}
 
   # The `w` key: the writing view, or back to the traits, keeping the
   # selection and the open section.
@@ -258,7 +403,13 @@ defmodule OaksWeb.Workbench.SpeciesLive do
 
     ~H"""
     <div class="flex flex-1 flex-col">
-      <.species_header workspace={@workspace} references={@references} writing={@writing} />
+      <.species_header
+        workspace={@workspace}
+        references={@references}
+        writing={@writing}
+        confirm={@confirm}
+        save_error={@save_error}
+      />
       <div
         :if={!@writing}
         class={[
@@ -271,7 +422,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
           :if={@editor}
           editor={@editor}
           save_error={@save_error}
-          term_offer={@term_offer}
+          picker={@picker}
           confirm={@confirm}
           warning={@warning}
         />
@@ -293,9 +444,14 @@ defmodule OaksWeb.Workbench.SpeciesLive do
                 editor: @editor,
                 claim_editor: @claim_editor,
                 save_error: @save_error,
-                term_offer: @term_offer,
+                picker: @picker,
                 confirm: @confirm,
-                warning: @warning
+                warning: @warning,
+                record_options: @record_options,
+                text_available: @text_available,
+                text_source: @text_source,
+                properties: @properties,
+                character_draft: @character_draft
               }
             }
           />
@@ -308,11 +464,12 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       >
         <nav
           id="sections-nav"
-          class="border-r border-rule bg-paper px-3 py-2"
+          class="border-r border-rule bg-paper px-3 py-2 md:sticky md:top-0 md:max-h-screen md:overflow-y-auto"
           aria-label="Sections"
         >
           <Writing.sections_list
             sections={@sections}
+            addable={@section_addable}
             open={@section_editor && @section_editor.section.id}
             path={@section_path}
           />
@@ -334,17 +491,19 @@ defmodule OaksWeb.Workbench.SpeciesLive do
             generation={@section_generation}
           />
           <p :if={!@section_editor} class="text-ink-3">
-            No sections yet: <button
-              type="button"
-              phx-click="w:section_add"
-              class="text-pencil underline"
-            >add one</button>, or make one from a material item ("new section from this").
+            No sections yet: add one of a kind under Sections, or add a material item's text to one ("add to section").
           </p>
         </div>
-        <aside class="min-w-0 border-l border-rule bg-white px-4 py-3" aria-label="Traits and pins">
+        <aside
+          class="min-w-0 border-l border-rule bg-white px-4 py-3 xl:sticky xl:top-0 xl:max-h-screen xl:overflow-y-auto"
+          aria-label="Traits and pins"
+        >
           <Writing.fact_sheet
             sheet={@sheet}
             open={@sheet_open}
+            folded={@sheet_folded}
+            section_kind={@section_editor && @section_editor.section.kind}
+            into={@section_editor && @section_editor.section.id}
             filter={@sheet_filter}
             which={@sheet_which}
             pinned={MapSet.new(@pins, & &1.ref)}
@@ -353,12 +512,6 @@ defmodule OaksWeb.Workbench.SpeciesLive do
           <Writing.pinboard pins={@pins} />
         </aside>
       </div>
-      <datalist id="value-tags">
-        <option :for={tag <- @value_tags} value={tag} />
-      </datalist>
-      <datalist id="section-tags">
-        <option :for={tag <- @section_tags} value={tag} />
-      </datalist>
       <Components.cite_picker :if={@cite_picker} picker={@cite_picker} target={@cite_picker.target} />
       <footer class="border-t border-rule bg-paper-2 px-3 py-1.5">
         <b>Problems</b> <span class="text-ink-3">none yet (step 5)</span>
@@ -370,6 +523,8 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   attr :workspace, :map, required: true
   attr :references, :list, required: true
   attr :writing, :boolean, default: false
+  attr :confirm, :any, default: nil
+  attr :save_error, :map, required: true
 
   defp species_header(assigns) do
     assigns =
@@ -393,13 +548,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
         <span :if={@workspace.species.author} class="text-ink-2">{@workspace.species.author}</span>
         <span :if={@workspace.common_name} class="text-ink-2">· {@workspace.common_name}</span>
       </h1>
-      <p class="text-ink-2">
-        On the site: <b :if={@workspace.shown_source}>{@workspace.shown_source.source.name}</b>
-        <span :if={!@workspace.shown_source}>no source yet</span>
-        <.link href={~p"/species/#{@workspace.species.scientific_name}"} class="ml-2 text-pencil">
-          public page
-        </.link>
-      </p>
+      <SourceTextEditor.on_site workspace={@workspace} confirm={@confirm} save_error={@save_error} />
       <p class="mt-1 flex flex-wrap gap-x-3 gap-y-0.5" id="references">
         <a
           :for={ref <- @main}
@@ -468,6 +617,14 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       <Components.heading title="Entry" class="px-3" />
       <.nav_row name={@name} selection={@selection} to={{:entry, "names"}}>
         Names &amp; status
+      </.nav_row>
+      <.nav_row
+        name={@name}
+        selection={@selection}
+        to={{:entry, "text"}}
+        count={length(@workspace.sources)}
+      >
+        Source text
       </.nav_row>
       <.nav_row name={@name} selection={@selection} to={{:entry, "range"}} marker={@range}>
         Range
@@ -664,6 +821,22 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       {@row.item.property.kind}{unit(@row.item)}{definition(@row.item.property)}
     </p>
     <p :if={@row.type == :part} class="mb-2 text-ink-3">part</p>
+    <VocabularyEditor.character_block
+      :if={@row.type == :character}
+      character={@row.item}
+      save_error={@writing.save_error}
+      confirm={@writing.confirm}
+      warning={@writing.warning}
+    />
+    <VocabularyEditor.part_block
+      :if={@writing.properties}
+      part={List.last(@row.chain)}
+      draft={@writing.character_draft}
+      properties={@writing.properties}
+      save_error={@writing.save_error}
+      confirm={@writing.confirm}
+      warning={@writing.warning}
+    />
     <.claims
       claims={@context.claims}
       row={@row}
@@ -673,7 +846,11 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     <Components.heading title="Descriptions">
       <:note>{length(@context.descriptions)}</:note>
     </Components.heading>
-    <Components.descriptions descriptions={@context.descriptions} extract={@cite} />
+    <Components.descriptions
+      descriptions={@context.descriptions}
+      extract={@cite}
+      edit={@workspace.species.scientific_name}
+    />
     <Components.heading title="Material">
       <:note>{length(@context.material.here)}</:note>
     </Components.heading>
@@ -708,24 +885,25 @@ defmodule OaksWeb.Workbench.SpeciesLive do
 
   defp panel(%{context: %{selection: {:entry, "names"}}} = assigns) do
     ~H"""
-    <h2 class="mb-2 text-base font-semibold">Names &amp; status</h2>
-    <dl class="grid grid-cols-[9rem_minmax(0,1fr)] gap-x-3 gap-y-1">
-      <dt class="text-ink-3">Name</dt>
-      <dd><i>Quercus {@workspace.species.scientific_name}</i> {@workspace.species.author}</dd>
-      <dt :if={@workspace.species.is_hybrid} class="text-ink-3">Parents</dt>
-      <dd :if={@workspace.species.is_hybrid}>
-        <.parent species={@workspace.species.parent1} /> ×
-        <.parent species={@workspace.species.parent2} />
-      </dd>
-      <dt class="text-ink-3">Status</dt>
-      <dd>{@workspace.species.conservation_status || "none recorded"}</dd>
-      <dt class="text-ink-3">Synonyms</dt>
-      <dd>{if @workspace.synonyms == [], do: "none", else: Enum.join(@workspace.synonyms, "; ")}</dd>
-      <%= for row <- @workspace.sources, names = Map.get(@workspace.common_names, row.source_id, []), names != [] do %>
-        <dt class="text-ink-3">Common names · {Components.source_label(row.source)}</dt>
-        <dd>{Enum.join(names, ", ")}</dd>
-      <% end %>
-    </dl>
+    <SpeciesEditor.record
+      workspace={@workspace}
+      options={@writing.record_options}
+      save_error={@writing.save_error}
+      confirm={@writing.confirm}
+      warning={@writing.warning}
+    />
+    """
+  end
+
+  defp panel(%{context: %{selection: {:entry, "text"}}} = assigns) do
+    ~H"""
+    <SourceTextEditor.panel
+      workspace={@workspace}
+      available={@writing.text_available}
+      focus={@writing.text_source}
+      save_error={@writing.save_error}
+      confirm={@writing.confirm}
+    />
     """
   end
 
@@ -734,7 +912,10 @@ defmodule OaksWeb.Workbench.SpeciesLive do
 
     ~H"""
     <h2 class="mb-2 text-base font-semibold">{@title}</h2>
-    <Components.descriptions descriptions={@context.descriptions} />
+    <Components.descriptions
+      descriptions={@context.descriptions}
+      edit={@workspace.species.scientific_name}
+    />
     <Components.heading title="Material" />
     <p class="text-ink-3">Jeff's material isn't sorted by range or notes.</p>
     <.more_material workspace={@workspace} rest={@context.material.rest} />
@@ -782,7 +963,12 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     </Components.heading>
     <ul>
       <li :for={row <- @workspace.sources} class="py-0.5">
-        <span class="text-ink-2">{Components.source_label(row.source)}:</span>
+        <.link
+          patch={Paths.text_path(@workspace.species.scientific_name, row.source_id)}
+          class="text-ink-2"
+        >
+          {Components.source_label(row.source)}:
+        </.link>
         <%= for d <- Enum.filter(@workspace.descriptions, &(&1.row.id == row.id)) do %>
           <.link
             patch={Paths.species_path(@workspace.species.scientific_name, d.place)}
@@ -793,6 +979,38 @@ defmodule OaksWeb.Workbench.SpeciesLive do
         <% end %>
       </li>
     </ul>
+    <.unchecked workspace={@workspace} />
+    """
+  end
+
+  attr :workspace, :map, required: true
+
+  # The species' unchecked claims, by source: what V checks, a source at a
+  # time. A source can have claims and no description (the spreadsheet's
+  # works), so the sources come from the claims.
+  defp unchecked(assigns) do
+    %{claims: claims, unchecked: unchecked} = assigns.workspace
+
+    sources =
+      claims
+      |> Enum.map(& &1.source)
+      |> Enum.uniq_by(& &1.id)
+      |> Enum.filter(&Map.has_key?(unchecked, &1.id))
+      |> Enum.sort_by(&String.downcase(&1.name))
+
+    assigns = assign(assigns, :sources, sources)
+
+    ~H"""
+    <%= if @sources != [] do %>
+      <Components.heading title="Unchecked claims">
+        <:note>{@workspace.unchecked |> Map.values() |> Enum.sum()}</:note>
+      </Components.heading>
+      <ul>
+        <li :for={source <- @sources} class="py-0.5" data-unchecked-source={source.id}>
+          {Components.source_label(source)}: {@workspace.unchecked[source.id]}
+        </li>
+      </ul>
+    <% end %>
     """
   end
 
@@ -802,8 +1020,8 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   attr :writing, :map, default: %{editor: nil}
 
   # A character's claims: Oak Compendium's (in the trait editor when it is
-  # open), the other sources' grouped by value, each with use, cite and
-  # edit, then its part's other characters' claims, folded. A part's:
+  # open), the other sources' grouped by value, each with use, cite, edit
+  # and check, then its part's other characters' claims, folded. A part's:
   # every character's at or under it, each under its label.
   defp claims(%{row: %{type: :character}} = assigns) do
     others = assigns.claims.others
@@ -819,12 +1037,15 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     ~H"""
     <%= if !@writing.editor do %>
       <Components.heading title="Oak Compendium" />
-      <Components.claim_groups groups={@own.oak_compendium} empty="None yet." />
+      <Components.claim_groups
+        id="oc-claims"
+        groups={@own.oak_compendium}
+        empty="None yet."
+      />
     <% end %>
-    <Components.heading title="Sources' claims">
-      <:note>{Components.claim_count(@claims.here, :sources)}</:note>
-    </Components.heading>
-    <Components.claim_groups groups={@own.sources} empty="No source's claims.">
+    <Components.sources_heading entries={@claims.here} />
+    <.check_error writing={@writing} />
+    <Components.claim_groups id="source-claims" groups={@own.sources} empty="No source's claims.">
       <:actions :let={item}>
         <.claim_actions :if={@writing.editor} item={item} writing={@writing} />
       </:actions>
@@ -835,7 +1056,12 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       sources={writable_sources()}
       save_error={@writing.save_error}
     />
-    <details :if={@claims.others != []} id="part-claims" class="mt-1.5">
+    <details
+      :if={@claims.others != []}
+      id="part-claims"
+      class="mt-1.5"
+      phx-mounted={JS.ignore_attributes(["open"])}
+    >
       <summary class="cursor-pointer text-ink-2">
         {List.last(@row.chain).name}'s other characters ({claims_label(@others_count)})
       </summary>
@@ -858,9 +1084,8 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       None yet.
     </Components.none_yet>
     <Components.character_claims entries={@claims.here} which={:oak_compendium} species={@species} />
-    <Components.heading title="Sources' claims">
-      <:note>{Components.claim_count(@claims.here, :sources)}</:note>
-    </Components.heading>
+    <Components.sources_heading entries={@claims.here} />
+    <.check_error writing={@writing} />
     <Components.none_yet :if={Components.claim_count(@claims.here, :sources) == 0}>
       No source's claims.
     </Components.none_yet>
@@ -872,7 +1097,8 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   attr :writing, :map, required: true
 
   # Under a source's claim, while an editor is open: use (when it has
-  # parsed values), cite and edit, and its edit form when open.
+  # parsed values), cite, edit and check or uncheck, and its edit form when
+  # open.
   defp claim_actions(assigns) do
     assigns =
       assign(assigns,
@@ -901,15 +1127,39 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       >
         {if @editing, do: "close", else: "edit"}
       </button>
+      <button
+        type="button"
+        phx-click="w:check"
+        phx-value-claim={@item.claim.id}
+        class="ml-1 text-pencil"
+        title="v; V checks all of this source's claims on the species"
+      >
+        {if @item.claim.checked_at, do: "uncheck", else: "check"}
+      </button>
     </p>
     <TraitEditor.claim_form
       :if={@editing}
       claim_editor={@writing.claim_editor}
       save_error={@writing.save_error}
-      term_offer={@writing.term_offer}
+      picker={@writing.picker}
       confirm={@writing.confirm}
       warning={@writing.warning}
     />
+    """
+  end
+
+  attr :writing, :map, required: true
+
+  # Why a check (the `v` or `V` key, or the button) saved nothing.
+  defp check_error(assigns) do
+    ~H"""
+    <p
+      :if={@writing[:save_error][:check]}
+      class="text-xs text-ink"
+      data-field-error="check"
+    >
+      not saved: {@writing[:save_error][:check]}
+    </p>
     """
   end
 
@@ -942,22 +1192,6 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     do: chain |> Enum.drop(-1) |> Enum.map_join(", ", & &1.name)
 
   defp parts_above(%{chain: chain}), do: Enum.map_join(chain, ", ", & &1.name)
-
-  attr :species, :any, required: true
-
-  defp parent(%{species: nil} = assigns) do
-    ~H"""
-    <span class="text-ink-3">not recorded</span>
-    """
-  end
-
-  defp parent(assigns) do
-    ~H"""
-    <.link navigate={Paths.species_path(@species.scientific_name, nil)}>
-      <Components.sci name={@species.scientific_name} />
-    </.link>
-    """
-  end
 
   attr :peek, :map, required: true
   attr :species, :string, required: true

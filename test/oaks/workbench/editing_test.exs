@@ -165,15 +165,19 @@ defmodule Oaks.Workbench.EditingTest do
     end
   end
 
-  describe "section_from_material/3" do
-    test "makes a section with the material's text, citing it whole" do
+  describe "section_from_material/4" do
+    test "makes the kind's section with the material's text, citing it whole" do
       species = species_fixture()
       material = material_fixture(text: "A manuscript paragraph.\r\nTwo lines.")
 
       assert {:ok, section} =
-               Editing.section_from_material(scope(), {:species, species.id}, material.id)
+               Editing.section_from_material(scope(), {:species, species.id}, material.id, "bark")
 
-      assert %{text: "A manuscript paragraph.\nTwo lines.", provenance: "from_material"} = section
+      assert %{
+               kind: "bark",
+               text: "A manuscript paragraph.\nTwo lines.",
+               provenance: "from_material"
+             } = section
 
       key = {:section, section.id}
 
@@ -181,6 +185,51 @@ defmodule Oaks.Workbench.EditingTest do
                Citations.list_for(%{claims: [], sections: [section.id]})
 
       assert id == material.id
+    end
+
+    test "adds to the end of the kind's section when there is one, citing each item once" do
+      species = species_fixture()
+      section = section_fixture(species_id: species.id, kind: "leaves", text: "Lobed.\n")
+      material = material_fixture(text: "Sinuses deep.")
+
+      for _ <- 1..2 do
+        assert {:ok, _} =
+                 Editing.section_from_material(
+                   scope(),
+                   {:species, species.id},
+                   material.id,
+                   "leaves"
+                 )
+      end
+
+      assert [%{id: id, provenance: "typed", text: text, lock_version: 3}] =
+               Sections.list_for({:species, species.id})
+
+      assert id == section.id
+      assert text == "Lobed.\n\nSinuses deep.\n\nSinuses deep."
+
+      assert %{{:section, ^id} => [%Citation{material_id: material_id}]} =
+               Citations.list_for(%{claims: [], sections: [id]})
+
+      assert material_id == material.id
+    end
+
+    test "refuses a kind the subject can't have, keeping nothing" do
+      species = species_fixture()
+      material = material_fixture()
+      count = Citations.count()
+
+      assert {:error, changeset} =
+               Editing.section_from_material(
+                 scope(),
+                 {:species, species.id},
+                 material.id,
+                 "overview"
+               )
+
+      assert %{kind: [_]} = errors_on(changeset)
+      assert Sections.list_for({:species, species.id}) == []
+      assert Citations.count() == count
     end
   end
 end

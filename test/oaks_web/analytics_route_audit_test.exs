@@ -16,7 +16,7 @@ defmodule OaksWeb.AnalyticsRouteAuditTest do
       LiveView raises), which the plug records too.
 
   Dynamic LV routes (`/species/:name`, `/articles/:slug`, `/sources/:id`,
-  `/taxonomy/:id/edit`) are exercised at the family level by hitting
+  `/taxonomy/*path`) are exercised at the family level by hitting
   the parent list path. The Phoenix dispatch + hook code path is shared,
   so per-entity tests would only add fixture maintenance burden.
   """

@@ -1,6 +1,8 @@
 defmodule Oaks.ImportTest do
   use Oaks.DataCase
 
+  import Oaks.AccountsFixtures, only: [editor_scope_fixture: 0]
+
   import Oaks.ClaimsFixtures
   import Oaks.MaterialsFixtures
   import Oaks.SourcesFixtures
@@ -46,12 +48,22 @@ defmodule Oaks.ImportTest do
   end
 
   defp species!(attrs) do
-    {:ok, species} = attrs |> Map.put_new(:taxon_id, genus_id()) |> Oaks.Species.create_species()
+    {:ok, species} =
+      attrs
+      |> Map.put_new(:taxon_id, genus_id())
+      |> then(&Oaks.Species.create_species(editor_scope_fixture(), &1))
+
     species
   end
 
   defp source!(name) do
-    {:ok, source} = Sources.create_source(%{source_type: "book", kind: "book", name: name})
+    {:ok, source} =
+      Sources.create_source(editor_scope_fixture(), %{
+        source_type: "book",
+        kind: "book",
+        name: name
+      })
+
     source
   end
 
@@ -283,7 +295,7 @@ defmodule Oaks.ImportTest do
       source = source!("Import Nested Source")
 
       {:ok, row} =
-        Sources.create_species_source(%{
+        Sources.create_species_source(editor_scope_fixture(), %{
           species_id: species.id,
           source_id: source.id,
           bark: "Old"
@@ -333,7 +345,7 @@ defmodule Oaks.ImportTest do
       species = species!(%{scientific_name: "norename"})
 
       {:ok, taxon} =
-        Taxonomy.create_taxon(%{
+        Taxonomy.create_taxon(editor_scope_fixture(), %{
           name: "Norenamesection",
           level: "section",
           parent_id: Taxonomy.get_genus().id
@@ -355,7 +367,7 @@ defmodule Oaks.ImportTest do
 
     test "changing a taxon's content stamps content_updated_at, as the app does" do
       {:ok, taxon} =
-        Taxonomy.create_taxon(%{
+        Taxonomy.create_taxon(editor_scope_fixture(), %{
           name: "Stampsection",
           level: "section",
           parent_id: Taxonomy.get_genus().id,
@@ -445,7 +457,10 @@ defmodule Oaks.ImportTest do
       source = source!("Import Names Source")
 
       {:ok, _species_source} =
-        Sources.create_species_source(%{species_id: species.id, source_id: source.id})
+        Sources.create_species_source(editor_scope_fixture(), %{
+          species_id: species.id,
+          source_id: source.id
+        })
 
       body = %{
         "names" => [
@@ -663,7 +678,9 @@ defmodule Oaks.ImportTest do
       body = %{"species" => [%{"id" => species.id, "author" => "Mine"}]}
 
       {_report, digest} = dry_run!(body)
-      {:ok, _} = Oaks.Species.update_species(species, %{author: "Someone else"})
+
+      {:ok, _} =
+        Oaks.Species.update_species(editor_scope_fixture(), species, %{author: "Someone else"})
 
       assert Import.apply(body, hash(body), digest) == {:error, :plan_changed}
       assert Repo.get!(Species, species.id).author == "Someone else"
@@ -1228,7 +1245,8 @@ defmodule Oaks.ImportTest do
             "species_id" => species,
             "kind" => "trait",
             "character_id" => %{"$find" => %{"key" => ctx.domatia.key}},
-            "value_as_written" => "yes"
+            "value_as_written" => "yes",
+            "made_by" => "agent"
           },
           %{
             "$ref" => "c:bud",
@@ -1237,7 +1255,8 @@ defmodule Oaks.ImportTest do
             "kind" => "trait",
             "character_id" => %{"$find" => %{"key" => ctx.bud_length.key}},
             "value_as_written" => "(2)3-4(5)",
-            "note" => "need more data"
+            "note" => "need more data",
+            "made_by" => "code"
           }
         ],
         "claim_values" => [
@@ -1291,6 +1310,8 @@ defmodule Oaks.ImportTest do
                bud.values
 
       assert bud.note == "need more data"
+      assert {domatia.made_by, domatia.checked_at} == {"agent", nil}
+      assert {bud.made_by, bud.checked_at} == {"code", nil}
 
       assert {:already_applied, _} = Import.dry_run(body, hash(body))
     end
@@ -1329,6 +1350,45 @@ defmodule Oaks.ImportTest do
                    }
                  ]
                })
+    end
+
+    test "a claim says who made it; a package checks it, or unchecks it to add values", ctx do
+      n = System.unique_integer([:positive])
+      apply!(claims_body(n, ctx))
+
+      find = %{
+        "source_id" => %{"$find" => %{"name" => "Flora #{n}"}},
+        "species_id" => ctx.species.id,
+        "character_id" => %{"$find" => %{"key" => ctx.bud_length.key}}
+      }
+
+      apply!(%{"claims" => [%{"$find" => find, "checked_at" => "2026-12-09T12:00:00Z"}]})
+
+      assert [_domatia, %{checked_at: ~U[2026-12-09 12:00:00Z]}] =
+               Claims.list_for_species(ctx.species.id)
+
+      {report, _} = dry_run!(%{"claims" => [%{"$find" => find, "checked_at" => nil}]})
+
+      assert [%{action: "update", changes: %{"checked_at" => %{"to" => nil}}}] = report.records
+
+      apply!(%{"claims" => [%{"$find" => find, "checked_at" => nil}]})
+
+      assert [_domatia, %{checked_at: nil, made_by: "code"}] =
+               Claims.list_for_species(ctx.species.id)
+
+      claim = %{
+        "source_id" => source_fixture().id,
+        "species_id" => ctx.species.id,
+        "kind" => "trait",
+        "character_id" => ctx.domatia.id,
+        "value_as_written" => "yes"
+      }
+
+      assert [%{table: "claims", field: "made_by", message: "can't be blank"}] =
+               errors(%{"claims" => [claim]})
+
+      assert [%{table: "claims", field: "made_by", message: "is invalid"}] =
+               errors(%{"claims" => [Map.put(claim, "made_by", "someone")]})
     end
 
     test "a claim's character can't change once stored", ctx do
@@ -1376,7 +1436,8 @@ defmodule Oaks.ImportTest do
             "source_id" => claim.source_id,
             "species_id" => ctx.species.id,
             "kind" => "trait",
-            "value_as_written" => "x"
+            "value_as_written" => "x",
+            "made_by" => "code"
           }
         ],
         "claim_values" => [
@@ -1432,8 +1493,8 @@ defmodule Oaks.ImportTest do
             "$ref" => "s:leaves",
             "source_id" => %{"$find" => %{"kind" => "oak_compendium"}},
             "species_id" => %{"$find" => %{"scientific_name" => ctx.species.scientific_name}},
+            "kind" => "leaves",
             "text" => "Leaves 8–15 cm, lobes 5–7.\r\nSinuses deep.",
-            "position" => 2,
             "provenance" => "site_text_2026_11",
             "agent_text" => true,
             "external_key" => "site-2026-11:species:#{n}:leaves"
@@ -1442,37 +1503,34 @@ defmodule Oaks.ImportTest do
             "$ref" => "s:overview",
             "source_id" => ctx.oak_compendium.id,
             "taxon_id" => %{"$find" => %{"level" => "subgenus", "name" => ctx.taxon.name}},
+            "kind" => "overview",
             "text" => "An overview.",
-            "position" => 0,
             "provenance" => "site_text_2026_11",
             "external_key" => "site-2026-11:taxon:#{n}"
           }
-        ],
-        "section_tags" => [
-          %{"section_id" => %{"$ref" => "s:leaves"}, "tag" => "leaves"},
-          %{"section_id" => %{"$ref" => "s:overview"}, "tag" => "overview"}
         ]
       }
     end
 
-    test "sections and their tags create together, and are already applied when re-sent", ctx do
+    test "sections create with their kinds, and are already applied when re-sent", ctx do
       n = System.unique_integer([:positive])
       body = sections_body(n, ctx)
       {report, _digest} = dry_run!(body)
 
-      assert report.summary == %{
-               "sections" => %{create: 2, update: 0, unchanged: 0},
-               "section_tags" => %{create: 2, update: 0, unchanged: 0}
-             }
+      assert report.summary == %{"sections" => %{create: 2, update: 0, unchanged: 0}}
 
       refute Sections.about?({:species, ctx.species.id})
       apply!(body)
 
-      assert [%Section{text: "Leaves 8–15 cm, lobes 5–7.\nSinuses deep.", agent_text: true} = s] =
-               Sections.list_for({:species, ctx.species.id})
+      assert [
+               %Section{
+                 kind: "leaves",
+                 text: "Leaves 8–15 cm, lobes 5–7.\nSinuses deep.",
+                 agent_text: true
+               }
+             ] = Sections.list_for({:species, ctx.species.id})
 
-      assert [%{tag: "leaves"}] = s.tags
-      assert [%Section{tags: [%{tag: "overview"}]}] = Sections.list_for({:taxon, ctx.taxon.id})
+      assert [%Section{kind: "overview"}] = Sections.list_for({:taxon, ctx.taxon.id})
       assert {:already_applied, _} = Import.dry_run(body, hash(body))
     end
 
@@ -1481,23 +1539,15 @@ defmodule Oaks.ImportTest do
       apply!(sections_body(n, ctx))
       key = "site-2026-11:species:#{n}:leaves"
 
-      body = %{
-        "sections" => [%{"$find" => %{"external_key" => key}, "agent_text" => false}],
-        "section_tags" => [
-          %{
-            "$find" => %{
-              "section_id" => %{"$find" => %{"external_key" => key}},
-              "tag" => "leaves"
-            },
-            "tag" => "leaf"
-          }
-        ]
-      }
-
+      body = %{"sections" => [%{"$find" => %{"external_key" => key}, "agent_text" => false}]}
       apply!(body)
 
-      assert [%Section{agent_text: false, tags: [%{tag: "leaf"}]}] =
-               Sections.list_for({:species, ctx.species.id})
+      assert [%Section{agent_text: false}] = Sections.list_for({:species, ctx.species.id})
+
+      assert [%{table: "sections", field: "kind"}, %{field: "kind"}] =
+               errors(%{
+                 "sections" => [%{"$find" => %{"external_key" => key}, "kind" => "bark"}]
+               })
 
       assert [%{table: "sections", field: "species_id"}, %{field: "species_id"}] =
                errors(%{
@@ -1507,20 +1557,32 @@ defmodule Oaks.ImportTest do
                })
     end
 
-    test "a section's rules are record errors: one subject, Oak Compendium's only", ctx do
+    test "a section's rules are record errors: one subject, Oak Compendium's only, a kind of its subject's",
+         ctx do
       body = %{
         "sections" => [
           %{
             "source_id" => ctx.oak_compendium.id,
             "species_id" => ctx.species.id,
             "taxon_id" => ctx.taxon.id,
-            "position" => 0,
+            "kind" => "overview",
             "provenance" => "typed"
           },
           %{
             "source_id" => source_fixture().id,
             "species_id" => ctx.species.id,
-            "position" => 0,
+            "kind" => "notes",
+            "provenance" => "typed"
+          },
+          %{
+            "source_id" => ctx.oak_compendium.id,
+            "species_id" => ctx.species.id,
+            "kind" => "overview",
+            "provenance" => "typed"
+          },
+          %{
+            "source_id" => ctx.oak_compendium.id,
+            "taxon_id" => ctx.taxon.id,
             "provenance" => "typed"
           }
         ]
@@ -1528,12 +1590,80 @@ defmodule Oaks.ImportTest do
 
       assert [
                %{table: "sections", index: 0, field: "species_id"},
-               %{table: "sections", index: 1, field: "source_id"}
+               %{table: "sections", index: 1, field: "source_id"},
+               %{table: "sections", index: 2, field: "kind"},
+               %{table: "sections", index: 3, field: "kind"}
              ] = errors(body) |> Enum.sort_by(&{&1.index, &1.field})
 
       # The lock is the workbench's: an import can't set it.
       locked = put_in(body, ["sections", Access.at(0), "lock_version"], 5)
       assert [%{field: "lock_version", message: "is not a field of sections"}] = errors(locked)
+    end
+  end
+
+  describe "term merges" do
+    setup do
+      habitat = property_fixture()
+      character = character_fixture(property_id: habitat.id)
+      acidic = term_fixture(property_id: habitat.id, name: "acidic", position: 0)
+      soil = term_fixture(property_id: habitat.id, name: "acidic soil", position: 1)
+      claim = extracted_claim_fixture(character_id: character.id)
+      claim_value_fixture(claim_id: claim.id, kind: "term", term_id: acidic.id)
+      %{habitat: habitat, acidic: acidic, soil: soil, claim: claim}
+    end
+
+    defp merge_body(ctx, from, into) do
+      term = fn name -> %{"$find" => %{"property_id" => ctx.habitat.id, "name" => name}} end
+      %{"term_merges" => [%{"from_id" => term.(from), "into_id" => term.(into)}]}
+    end
+
+    test "a dry run reports what moves and keeps the term; the apply merges it", ctx do
+      body = merge_body(ctx, "acidic", "acidic soil")
+      {report, _digest} = dry_run!(body)
+
+      assert report.summary == %{"term_merges" => %{merge: 1}}
+
+      assert [
+               %{
+                 table: "term_merges",
+                 action: "merge",
+                 id: id,
+                 changes: %{
+                   "from" => "acidic",
+                   "into" => %{"name" => "acidic soil"},
+                   "claim_values_moved" => 1,
+                   "claim_values_merged" => 0,
+                   "term_mappings_moved" => 0,
+                   "narrower_terms_moved" => 0
+                 }
+               }
+             ] = report.records
+
+      assert id == ctx.acidic.id
+      assert Vocabulary.get_term(ctx.acidic.id)
+
+      apply!(body)
+      assert Vocabulary.get_term(ctx.acidic.id) == nil
+      assert [%{term_id: term_id}] = Claims.get_claim(ctx.claim.id).values
+      assert term_id == ctx.soil.id
+    end
+
+    test "is refused into itself, across properties, or as an update of a row", ctx do
+      assert [%{table: "term_merges", message: "a term can't be merged into itself"}] =
+               errors(merge_body(ctx, "acidic", "acidic"))
+
+      other = term_fixture(property_id: property_fixture().id, name: "acidic soil")
+      across = %{"term_merges" => [%{"from_id" => ctx.acidic.id, "into_id" => other.id}]}
+
+      assert [%{message: "acidic and acidic soil are terms of different properties"}] =
+               errors(across)
+
+      as_update = %{"term_merges" => [%{"id" => 1, "from_id" => 1, "into_id" => 2}]}
+
+      assert [%{message: "a merge updates no row: give from_id and into_id alone"}] =
+               errors(as_update)
+
+      assert Vocabulary.get_term(ctx.acidic.id)
     end
   end
 end

@@ -7,11 +7,16 @@ defmodule Oaks.Species do
   keys: a species points at its lowest taxon (`taxon_id`) and, when it is a
   hybrid, at its two parents (`parent1_id`, `parent2_id`). The ranks above
   its taxon come from walking `taxa.parent_id`.
+
+  Species are written in the workbench
+  (docs/facts-expansion/workbench-editing-step1.md): each write takes the
+  scope first and refuses without an editor's.
   """
 
   import Ecto.Query
 
   alias Ecto.Multi
+  alias Oaks.Accounts.Scope
   alias Oaks.Claims
   alias Oaks.Images
   alias Oaks.Like
@@ -295,19 +300,16 @@ defmodule Oaks.Species do
 
   # -- Source text: the data display contract (docs/species-photos-plan.md, Phase 4) --
 
-  @oak_compendium 3
-  @oaks_of_the_world 2
-
   @doc """
   Returns a species' source rows in the source order: the row marked
-  preferred, then Oak Compendium, then Oaks of the World, then the rest by
-  the source's name (ties by id, so the order is stable). Each row needs
-  its `source` preloaded, as `get_species_full/1` does.
+  preferred, then Oak Compendium (found by its kind), then the rest by the
+  source's name (ties by id, so the order is stable). Each row needs its
+  `source` preloaded, as `get_species_full/1` does.
 
-  The species page shows its tabs in this order and opens the first with
-  any text (`default_source/1`); the title's common name is the first
-  nonempty one in it (`common_name/1`). "Preferred" only decides the order;
-  it is never shown.
+  The workbench shows a species' rows in this order, and the species page
+  builds its tabs on it (`Oaks.Entries.for_species/2`), opening on the
+  first with any text (`default_source/1`). "Preferred" only decides the
+  order; it is never shown.
   """
   @spec ordered_sources([SpeciesSource.t()]) :: [SpeciesSource.t()]
   def ordered_sources(species_sources) do
@@ -315,9 +317,8 @@ defmodule Oaks.Species do
       rank =
         cond do
           ss.is_preferred -> 0
-          ss.source_id == @oak_compendium -> 1
-          ss.source_id == @oaks_of_the_world -> 2
-          true -> 3
+          ss.source.kind == "oak_compendium" -> 1
+          true -> 2
         end
 
       {rank, String.downcase(ss.source.name), ss.source_id}
@@ -446,30 +447,6 @@ defmodule Oaks.Species do
   end
 
   defp names_for(species_id), do: from(n in Name, where: n.species_id == ^species_id)
-
-  @doc """
-  Returns the common name for a species' title, with the row that supplies
-  it: the first name of the first row in `rows` (already in the source
-  order) that has one; nil when none does.
-  """
-  @spec common_name([SpeciesSource.t()]) :: {String.t(), SpeciesSource.t()} | nil
-  def common_name(rows) do
-    Enum.find_value(rows, fn ss ->
-      case common_names(ss) do
-        [name | _] -> {name, ss}
-        [] -> nil
-      end
-    end)
-  end
-
-  @doc """
-  Whether the Oak Compendium covers a species: its Oak Compendium row has
-  any text. A taxon it doesn't cover gets the not-covered notice.
-  """
-  @spec covered?([SpeciesSource.t()]) :: boolean()
-  def covered?(species_sources) do
-    Enum.any?(species_sources, &(&1.source_id == @oak_compendium and has_text?(&1)))
-  end
 
   defp present?(value) when is_binary(value), do: String.trim(value) != ""
   defp present?(_value), do: false
@@ -606,17 +583,20 @@ defmodule Oaks.Species do
 
   Returns `{:ok, species}` on success, `{:error, changeset}` on failure.
   """
-  @spec create_species(map()) :: {:ok, Species.t()} | {:error, Ecto.Changeset.t()}
-  def create_species(attrs) do
-    changeset = change_species(%Species{}, attrs)
-    names = Name.changed_list(changeset, :synonyms) || []
+  @spec create_species(Scope.t() | nil, map()) ::
+          {:ok, Species.t()} | {:error, :unauthorized | Ecto.Changeset.t()}
+  def create_species(scope, attrs) do
+    with :ok <- Scope.require_editor(scope) do
+      changeset = change_species(%Species{}, attrs)
+      names = Name.changed_list(changeset, :synonyms) || []
 
-    Multi.new()
-    |> Multi.insert(:species, changeset)
-    |> Multi.run(:names, fn _repo, %{species: species} ->
-      replace_synonyms(species, names)
-    end)
-    |> commit_species()
+      Multi.new()
+      |> Multi.insert(:species, changeset)
+      |> Multi.run(:names, fn _repo, %{species: species} ->
+        replace_synonyms(scope, species, names)
+      end)
+      |> commit_species()
+    end
   end
 
   @doc """
@@ -627,11 +607,25 @@ defmodule Oaks.Species do
   matched by `Name.key/1`) so existing links still resolve. The parents'
   keys are untouched.
 
+  A hybrid's claims may hold values relative to its parents
+  (`Claims.relative_values/1`): a parent such a value names can't be
+  changed or cleared, nor the species stop being a hybrid while it has
+  any; the changeset names them.
+
   Returns `{:ok, species}` on success, `{:error, changeset}` on failure.
   """
-  @spec update_species(Species.t(), map()) :: {:ok, Species.t()} | {:error, Ecto.Changeset.t()}
-  def update_species(%Species{} = species, attrs) do
-    changeset = change_species(species, attrs)
+  @spec update_species(Scope.t() | nil, Species.t(), map()) ::
+          {:ok, Species.t()} | {:error, :unauthorized | Ecto.Changeset.t()}
+  def update_species(scope, %Species{} = species, attrs) do
+    with :ok <- Scope.require_editor(scope) do
+      species
+      |> change_species(attrs)
+      |> keep_relative_parents(species)
+      |> save_species(scope, species)
+    end
+  end
+
+  defp save_species(changeset, scope, species) do
     changed_names = Name.changed_list(changeset, :synonyms)
     renamed? = renamed?(changeset, species)
 
@@ -649,11 +643,71 @@ defmodule Oaks.Species do
         Multi.new()
         |> Multi.update(:species, changeset)
         |> Multi.run(:names, fn _repo, %{species: updated} ->
-          replace_synonyms(updated, names)
+          replace_synonyms(scope, updated, names)
         end)
         |> commit_species()
     end
   end
+
+  # The parents a hybrid's relative values name stay its parents.
+  defp keep_relative_parents(changeset, species) do
+    old = Enum.reject([species.parent1_id, species.parent2_id], &is_nil/1)
+    hybrid? = Ecto.Changeset.get_field(changeset, :is_hybrid)
+
+    new =
+      if hybrid?,
+        do: [
+          Ecto.Changeset.get_field(changeset, :parent1_id),
+          Ecto.Changeset.get_field(changeset, :parent2_id)
+        ],
+        else: []
+
+    lost = old -- new
+
+    cond do
+      lost == [] and (hybrid? or not species.is_hybrid) ->
+        changeset
+
+      not hybrid? ->
+        refuse_unhybrid(changeset, Claims.relative_values(species.id))
+
+      true ->
+        values = Claims.relative_values(species.id)
+        Enum.reduce(lost, changeset, &refuse_lost_parent(&2, species, &1, values))
+    end
+  end
+
+  defp refuse_unhybrid(changeset, []), do: changeset
+
+  defp refuse_unhybrid(changeset, values) do
+    labels = values |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
+
+    Ecto.Changeset.add_error(
+      changeset,
+      :is_hybrid,
+      "#{relative_count(labels)} relative to its parents (#{Enum.join(labels, ", ")}): change them first"
+    )
+  end
+
+  defp refuse_lost_parent(changeset, species, parent_id, values) do
+    case for({^parent_id, label} <- values, do: label) do
+      [] ->
+        changeset
+
+      labels ->
+        field = if parent_id == species.parent1_id, do: :parent1_name, else: :parent2_name
+        name = parent_id |> get_species() |> Map.get(:scientific_name)
+
+        Ecto.Changeset.add_error(
+          changeset,
+          field,
+          "#{relative_count(labels)} relative to #{name} (#{Enum.join(labels, ", ")}): change them first"
+        )
+    end
+  end
+
+  defp relative_count([_]), do: "1 of its claims' values is"
+  defp relative_count(labels), do: "#{length(labels)} of its claims' values are"
 
   defp renamed?(changeset, species) do
     case Ecto.Changeset.fetch_change(changeset, :scientific_name) do
@@ -684,19 +738,21 @@ defmodule Oaks.Species do
   @doc """
   Replaces a species' synonyms with `names`, in the given order.
   """
-  @spec replace_synonyms(Species.t(), [String.t()]) ::
-          {:ok, [Name.t()]} | {:error, Ecto.Changeset.t()}
-  def replace_synonyms(%Species{} = species, names) do
-    replace_names(species.id, "synonym", nil, names)
+  @spec replace_synonyms(Scope.t() | nil, Species.t(), [String.t()]) ::
+          {:ok, [Name.t()]} | {:error, :unauthorized | Ecto.Changeset.t()}
+  def replace_synonyms(scope, %Species{} = species, names) do
+    with :ok <- Scope.require_editor(scope),
+         do: replace_names(species.id, "synonym", nil, names)
   end
 
   @doc """
   Replaces one source's common names on a species with `names`, in order.
   """
-  @spec replace_source_common_names(integer(), integer(), [String.t()]) ::
-          {:ok, [Name.t()]} | {:error, Ecto.Changeset.t()}
-  def replace_source_common_names(species_id, source_id, names) do
-    replace_names(species_id, "common_name", source_id, names)
+  @spec replace_source_common_names(Scope.t() | nil, integer(), integer(), [String.t()]) ::
+          {:ok, [Name.t()]} | {:error, :unauthorized | Ecto.Changeset.t()}
+  def replace_source_common_names(scope, species_id, source_id, names) do
+    with :ok <- Scope.require_editor(scope),
+         do: replace_names(species_id, "common_name", source_id, names)
   end
 
   defp replace_names(species_id, kind, source_id, names) do
@@ -739,6 +795,11 @@ defmodule Oaks.Species do
       {:error, changeset} -> {:error, changeset}
     end
   end
+
+  @doc "Every species' scientific name, in order: the parent inputs' suggestions."
+  @spec scientific_names() :: [String.t()]
+  def scientific_names,
+    do: from(s in Species, order_by: s.scientific_name, select: s.scientific_name) |> Repo.all()
 
   @doc """
   Returns the hybrids that name this species as a parent, ordered by name.
@@ -802,8 +863,14 @@ defmodule Oaks.Species do
 
   Returns `{:ok, species}` on success, `{:error, changeset}` on failure.
   """
-  @spec delete_species(Species.t()) :: {:ok, Species.t()} | {:error, Ecto.Changeset.t()}
-  def delete_species(%Species{} = species) do
+  @spec delete_species(Scope.t() | nil, Species.t()) ::
+          {:ok, Species.t()} | {:error, :unauthorized | Ecto.Changeset.t()}
+  def delete_species(scope, %Species{} = species) do
+    with :ok <- Scope.require_editor(scope),
+         do: delete_unused_species(species)
+  end
+
+  defp delete_unused_species(species) do
     changeset = delete_changeset(species)
 
     if changeset.valid? do

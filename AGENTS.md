@@ -117,7 +117,7 @@ import Oaks.SourcesFixtures
 import Oaks.SpeciesFixtures
 ```
 
-A context write that takes a scope gets an editor's from `AccountsFixtures.editor_scope_fixture/0`, as the claims, sections and citations fixtures do.
+A context write that takes a scope gets an editor's from `AccountsFixtures.editor_scope_fixture/0`, as the species, source, source-row, taxon, claims, sections and citations fixtures do.
 
 A fixture merges the attrs it's given over defaults with a unique name (`System.unique_integer([:positive])`) and inserts through the context's create function, so it runs the same changeset production does:
 
@@ -125,7 +125,8 @@ A fixture merges the attrs it's given over defaults with a unique name (`System.
 defmodule Oaks.SpeciesFixtures do
   def species_fixture(attrs \\ %{}) do
     defaults = %{scientific_name: "species#{System.unique_integer([:positive])}", is_hybrid: false}
-    {:ok, species} = defaults |> Map.merge(Map.new(attrs)) |> Oaks.Species.create_species()
+    attrs = Map.merge(defaults, Map.new(attrs))
+    {:ok, species} = Oaks.Species.create_species(AccountsFixtures.editor_scope_fixture(), attrs)
     species
   end
 end
@@ -151,15 +152,18 @@ mix test test/path:42          # Run specific test at line
 
 ### Data Sources
 
-| Source | ID | Purpose |
-|--------|-----|---------|
-| iNaturalist | 1 | Authoritative taxonomy and species list |
-| Oaks of the World | 2 | Rich descriptive data (morphology, distribution, local names) |
-| Oak Compendium | 3 | Personal observations (preferred for display) |
+| Source | Kind | Purpose |
+|--------|------|---------|
+| iNaturalist | `inaturalist` | Authoritative taxonomy and species list |
+| Oaks of the World | `website` | Rich descriptive data (morphology, distribution, local names) |
+| Oak Compendium | `oak_compendium` | Jeff's own entries (sections and conclusions) |
+| Jeff's research | `jeff_research` | Jeff's field research |
+
+Code never names a source by its id. The site's own sources, Oak Compendium and Jeff's research, are one of their kind and found by it (`Sources.get_source_by_kind/1`); any other source is data.
 
 ### Key Design Decisions
 
-- **Source 3 is preferred**: Personal observations take precedence over other sources for display
+- **Source order**: a species' sources show in the source order (`Species.ordered_sources/1`): the row marked preferred, then Oak Compendium, then the rest by name
 - **Source attribution**: Every data point is linked to its source via `species_sources` table
 - **Fly.io database is the single source of truth**: Local copies are for development only
 

@@ -29,7 +29,7 @@ defmodule OaksWeb.HomeLiveTest do
     hybrids = Species.count_hybrids()
     species = Species.count() - hybrids
     sections = length(Taxonomy.list_taxa_by_level("section"))
-    sources = Sources.list_sources() |> Enum.reject(&(&1.id == 1)) |> length()
+    sources = Sources.list_sources() |> Enum.reject(&(&1.kind == "inaturalist")) |> length()
 
     {:ok, view, _html} = live(conn, ~p"/")
 
@@ -215,16 +215,21 @@ defmodule OaksWeb.HomeLiveTest do
     end
   end
 
-  test "lists the sources with the primary one first and not iNaturalist", %{conn: conn} do
+  test "lists Oak Compendium first and leaves iNaturalist out, by kind", %{conn: conn} do
     source = source_fixture(name: "Aaa first by name")
+    oak_compendium = oak_compendium_fixture()
+    inat = source_fixture(name: "Aaa iNaturalist", kind: "inaturalist")
 
     {:ok, view, _html} = live(conn, ~p"/")
 
     assert has_element?(view, ~s(#home-sources a[href="/sources/#{source.id}"]))
-    refute has_element?(view, ~s(#home-sources a[href="/sources/1"]))
+    refute has_element?(view, ~s(#home-sources a[href="/sources/#{inat.id}"]))
 
-    if Sources.get_source(3) do
-      assert has_element?(view, "#home-sources li:first-child", "Primary")
-    end
+    assert has_element?(
+             view,
+             ~s(#home-sources li:first-child a[href="/sources/#{oak_compendium.id}"])
+           )
+
+    assert has_element?(view, "#home-sources li:first-child", "Primary")
   end
 end

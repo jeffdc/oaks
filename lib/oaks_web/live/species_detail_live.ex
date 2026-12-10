@@ -4,14 +4,21 @@ defmodule OaksWeb.SpeciesDetailLive do
   (docs/species-photos-plan.md, Phase 4 decisions; design/prototype/
   species-today.html).
 
-  The taxonomy band with the siblings menu; the title row with the common
-  name the source order picks (`Oaks.Species.common_name/1`) and, for a
-  hybrid, its parents; the not-covered notice when the Oak Compendium has no
-  text for it; then its photos beside its text by source, in tabs in the
-  source order (`Oaks.Species.ordered_sources/1`), opening on the first
-  with any text unless the address names one (`?source=<source id>`); then its
-  synonyms, subspecies and varieties, hybrids, external links, sources and
-  the cite line, each only when it has data.
+  The taxonomy band with the siblings menu; the title row with the first
+  common name in the shown tabs and, for a hybrid, its parents; the
+  not-covered notice unless Oak Compendium's entry shows and has content;
+  then its photos beside its text by source, in tabs, opening on the first
+  with content unless the address names one (`?source=<source id>`); then
+  its synonyms, subspecies and varieties, hybrids, external links, the
+  shown tabs' sources and the cite line, each only when it has data.
+
+  What shows is `Oaks.Entries.for_species/2`'s (docs/facts-expansion/
+  workbench-v1-step5-show.md): a species switched to Oak Compendium opens
+  on Oak Compendium's entry, its sections, Traits and References, and one
+  not switched shows no Oak Compendium tab. An editor previews the page as
+  it will read once switched with `?preview=1`, under a dashed Preview
+  stamp; logged out the parameter is ignored. The tab clicks and the
+  common name's mark keep it.
 
   A synonym's address redirects to its species; an unknown name raises
   `OaksWeb.NotFoundError`, a real 404 (the not-found page).
@@ -19,18 +26,17 @@ defmodule OaksWeb.SpeciesDetailLive do
   Editors add photos from iNaturalist and manage them in two dialogs
   (`OaksWeb.SpeciesPhotos.AddPhotos` and `OaksWeb.SpeciesPhotos.ManagePhotos`),
   opened from the Edit menu; while a page is open to an editor it follows
-  the species' photo changes (`Oaks.Images.subscribe/1`). The open source's
-  data is edited from the quiet Edit menu beside the tabs, except Oak
-  Compendium's: its text is edited in the workbench from the sections load
-  on, so the menu links there instead (docs/facts-expansion/
-  workbench-v1-step2.md, section 10, point 5).
+  the species' photo changes (`Oaks.Images.subscribe/1`). Everything else
+  is edited in the workbench, which the Edit menu opens
+  (docs/facts-expansion/workbench-editing-step1.md).
   """
 
   use OaksWeb, :live_view
 
+  alias Oaks.Accounts.Scope
+  alias Oaks.Entries
   alias Oaks.Images
   alias Oaks.Markdown
-  alias Oaks.Sources
   alias Oaks.Species
   alias OaksWeb.Params
   alias OaksWeb.SpeciesName
@@ -53,16 +59,9 @@ defmodule OaksWeb.SpeciesDetailLive do
        hybrids: [],
        synonyms: [],
        external_links: [],
-       sources: [],
-       common_name: nil,
-       covered: false,
-       can_add_source: false,
-       selected_source: nil,
-       show_delete_confirm: false,
-       delete_references: [],
-       delete_photo_count: 0,
-       show_delete_source_confirm: false,
-       delete_source_target: nil,
+       entries: %{tabs: [], opens: nil, covered: false, common_name: nil},
+       preview: false,
+       selected: nil,
        photo_dialog: nil,
        photo_counts: %{},
        subscribed_species_id: nil
@@ -71,8 +70,11 @@ defmodule OaksWeb.SpeciesDetailLive do
 
   @impl true
   def handle_params(%{"name" => name} = params, _uri, socket) do
-    case socket.assigns.species do
-      %{scientific_name: ^name} ->
+    # The preview is an editor's: logged out, the parameter is ignored.
+    preview = params["preview"] == "1" and Scope.editor?(socket.assigns[:current_scope])
+
+    case socket.assigns do
+      %{species: %{scientific_name: ^name}, preview: ^preview} ->
         {:noreply, select_source(socket, params["source"])}
 
       _ ->
@@ -81,16 +83,22 @@ defmodule OaksWeb.SpeciesDetailLive do
             handle_not_found(socket, name)
 
           species ->
-            {:noreply, socket |> load_species(species) |> select_source(params["source"])}
+            {:noreply,
+             socket
+             |> assign(:preview, preview)
+             |> load_species(species)
+             |> select_source(params["source"])}
         end
     end
   end
 
   @impl true
   def handle_event("select_source", %{"id" => id}, socket) do
-    case find_source(socket.assigns.sources, id) do
+    %{species: species, preview: preview, entries: entries} = socket.assigns
+
+    case find_tab(entries.tabs, id) do
       nil -> {:noreply, socket}
-      ss -> {:noreply, push_patch(socket, to: source_path(socket.assigns.species, ss))}
+      tab -> {:noreply, push_patch(socket, to: source_path(species, tab.source, preview))}
     end
   end
 
@@ -105,86 +113,6 @@ defmodule OaksWeb.SpeciesDetailLive do
 
   def handle_event("close_photo_dialog", _params, socket) do
     {:noreply, socket |> assign(photo_dialog: nil) |> assign_photo_counts()}
-  end
-
-  def handle_event("request_delete", _params, socket) do
-    if socket.assigns[:current_scope] do
-      {:noreply,
-       assign(socket,
-         show_delete_confirm: true,
-         delete_references: Species.references_to(socket.assigns.species),
-         delete_photo_count:
-           socket.assigns.species |> Images.count_by_status() |> Map.values() |> Enum.sum()
-       )}
-    else
-      {:noreply, socket}
-    end
-  end
-
-  def handle_event("cancel_delete", _params, socket) do
-    {:noreply, assign(socket, show_delete_confirm: false)}
-  end
-
-  def handle_event("confirm_delete", _params, socket) do
-    if socket.assigns[:current_scope] do
-      species = socket.assigns.species
-
-      case Species.delete_species(species) do
-        {:ok, _} ->
-          {:noreply,
-           socket
-           |> put_flash(:info, "Species deleted.")
-           |> push_navigate(to: ~p"/species")}
-
-        {:error, changeset} ->
-          {:noreply,
-           socket
-           |> assign(show_delete_confirm: false)
-           |> put_flash(:error, delete_error(changeset))}
-      end
-    else
-      {:noreply, socket}
-    end
-  end
-
-  def handle_event("request_delete_source", %{"id" => id_str}, socket) do
-    source_id = Params.int(id_str)
-
-    target =
-      socket.assigns[:current_scope] &&
-        Enum.find(socket.assigns.sources, &(&1.id == source_id))
-
-    if target do
-      {:noreply, assign(socket, show_delete_source_confirm: true, delete_source_target: target)}
-    else
-      {:noreply, socket}
-    end
-  end
-
-  def handle_event("cancel_delete_source", _params, socket) do
-    {:noreply, assign(socket, show_delete_source_confirm: false, delete_source_target: nil)}
-  end
-
-  def handle_event("confirm_delete_source", _params, socket) do
-    if socket.assigns[:current_scope] do
-      target = socket.assigns.delete_source_target
-
-      case Sources.delete_species_source(target) do
-        {:ok, _} ->
-          {:noreply,
-           socket
-           |> put_flash(:info, "Source data deleted.")
-           |> push_navigate(to: ~p"/species/#{socket.assigns.species.scientific_name}")}
-
-        {:error, _changeset} ->
-          {:noreply,
-           socket
-           |> assign(show_delete_source_confirm: false, delete_source_target: nil)
-           |> put_flash(:error, "Failed to delete source data.")}
-      end
-    else
-      {:noreply, socket}
-    end
   end
 
   @impl true
@@ -216,16 +144,16 @@ defmodule OaksWeb.SpeciesDetailLive do
       <:head :if={@species}>
         <.species_title
           species={@species}
-          common_name={@common_name}
+          common_name={@entries.common_name}
+          preview={@preview}
           editor={@current_scope != nil}
-          can_add_source={@can_add_source}
           failed_photos={Map.get(@photo_counts, "failed", 0)}
         />
       </:head>
 
       <div :if={@species}>
-        <.not_covered_notice :if={!@covered} id="not-covered">
-          {if @sources != [],
+        <.not_covered_notice :if={!@entries.covered} id="not-covered">
+          {if @entries.tabs != [],
             do: "Everything on this page comes from the sources listed, shown as they wrote it."}
         </.not_covered_notice>
 
@@ -234,50 +162,19 @@ defmodule OaksWeb.SpeciesDetailLive do
             <.species_photos id="species-photos" images={@images} name={@page_title} />
           </:photos>
           <.source_tabs
-            :if={@selected_source}
+            :if={@selected}
             id="source-tabs"
-            selected={@selected_source.source_id}
+            selected={@selected.source.id}
             on_select="select_source"
           >
             <:tab
-              :for={ss <- @sources}
-              id={ss.source_id}
-              name={ss.source.name}
-              original={ss.url}
-              about={~p"/sources/#{ss.source.id}"}
+              :for={tab <- @entries.tabs}
+              id={tab.source.id}
+              name={tab.source.name}
+              original={tab.url}
+              about={~p"/sources/#{tab.source.id}"}
             />
-            <:action :if={@current_scope}>
-              <.edit_menu
-                id="source-data-menu"
-                quiet
-                aria_label={"Edit the data from #{@selected_source.source.name}"}
-              >
-                <:item
-                  :if={@selected_source.source.kind != "oak_compendium"}
-                  navigate={
-                    ~p"/species/#{@species.scientific_name}/sources/#{@selected_source.source.id}/edit"
-                  }
-                  id="edit-source-data-btn"
-                >
-                  Edit {@selected_source.source.name} data
-                </:item>
-                <:item
-                  :if={@selected_source.source.kind == "oak_compendium"}
-                  navigate={~p"/workbench/#{@species.scientific_name}?#{[v: "write"]}"}
-                  id="edit-in-workbench-btn"
-                >
-                  Edit {@selected_source.source.name}'s text in the workbench
-                </:item>
-                <:item
-                  click="request_delete_source"
-                  values={%{id: @selected_source.id}}
-                  id="delete-source-data-btn"
-                >
-                  Delete {@selected_source.source.name} data
-                </:item>
-              </.edit_menu>
-            </:action>
-            <:action :if={length(@sources) > 1}>
+            <:action :if={length(@entries.tabs) > 1}>
               <.compare_button
                 navigate={~p"/species/#{@species.scientific_name}/compare"}
                 id="compare-sources-link"
@@ -285,19 +182,46 @@ defmodule OaksWeb.SpeciesDetailLive do
                 Compare sources
               </.compare_button>
             </:action>
-            <:field
-              :for={{label, value} <- source_fields(@selected_source)}
-              label={label}
-            >
+            <:field :for={{label, value} <- tab_fields(@selected)} label={label}>
               <%= case value do %>
                 <% {:names, names} -> %>
                   {Enum.join(names, ", ")}
+                <% {:traits, groups} -> %>
+                  <.trait_rows
+                    :for={group <- groups}
+                    id={"traits-#{String.downcase(group.part)}"}
+                    label={group.part}
+                  >
+                    <:row
+                      :for={row <- group.rows}
+                      name={row.name}
+                      certainty={row.certainty}
+                      note={row.note}
+                    >
+                      <.trait_value :for={value <- row.values} tags={value.tags} like={value[:like]}>
+                        {value[:text]}
+                      </.trait_value>
+                    </:row>
+                  </.trait_rows>
+                <% {:references, references} -> %>
+                  <.ruled_rows id="species-references" columns={1}>
+                    <:row :for={source <- references.sources} navigate={~p"/sources/#{source.id}"}>
+                      <.work_title title={source.name} />
+                    </:row>
+                    <:row
+                      :for={id <- references.observations}
+                      href={"https://www.inaturalist.org/observations/#{id}"}
+                      note="inaturalist.org"
+                    >
+                      iNaturalist observation {id}
+                    </:row>
+                  </.ruled_rows>
                 <% text -> %>
                   <div class="oc-prose">{raw(Markdown.render_html(text))}</div>
               <% end %>
             </:field>
           </.source_tabs>
-          <section :if={@sources == []} id="source-tabs" aria-label="Source data">
+          <section :if={@entries.tabs == []} id="source-tabs" aria-label="Source data">
             <.section_heading>Source data</.section_heading>
             <p class="oc-empty">No source data for this oak yet.</p>
           </section>
@@ -331,14 +255,14 @@ defmodule OaksWeb.SpeciesDetailLive do
             </.ruled_rows>
           </section>
 
-          <section :if={@sources != []} id="species-sources">
+          <section :if={@entries.tabs != []} id="species-sources">
             <.section_heading>Sources</.section_heading>
             <.ruled_rows columns={1}>
-              <:row :for={ss <- @sources}>
-                <.link navigate={~p"/sources/#{ss.source.id}"}>
-                  <.work_title title={ss.source.name} />
+              <:row :for={tab <- @entries.tabs}>
+                <.link navigate={~p"/sources/#{tab.source.id}"}>
+                  <.work_title title={tab.source.name} />
                 </.link>
-                <.source_mark :if={present?(ss.url)} href={ss.url}>original page</.source_mark>
+                <.source_mark :if={present?(tab.url)} href={tab.url}>original page</.source_mark>
               </:row>
             </.ruled_rows>
           </section>
@@ -353,20 +277,6 @@ defmodule OaksWeb.SpeciesDetailLive do
           </.cite_line>
         </div>
       </div>
-
-      <.delete_confirm_modal
-        :if={@show_delete_confirm}
-        species={@species}
-        source_count={length(@sources)}
-        photo_count={@delete_photo_count}
-        references={@delete_references}
-      />
-
-      <.delete_source_confirm_modal
-        :if={@show_delete_source_confirm && @delete_source_target}
-        species={@species}
-        target={@delete_source_target}
-      />
 
       <.live_component
         :if={@species && @current_scope && @photo_dialog == :add}
@@ -391,8 +301,8 @@ defmodule OaksWeb.SpeciesDetailLive do
 
   attr :species, :any, required: true
   attr :common_name, :any, default: nil
+  attr :preview, :boolean, default: false
   attr :editor, :boolean, default: false
-  attr :can_add_source, :boolean, default: false
   attr :failed_photos, :integer, default: 0
 
   defp species_title(assigns) do
@@ -415,15 +325,23 @@ defmodule OaksWeb.SpeciesDetailLive do
       <:common_name :if={@common_name}>
         {elem(@common_name, 0)}
         <.source_mark
-          patch={source_path(@species, elem(@common_name, 1))}
-          title={"Open #{elem(@common_name, 1).source.name}"}
+          patch={source_path(@species, elem(@common_name, 1), @preview)}
+          title={"Open #{elem(@common_name, 1).name}"}
         >
-          <.work_title title={elem(@common_name, 1).source.name} />
+          <.work_title title={elem(@common_name, 1).name} />
         </.source_mark>
       </:common_name>
       <:meta>{kind_word(@species)}</:meta>
       <:meta :if={@species.conservation_status}>
         <.iucn_status code={@species.conservation_status} />
+      </:meta>
+      <:meta :if={@preview}>
+        <.status_tag
+          class="border-dashed uppercase"
+          title="Oak Compendium's entry as it will show once switched; not public"
+        >
+          Preview
+        </.status_tag>
       </:meta>
       <:subtitle :if={@species.is_hybrid}>
         <span id="species-parents">
@@ -446,16 +364,6 @@ defmodule OaksWeb.SpeciesDetailLive do
           >
             Open in workbench
           </:item>
-          <:item navigate={~p"/species/#{@species.scientific_name}/edit"} id="edit-species-btn">
-            Edit {String.downcase(kind_word(@species))}
-          </:item>
-          <:item
-            :if={@can_add_source}
-            navigate={~p"/species/#{@species.scientific_name}/sources/new"}
-            id="add-source-btn"
-          >
-            Add source data
-          </:item>
           <:item click="open_photo_dialog" values={%{dialog: "add"}} id="add-photos-btn">
             Add photos from iNaturalist…
           </:item>
@@ -466,9 +374,6 @@ defmodule OaksWeb.SpeciesDetailLive do
             note={if @failed_photos > 0, do: "#{@failed_photos} failed"}
           >
             Manage photos…
-          </:item>
-          <:item click="request_delete" id="delete-species-btn">
-            Delete {String.downcase(kind_word(@species))}
           </:item>
         </.edit_menu>
       </:actions>
@@ -491,144 +396,29 @@ defmodule OaksWeb.SpeciesDetailLive do
   defp kind_word(%{is_hybrid: true}), do: "Hybrid"
   defp kind_word(_species), do: "Species"
 
-  # The open source's nonempty fields, in today's order and labels.
-  @field_labels [
-    range: "Geographic range",
-    growth_habit: "Growth habit",
-    leaves: "Leaves",
-    flowers: "Flowers",
-    fruits: "Fruits",
-    bark: "Bark",
-    twigs: "Twigs",
-    buds: "Buds",
-    hardiness_habitat: "Hardiness and habitat",
-    miscellaneous: "Additional information"
-  ]
+  # The open tab's fields: another source's text, or Oak Compendium's
+  # entry (its common names, sections, then Traits and References).
+  defp tab_fields(%{content: {:text, ss}}), do: Entries.text_fields(ss)
 
-  defp source_fields(ss) do
+  defp tab_fields(%{content: {:entry, entry}}) do
     names =
-      case Species.common_names(ss) do
-        [] -> []
-        names -> [{"Common names", {:names, names}}]
-      end
+      if entry.common_names == [], do: [], else: [{"Common names", {:names, entry.common_names}}]
 
-    names ++
-      for {field, label} <- @field_labels,
-          value = Map.get(ss, field),
-          present?(value),
-          do: {label, value}
-  end
+    sections = for section <- entry.sections, do: {section.label, section.text}
+    traits = if entry.traits == [], do: [], else: [{"Traits", {:traits, entry.traits}}]
+    refs = entry.references
 
-  # -- Delete confirmation modal --
+    references =
+      if refs.sources == [] and refs.observations == [],
+        do: [],
+        else: [{"References", {:references, refs}}]
 
-  attr :species, :any, required: true
-  attr :source_count, :integer, default: 0
-  attr :photo_count, :integer, default: 0
-  attr :references, :list, default: []
-
-  defp delete_confirm_modal(assigns) do
-    assigns = assign(assigns, :kind, String.downcase(kind_word(assigns.species)))
-
-    ~H"""
-    <.modal
-      id="delete-confirm-modal"
-      show
-      on_cancel={JS.push("cancel_delete")}
-      cancel={if @references == [], do: "Cancel", else: "Close"}
-    >
-      <:title>
-        {if @references == [], do: "Delete #{@kind}", else: "Can't delete #{@kind}"}
-      </:title>
-      <p :if={@references == []}>
-        Delete
-        <.sci_name name={@species.scientific_name} hybrid={@species.is_hybrid} weight="regular" />
-        from the Compendium?
-      </p>
-      <p :if={@references != []} id="delete-references">
-        {references_lead(length(@references))}
-      </p>
-      <ul :if={@references != []}>
-        <li :for={hybrid <- @references}>
-          <.sci_name
-            name={hybrid.scientific_name}
-            hybrid={hybrid.is_hybrid}
-            abbreviate
-            weight="regular"
-          />
-        </li>
-      </ul>
-      <:note :if={@references != []}>Change their parentage first.</:note>
-      <:note :if={@references == [] && @source_count > 0}>
-        Its data from {count_label(@source_count, "source")} goes with it.
-      </:note>
-      <:note :if={@references == [] && @photo_count > 0}>
-        {photos_note(@photo_count)}
-      </:note>
-      <:note :if={@references == []}><strong>This can't be undone.</strong></:note>
-      <:actions :if={@references == []}>
-        <.button
-          type="button"
-          variant="danger"
-          phx-click="confirm_delete"
-          id="confirm-delete-btn"
-        >
-          Delete {@kind}
-        </.button>
-      </:actions>
-    </.modal>
-    """
-  end
-
-  defp photos_note(1), do: "Its photo goes with it, and its files are removed from storage."
-
-  defp photos_note(n),
-    do: "Its #{n} photos go with it, and their files are removed from storage."
-
-  # Why a delete was refused, from the changeset's base errors
-  # (`Species.delete_changeset/1`).
-  defp delete_error(changeset) do
-    case for {:base, {message, _opts}} <- changeset.errors, do: message do
-      [] -> "Failed to delete species."
-      reasons -> "Can't delete this species: it " <> Enum.join(reasons, ", and it ") <> "."
-    end
-  end
-
-  defp references_lead(1), do: "1 hybrid names it as a parent:"
-  defp references_lead(n), do: "#{n} hybrids name it as a parent:"
-
-  # -- Delete source confirmation modal --
-
-  attr :species, :any, required: true
-  attr :target, :any, required: true
-
-  defp delete_source_confirm_modal(assigns) do
-    ~H"""
-    <.modal id="delete-source-confirm-modal" show on_cancel={JS.push("cancel_delete_source")}>
-      <:title>Delete source data</:title>
-      <p>
-        Delete the data from <strong>{@target.source.name}</strong>
-        on <.sci_name name={@species.scientific_name} hybrid={@species.is_hybrid} weight="regular" />?
-      </p>
-      <:note>The source itself stays.</:note>
-      <:note><strong>This can't be undone.</strong></:note>
-      <:actions>
-        <.button
-          type="button"
-          variant="danger"
-          phx-click="confirm_delete_source"
-          id="confirm-delete-source-btn"
-        >
-          Delete source data
-        </.button>
-      </:actions>
-    </.modal>
-    """
+    names ++ sections ++ traits ++ references
   end
 
   # -- Data loading --
 
   defp load_species(socket, species) do
-    sources = Species.ordered_sources(species.species_sources)
     band_ranks = species |> Species.placement() |> TaxonPath.ranks()
 
     socket
@@ -640,34 +430,31 @@ defmodule OaksWeb.SpeciesDetailLive do
       hybrids: Species.hybrids_with_other_parent(species),
       synonyms: Species.synonyms(species),
       external_links: external_links(species),
-      sources: sources,
-      common_name: Species.common_name(sources),
-      covered: Species.covered?(sources),
-      can_add_source: Sources.available_sources_for_species(species.id) != [],
+      entries: Entries.for_species(species, preview: socket.assigns.preview),
       page_title: SpeciesName.full_name(species.scientific_name, species.is_hybrid)
     )
     |> follow_photos()
   end
 
   # The tab the address names (?source=<source id>), else the first with
-  # any text.
+  # content.
   defp select_source(socket, source_id) do
-    sources = socket.assigns.sources
-
-    assign(socket,
-      selected_source: find_source(sources, source_id) || Species.default_source(sources)
-    )
+    %{tabs: tabs, opens: opens} = socket.assigns.entries
+    assign(socket, selected: find_tab(tabs, source_id) || find_tab(tabs, opens))
   end
 
-  defp find_source(_sources, nil), do: nil
+  defp find_tab(_tabs, nil), do: nil
 
-  defp find_source(sources, id) do
+  defp find_tab(tabs, id) do
     id = Params.int(id)
-    Enum.find(sources, &(&1.source_id == id))
+    Enum.find(tabs, &(&1.source.id == id))
   end
 
-  defp source_path(species, ss),
-    do: ~p"/species/#{species.scientific_name}?source=#{ss.source_id}"
+  defp source_path(species, source, true),
+    do: ~p"/species/#{species.scientific_name}?source=#{source.id}&preview=1"
+
+  defp source_path(species, source, false),
+    do: ~p"/species/#{species.scientific_name}?source=#{source.id}"
 
   # The siblings menu: up to @siblings_shown names around the species, and
   # a link to its group's page when there are more.

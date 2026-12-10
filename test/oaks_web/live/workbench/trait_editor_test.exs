@@ -18,6 +18,7 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
   alias Oaks.Claims
   alias Oaks.Vocabulary
   alias OaksWeb.Workbench
+  alias OaksWeb.Workbench.Keys
 
   # An astral character and a combining accent before the passage, so the
   # browser's offset (UTF-16) and the stored one (codepoints) differ.
@@ -205,6 +206,88 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
       refute has_element?(view, "#trait-editor [data-tag]")
     end
 
+    test "the term picker filters as typed; arrows and Enter pick the highlighted, even closed",
+         ctx do
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+      picker = "#term-picker-conclusion-leaf\\.vestiture"
+      input = "term-input-conclusion-leaf.vestiture"
+
+      view |> form(picker, %{"term" => "AIR"}) |> render_change()
+      assert has_element?(view, ~s|[role="option"][aria-selected="true"]|, "hairy")
+      refute has_element?(view, ~s|[role="option"]|, "glabrous")
+
+      view |> form(picker, %{"term" => "a"}) |> render_change()
+      assert has_element?(view, ~s|[role="option"][aria-selected="true"]|, "glabrous")
+      assert has_element?(view, ~s|[role="option"]|, "Add 'a' as a new term…")
+
+      render_hook(view, "wb:pick_move", %{"picker" => input, "by" => 1})
+      assert has_element?(view, ~s|[role="option"][aria-selected="true"]|, "hairy")
+
+      # Enter blurs the input first: the options hide, the highlight stays.
+      render_hook(view, "wb:pick_close", %{"picker" => input})
+      refute has_element?(view, ~s|[role="listbox"]|)
+      view |> form(picker, %{"term" => "a"}) |> render_submit()
+      assert [%{term_id: id}] = conclusion(ctx, ctx.hairs).values
+      assert id == ctx.hairy.id
+      refute has_element?(view, ~s|[role="listbox"]|)
+      refute has_element?(view, ~s|[data-picker-input][value]|)
+    end
+
+    test "a new term is offered, never added by Enter, with the close ones to pick first", ctx do
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+      picker = "#term-picker-conclusion-leaf\\.vestiture"
+      input = "term-input-conclusion-leaf.vestiture"
+
+      view |> form(picker, %{"term" => "glabrouss"}) |> render_change()
+      assert has_element?(view, ~s|[role="option"][aria-selected="true"]|, "Add 'glabrouss'")
+
+      view |> form(picker, %{"term" => "glabrouss"}) |> render_submit()
+      assert conclusion(ctx, ctx.hairs) == nil
+      assert has_element?(view, ~s|[data-picker-input][value="glabrouss"]|)
+      assert has_element?(view, "#term-offer", "Add 'glabrouss' anyway to vestiture's terms")
+
+      view
+      |> element(~s|#term-offer button[phx-click="w:term_pick"]|, "glabrous")
+      |> render_click()
+
+      assert [%{term_id: id}] = conclusion(ctx, ctx.hairs).values
+      assert id == ctx.glabrous.id
+      assert ["glabrous", "hairy"] == Enum.map(Vocabulary.list_terms(ctx.vestiture.id), & &1.name)
+      refute has_element?(view, "#term-offer")
+
+      render_hook(view, "wb:pick_move", %{"picker" => input, "to" => "5"})
+      view |> form(picker, %{"term" => "glabrouss"}) |> render_submit()
+      view |> element("#term-offer button", "Cancel") |> render_click()
+      refute has_element?(view, "#term-offer")
+    end
+
+    test "the tag picker picks an existing tag, and offers a new one close to one", ctx do
+      claim = conclusion_fixture(species_id: ctx.species.id, character_id: ctx.hairs.id)
+      value = claim_value_fixture(claim_id: claim.id, kind: "term", term_id: ctx.glabrous.id)
+
+      other =
+        claim_value_fixture(claim_id: ctx.flora_claim.id, kind: "term", term_id: ctx.glabrous.id)
+
+      {:ok, _} =
+        Claims.add_tag(Oaks.AccountsFixtures.editor_scope_fixture(), other.id, "zigzaggy")
+
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+      picker = "#tag-picker-#{value.id}"
+
+      view |> form(picker, %{"value" => "zig"}) |> render_change()
+      assert has_element?(view, ~s|[role="option"][aria-selected="true"]|, "zigzaggy")
+      view |> form(picker, %{"value" => "zig"}) |> render_submit()
+      assert has_element?(view, "#trait-editor [data-tag]", "zigzaggy")
+
+      view |> form(picker, %{"value" => "zigzagy"}) |> render_submit()
+      assert has_element?(view, "#tag-offer", "Add the tag 'zigzagy' anyway")
+      view |> element("#tag-offer button", "Add the tag") |> render_click()
+      assert has_element?(view, "#trait-editor [data-tag]", "zigzagy")
+
+      view |> form(picker, %{"value" => "Young  Leaves"}) |> render_submit()
+      assert has_element?(view, "#trait-editor [data-tag]", "young leaves")
+    end
+
     test "a hybrid's value relative to its parents, and back to stated after a confirm", ctx do
       [p1, p2] = [species_fixture(), species_fixture()]
       hybrid = hybrid_fixture(parent1_id: p1.id, parent2_id: p2.id)
@@ -361,6 +444,25 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
       assert [_, _] = Claims.get_claim(ctx.flora_claim.id).values
     end
 
+    test "their groups keep their ids through a write, and the browser keeps them open", ctx do
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+      group = ~s|#context-panel [data-claim-group="hairy"]|
+      html = view |> element(group) |> render()
+      [_, id] = Regex.run(~r/^<details[^>]* id="([^"]+)"/, html)
+      assert html =~ "ignore_attrs"
+
+      view |> form(~s|form[phx-submit="w:term"]|, %{"term" => "glabrous"}) |> render_submit()
+
+      view
+      |> element(~s|button[phx-click="wb:edit_claim"][phx-value-claim="#{ctx.flora_claim.id}"]|)
+      |> render_click()
+
+      assert has_element?(
+               view,
+               "##{id}[data-claim-group=\"hairy\"] #claim-form-#{ctx.flora_claim.id}"
+             )
+    end
+
     test "a new one is added for the character; extract makes or extends one", ctx do
       other = source_fixture(name: "Sibley #{System.unique_integer([:positive])}", kind: "book")
       {:ok, view, _html} = open(ctx, "leaf.vestiture")
@@ -380,6 +482,73 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
 
       assert %{value_as_written: "hairy; tufted below"} = Claims.get_claim(ctx.flora_claim.id)
       assert has_element?(view, "#claim-form-#{ctx.flora_claim.id}")
+    end
+  end
+
+  describe "checking" do
+    setup ctx do
+      sibley = source_fixture(name: "Sibley #{System.unique_integer([:positive])}", kind: "book")
+
+      at =
+        &extracted_claim_fixture(
+          source_id: sibley.id,
+          species_id: ctx.species.id,
+          character_id: &1
+        )
+
+      %{sibley: sibley, extracted: at.(ctx.hairs.id), other: at.(ctx.domatia.id)}
+    end
+
+    test "an unchecked claim says so and who made it, as do its group and the heading", ctx do
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+      claim = ~s|[data-claim="#{ctx.extracted.id}"]|
+
+      assert has_element?(view, claim <> " [data-unchecked]", "unchecked · agent")
+      assert has_element?(view, "[data-unchecked-group]", "1 unchecked")
+      assert has_element?(view, "[data-unchecked-count]", "1 unchecked")
+      assert has_element?(view, ~s|#{claim}[data-check="#{ctx.extracted.id}"]|)
+      refute has_element?(view, ~s|[data-claim="#{ctx.flora_claim.id}"] [data-unchecked]|)
+
+      {:ok, view, _html} =
+        live(ctx.conn, Workbench.species_path(ctx.species.scientific_name, nil))
+
+      assert has_element?(view, ~s|[data-unchecked-source="#{ctx.sibley.id}"]|, ": 2")
+      refute has_element?(view, ~s|[data-unchecked-source="#{ctx.flora.id}"]|)
+    end
+
+    test "check and uncheck by the button or v; V checks all the source's on the species", ctx do
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+      button = ~s|button[phx-click="w:check"][phx-value-claim="#{ctx.extracted.id}"]|
+
+      unchecked = ~s|[data-claim="#{ctx.extracted.id}"] [data-unchecked]|
+
+      view |> element(button, "check") |> render_click()
+      assert %DateTime{} = Claims.get_claim(ctx.extracted.id).checked_at
+      refute has_element?(view, unchecked)
+      assert has_element?(view, button, "uncheck")
+
+      render_hook(view, "w:check", %{"claim" => ctx.extracted.id})
+      assert Claims.get_claim(ctx.extracted.id).checked_at == nil
+      assert has_element?(view, unchecked)
+
+      render_hook(view, "w:check_source", %{"claim" => ctx.extracted.id})
+
+      for claim <- [ctx.extracted, ctx.other],
+          do: assert(%DateTime{} = Claims.get_claim(claim.id).checked_at)
+    end
+
+    test "Oak Compendium's claims aren't checked here", ctx do
+      conclusion = conclusion_fixture(species_id: ctx.species.id, character_id: ctx.domatia.id)
+      {:ok, view, _html} = open(ctx, "leaf.domatia")
+
+      render_hook(view, "w:check", %{"claim" => conclusion.id})
+      assert has_element?(view, ~s|[data-field-error="check"]|, "only a source's claim")
+      assert %DateTime{} = Claims.get_claim(conclusion.id).checked_at
+    end
+
+    test "v and V are the keys", _ctx do
+      json = Jason.decode!(Keys.json())
+      assert %{"v" => "check", "V" => "check_source"} = json["page"]
     end
   end
 

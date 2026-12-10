@@ -13,6 +13,7 @@ defmodule Oaks.EditorScopeTest do
   import Oaks.SectionsFixtures
   import Oaks.SourcesFixtures
   import Oaks.SpeciesFixtures
+  import Oaks.TaxonomyFixtures
   import Oaks.VocabularyFixtures
 
   alias Oaks.Accounts.Scope
@@ -22,9 +23,16 @@ defmodule Oaks.EditorScopeTest do
   alias Oaks.Claims.{Claim, ClaimValue, ValueTag}
   alias Oaks.Repo
   alias Oaks.Sections
-  alias Oaks.Sections.{Section, SectionTag}
+  alias Oaks.Sections.Section
+  alias Oaks.Sources
+  alias Oaks.Sources.SpeciesSource
+  alias Oaks.Species
+  alias Oaks.Species.Name
+  alias Oaks.Species.Species, as: SpeciesSchema
+  alias Oaks.Taxonomy
+  alias Oaks.Taxonomy.Taxon
   alias Oaks.Vocabulary
-  alias Oaks.Vocabulary.Term
+  alias Oaks.Vocabulary.{Character, Part, Term}
   alias Oaks.Workbench.Editing
 
   setup do
@@ -37,9 +45,11 @@ defmodule Oaks.EditorScopeTest do
     {:ok, tag} = Claims.add_tag(Oaks.AccountsFixtures.editor_scope_fixture(), value.id, "shade")
     conclusion = conclusion_fixture(species_id: species.id, character_id: character.id)
     section = section_fixture(species_id: species.id)
-    section_tag = section_tag_fixture(section_id: section.id)
     material = material_fixture()
     citation = citation_fixture(claim_id: conclusion.id, material_id: material.id)
+    source = source_fixture()
+    species_source = species_source_fixture(species, source, leaves: "Leaves.")
+    taxon = taxon_fixture(content: "Leaves lobed. Acorns biennial.")
 
     %{
       species: species,
@@ -50,9 +60,14 @@ defmodule Oaks.EditorScopeTest do
       tag: tag,
       conclusion: conclusion,
       section: section,
-      section_tag: section_tag,
       material: material,
-      citation: citation
+      citation: citation,
+      source: source,
+      species_source: species_source,
+      taxon: taxon,
+      part: part_fixture(),
+      unused_character: character_fixture(),
+      unused_source: source_fixture()
     }
   end
 
@@ -74,13 +89,22 @@ defmodule Oaks.EditorScopeTest do
       &Claims.replace_values(&1, ctx.source_claim.id, []),
       &Claims.add_tag(&1, ctx.value.id, "sun"),
       &Claims.remove_tag(&1, ctx.tag.id),
+      &Claims.check_claim(&1, ctx.source_claim.id),
+      &Claims.uncheck_claim(&1, ctx.source_claim.id),
+      &Claims.check_source_claims(&1, ctx.species.id, ctx.source_claim.source_id),
       &Vocabulary.add_term(&1, ctx.character.property_id, "new term"),
-      &Sections.create_section(&1, {:species, ctx.species.id}),
+      &Vocabulary.rename_part(&1, ctx.part, "renamed"),
+      &Vocabulary.delete_part(&1, ctx.part),
+      &Vocabulary.add_character(&1, ctx.part, %{
+        property_id: ctx.character.property_id,
+        label: "x"
+      }),
+      &Vocabulary.rename_character(&1, ctx.character, "renamed"),
+      &Vocabulary.delete_character(&1, ctx.unused_character),
+      &Sections.create_section(&1, {:species, ctx.species.id}, %{kind: "bark"}),
       &Sections.update_text(&1, ctx.section.id, "changed", 1),
+      &Sections.append_text(&1, ctx.section.id, "more"),
       &Sections.set_agent_text(&1, ctx.section.id, true),
-      &Sections.move(&1, ctx.section.id, :up),
-      &Sections.add_tag(&1, ctx.section.id, "new tag"),
-      &Sections.remove_tag(&1, ctx.section_tag.id),
       &Sections.delete_section(&1, ctx.section.id),
       &Citations.create_citation(&1, %{claim_id: ctx.conclusion.id, inat_observation_id: 9}),
       &Citations.delete_citation(&1, ctx.citation.id),
@@ -88,7 +112,30 @@ defmodule Oaks.EditorScopeTest do
       &Editing.cite(&1, {:claim, ctx.conclusion.id}, {:observation, 9}),
       &Editing.use_claim(&1, ctx.species.id, ctx.character.id, ctx.source_claim.id),
       &Editing.delete_claim(&1, ctx.source_claim.id),
-      &Editing.section_from_material(&1, {:species, ctx.species.id}, ctx.material.id)
+      &Editing.section_from_material(&1, {:species, ctx.species.id}, ctx.material.id, "bark"),
+      &Species.create_species(&1, %{scientific_name: "new#{System.unique_integer([:positive])}"}),
+      &Species.update_species(&1, ctx.species, %{author: "changed"}),
+      &Species.delete_species(&1, ctx.species),
+      &Species.replace_synonyms(&1, ctx.species, ["a synonym"]),
+      &Species.replace_source_common_names(&1, ctx.species.id, ctx.source.id, ["an oak"]),
+      &Sources.create_species_source(&1, %{
+        species_id: ctx.species.id,
+        source_id: source_fixture().id
+      }),
+      &Sources.update_species_source(&1, ctx.species_source, %{leaves: "changed"}),
+      &Sources.delete_species_source(&1, ctx.species_source),
+      &Sources.prefer_oak_compendium(&1, ctx.species),
+      &Sources.create_source(&1, %{name: "new source", kind: "book", source_type: "Book"}),
+      &Sources.update_source(&1, ctx.source, %{name: "renamed", author: "changed"}),
+      &Sources.delete_source(&1, ctx.unused_source),
+      &Taxonomy.create_taxon(&1, %{
+        name: unique_taxon_name(),
+        level: "subgenus",
+        parent_id: genus_id()
+      }),
+      &Taxonomy.update_taxon(&1, ctx.taxon, %{author: "changed", content: "changed"}),
+      &Taxonomy.delete_taxon(&1, ctx.taxon),
+      &Editing.section_from_content(&1, ctx.taxon.id, "Leaves lobed.", content: "changed")
     ]
 
     before = counts()
@@ -99,10 +146,36 @@ defmodule Oaks.EditorScopeTest do
 
     assert counts() == before
     assert Sections.get_section(ctx.section.id).text == ctx.section.text
+    assert Claims.get_claim(ctx.source_claim.id).checked_at == ctx.source_claim.checked_at
+
+    assert %{leaves: "Leaves.", is_preferred: false} =
+             Oaks.Repo.get!(SpeciesSource, ctx.species_source.id)
+
+    assert Species.get_species(ctx.species.id).author == ctx.species.author
+    assert Repo.get!(Part, ctx.part.id).name == ctx.part.name
+    assert Repo.get!(Character, ctx.character.id).label == ctx.character.label
+    assert Repo.get(Character, ctx.unused_character.id)
+    assert Sources.get_source(ctx.source.id) == ctx.source
+    assert Sources.get_source(ctx.unused_source.id)
+    refute Enum.any?(Sources.list_sources(), &(&1.name == "new source"))
+
+    assert %{author: nil, content: "Leaves lobed. Acorns biennial."} =
+             Taxonomy.get_taxon_by_id(ctx.taxon.id)
   end
 
   defp counts do
-    for schema <- [Claim, ClaimValue, ValueTag, Term, Citation, Section, SectionTag],
+    for schema <- [
+          Claim,
+          ClaimValue,
+          ValueTag,
+          Term,
+          Citation,
+          Section,
+          SpeciesSchema,
+          SpeciesSource,
+          Name,
+          Taxon
+        ],
         into: %{},
         do: {schema, Repo.aggregate(schema, :count)}
   end

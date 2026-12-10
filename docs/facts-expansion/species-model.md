@@ -18,7 +18,7 @@ A hybrid is a taxon like any other, with the same claims and comparisons, and it
 
 ## Higher taxa
 
-Sections, subsections and complexes (all real taxa, complexes included) are mostly text (Jeff, 2026-12-02): tagged prose sections, open questions, and the material aimed at them, which is targeted at the group whenever it can be (1,142 of Jeff's snippets are tied only to sect. *Lobatae*). Their traits are not inherited by the species in them, since there are too many exceptions, and the tool has no comparisons between groups: telling sections apart is worth learning where it works, but it is not a rule that generalizes across every section and species. They open in the same workspace as a species.
+Sections, subsections and complexes (all real taxa, complexes included) are mostly text (Jeff, 2026-12-02): prose (one section, its overview, since [Section kinds](section-kinds-plan.md)), open questions, and the material aimed at them, which is targeted at the group whenever it can be (1,142 of Jeff's snippets are tied only to sect. *Lobatae*). Their traits are not inherited by the species in them, since there are too many exceptions, and the tool has no comparisons between groups: telling sections apart is worth learning where it works, but it is not a rule that generalizes across every section and species. They open in the same workspace as a species.
 
 ## Sources and research
 
@@ -53,7 +53,7 @@ Oak Compendium's claims are Jeff's conclusions. Citations only ever go from Oak 
 | Status | taxon, IUCN category, assessment and year | Always IUCN's claim; Jeff makes none. |
 | Comparison | an unordered pair of taxa, source | One per pair and source, the same from either side: made on *phellos*, it shows and edits identically on *imbricaria*. Any source may compare (Sibley's "base U-shaped vs V on *laurifolia*"); Oak Compendium's are Jeff's. |
 | Distinction | comparison, character (optional) or a free aspect ("gestalt", "habitat"), the state for each taxon, reliability (diagnostic, strong, suggestive, weak), conditions, note, citations, order | Written as each side's state ("*phellos*: …; *imbricaria*: …"), never from one side's view, so it reads correctly from both. A species' look-alikes, ranked, come from its comparisons. |
-| Section | taxon, tags, text, citations, provenance (typed by Jeff, inserted from material, imported, assembled by an agent) | Prose. Any number per taxon, tagged; the tags start loose and tighten, and the book and the site choose sections by tag. It may come in through the import. |
+| Section | taxon, kind, text, citations, provenance (typed by Jeff, inserted from material, imported, assembled by an agent) | Prose. One per kind for each taxon, from a fixed list of kinds, each tied to the traits it describes; a higher taxon has one, its overview (Jeff, 2026-12-10, [Section kinds](section-kinds-plan.md), in place of the tags first planned here). The book and the site choose sections by kind. It may come in through the import. |
 | Open question | taxa, the characters or comparisons it concerns, text, status (open, settled, dropped), evidence for and against (claims, material, observations), dates | A research lead, followed daily ("unconfirmed: pentagonal buds?"). Settling one usually changes a conclusion. |
 
 Certainty is a short scale (sure, probable, tentative, unconfirmed: wording **Open**).
@@ -61,7 +61,7 @@ Certainty is a short scale (sure, probable, tentative, unconfirmed: wording **Op
 ## What is shown
 
 - **Each species shows its preferred source's data and only that** (Jeff, 2026-12-02: no mixing). Switching a species to Oak Compendium is how Jeff's entry goes live; every field Oak Compendium has then shows, and is published by being there.
-- **The book** is the facts (the trait part can be generated in vocabulary order, as DELTA does), the notes on the facts that have one, and the prose sections chosen by tag.
+- **The book** is the facts (the trait part can be generated in vocabulary order, as DELTA does), the notes on the facts that have one, and the prose sections chosen by kind.
 - **The research** is public as far as possible: claims with their sources. Material stays private; a shown conclusion may quote the passage it cites. **Open:** which material, if any, is ever public.
 
 ## Checks the workbench keeps (its problems list)

@@ -7,9 +7,11 @@ defmodule OaksWeb.Workbench.Components do
 
   use OaksWeb, :html
 
+  alias Oaks.Sections.Kinds
   alias Oaks.Workbench
   alias Oaks.Workbench.Fields
   alias OaksWeb.Workbench, as: Paths
+  alias OaksWeb.Workbench.{TraitEditor, Writes}
 
   @doc "A species name, italic, with the genus abbreviated (`Q. nigra`)."
   attr :name, :string, required: true
@@ -82,6 +84,10 @@ defmodule OaksWeb.Workbench.Components do
     default: false,
     doc: "offer to extract selected words into the source's claim on the selected character"
 
+  attr :edit, :string,
+    default: nil,
+    doc: "the species whose source text each description links to, to edit it"
+
   def descriptions(assigns) do
     ~H"""
     <p :if={@descriptions == []} class="text-ink-3">No source describes this.</p>
@@ -113,6 +119,14 @@ defmodule OaksWeb.Workbench.Components do
         >
           extract selection
         </button>
+        <.link
+          :if={@edit && d.source.kind != "oak_compendium"}
+          patch={OaksWeb.Workbench.text_path(@edit, d.source.id, d.field)}
+          class="ml-1 text-pencil"
+          data-edit-text
+        >
+          edit
+        </.link>
       </p>
       <p class="mt-0.5 whitespace-pre-line" data-description-text>{d.text}</p>
     </article>
@@ -124,8 +138,12 @@ defmodule OaksWeb.Workbench.Components do
   @doc """
   Claims grouped by value (`Oaks.Workbench.group_claims/1`): one row per
   distinct value shown, with the first source and how many more say the
-  same, folded; each claim in full on expand.
+  same, folded, and how many of its claims are unchecked, so a folded
+  group doesn't hide one; each claim in full on expand. A group stays open
+  or shut through a write: its id follows its value, under `id`, and the
+  browser owns `open`.
   """
+  attr :id, :string, required: true, doc: "unique on the page: each group's id starts with it"
   attr :groups, :list, required: true
   attr :empty, :string, default: nil
   slot :actions, doc: "under each claim, given the claim item (the trait editor's buttons)"
@@ -135,14 +153,23 @@ defmodule OaksWeb.Workbench.Components do
     <p :if={@groups == [] and @empty} class="text-ink-3">{@empty}</p>
     <details
       :for={group <- @groups}
+      id={"#{@id}-#{group.key}"}
       class="mb-1 border border-rule bg-white px-2 py-1"
       data-claim-group={group.value}
+      phx-mounted={JS.ignore_attributes(["open"])}
     >
-      <summary class="cursor-pointer" data-cite={"claim:#{hd(group.claims).claim.id}"}>
+      <summary
+        class="cursor-pointer"
+        data-cite={"claim:#{hd(group.claims).claim.id}"}
+        data-check={check_id(hd(group.claims))}
+      >
         <span class="whitespace-pre-line">{group.value}</span>
         <span class="text-ink-2">· {source_label(hd(group.claims).source)}</span>
         <span :if={length(group.claims) > 1} class="text-ink-3">
           and {length(group.claims) - 1} more say the same
+        </span>
+        <span :if={unchecked(group.claims) > 0} class="text-ink" data-unchecked-group>
+          · {unchecked(group.claims)} unchecked
         </span>
       </summary>
       <.claim :for={item <- group.claims} item={item}>
@@ -153,9 +180,10 @@ defmodule OaksWeb.Workbench.Components do
   end
 
   @doc """
-  One claim in full: its source (linked to its URL when it has one), its
-  value, the source's words when they say more than the value, page,
-  quote, stated date, note and how sure.
+  One claim in full: its source (linked to its URL when it has one),
+  whether it is unchecked and who made it (code or an agent), its value,
+  the source's words when they say more than the value, page, quote,
+  stated date, note and how sure.
   """
   attr :item, :map, required: true
   attr :label, :string, default: nil, doc: "the character, for a claim shown on its own"
@@ -171,6 +199,7 @@ defmodule OaksWeb.Workbench.Components do
       data-use={
         @item.claim.values != [] && @item.source.kind != "oak_compendium" && "#{@item.claim.id}"
       }
+      data-check={check_id(@item)}
     >
       <p class="text-xs text-ink-3">
         <a
@@ -184,6 +213,9 @@ defmodule OaksWeb.Workbench.Components do
         </a>
         <span :if={!@item.claim.url} class="text-ink-2">{source_label(@item.source)}</span>
         <span :if={@label}>· {@label}</span>
+        <span :if={!@item.claim.checked_at} class="text-ink" data-unchecked>
+          · unchecked{if @item.claim.made_by != "jeff", do: " · #{@item.claim.made_by}"}
+        </span>
         <span :if={@item.claim.page}>· p. {@item.claim.page}</span>
         <span :if={@item.claim.stated_date}>
           · stated {Oaks.PartialDate.format(@item.claim.stated_date, @item.claim.stated_precision)}
@@ -224,10 +256,51 @@ defmodule OaksWeb.Workbench.Components do
           {entry.row.label}
         </.link>
       </p>
-      <.claim_groups groups={groups} />
+      <.claim_groups id={"#{@which}-#{entry.row.key}"} groups={groups} />
     <% end %>
     """
   end
+
+  # A source's claim is checked by Jeff in the workbench (the `v` and `V`
+  # keys); Oak Compendium's are his own.
+  defp check_id(%{source: %{kind: "oak_compendium"}}), do: nil
+  defp check_id(item), do: "#{item.claim.id}"
+
+  defp unchecked(items), do: Enum.count(items, &is_nil(&1.claim.checked_at))
+
+  @doc """
+  The "Sources' claims" heading over several characters' claims: how many,
+  and how many are unchecked when any are.
+  """
+  attr :entries, :list, required: true
+
+  def sources_heading(assigns) do
+    assigns =
+      assign(assigns,
+        count: claim_count(assigns.entries, :sources),
+        unchecked:
+          assigns.entries
+          |> Enum.flat_map(fn entry -> Enum.flat_map(entry.sources, & &1.claims) end)
+          |> unchecked()
+      )
+
+    ~H"""
+    <.heading title="Sources' claims">
+      <:note>
+        {@count}<span :if={@unchecked > 0} data-unchecked-count> · {@unchecked} unchecked</span>
+      </:note>
+    </.heading>
+    """
+  end
+
+  @doc """
+  A count with its noun, singular or plural ("1 photo", "2 photos"), or
+  nil for none: for the lists of what a delete takes with it.
+  """
+  @spec count_phrase(non_neg_integer(), String.t(), String.t()) :: String.t() | nil
+  def count_phrase(0, _one, _many), do: nil
+  def count_phrase(1, one, _many), do: "1 #{one}"
+  def count_phrase(n, _one, many), do: "#{n} #{many}"
 
   @doc "How many claims, as a count for a heading."
   @spec claim_count([Workbench.character_claims()], :oak_compendium | :sources) ::
@@ -428,7 +501,11 @@ defmodule OaksWeb.Workbench.Components do
   attr :keys, :any, required: true, doc: "the keys of every material on this page"
   attr :empty, :string, default: "None."
   attr :cite, :boolean, default: false, doc: "offer to cite each item (an editor is open)"
-  attr :new_section, :boolean, default: false, doc: "offer a new section from each item"
+
+  attr :add_to, :atom,
+    default: nil,
+    doc: "offer to add each item's text to a section of a `:species` or `:taxon`"
+
   attr :pin, :boolean, default: false, doc: "offer to pin each item (the writing view)"
 
   def material_list(assigns) do
@@ -448,11 +525,12 @@ defmodule OaksWeb.Workbench.Components do
       </p>
       <.material_item
         :for={item <- @shown}
+        id={"#{@id}-#{item.material.id}"}
         item={item}
         home={@home}
         keys={@keys}
         cite={@cite}
-        new_section={@new_section}
+        add_to={@add_to}
         pin={@pin}
       />
       <button
@@ -463,15 +541,21 @@ defmodule OaksWeb.Workbench.Components do
       >
         Show more ({length(@live) - @limit} left)
       </button>
-      <details :if={@apart != []} class="mt-2">
+      <details
+        :if={@apart != []}
+        id={"#{@id}-set-aside"}
+        class="mt-2"
+        phx-mounted={JS.ignore_attributes(["open"])}
+      >
         <summary class="cursor-pointer text-ink-3">Set aside ({length(@apart)})</summary>
         <.material_item
           :for={item <- Enum.take(@apart, @limit)}
+          id={"#{@id}-#{item.material.id}"}
           item={item}
           home={@home}
           keys={@keys}
           cite={@cite}
-          new_section={@new_section}
+          add_to={@add_to}
           pin={@pin}
         />
         <button
@@ -493,10 +577,15 @@ defmodule OaksWeb.Workbench.Components do
   review note's references to material on this page link to it.
   """
   attr :item, :map, required: true
+  attr :id, :string, default: nil, doc: "unique on the page: keeps its duplicates open or shut"
   attr :home, :any, default: nil
   attr :keys, :any, default: nil
   attr :cite, :boolean, default: false, doc: "offer to cite it, whole or by a selected passage"
-  attr :new_section, :boolean, default: false, doc: "offer a new section from its text"
+
+  attr :add_to, :atom,
+    default: nil,
+    doc: "offer to add its text to a section of a `:species` or `:taxon`"
+
   attr :pin, :boolean, default: false, doc: "offer to pin it (the writing view)"
 
   def material_item(assigns) do
@@ -512,7 +601,7 @@ defmodule OaksWeb.Workbench.Components do
       data-pin={@pin && "material:#{@item.material.id}"}
     >
       <.material_head material={@item.material} role={@item.role} places={@item.places} />
-      <p :if={@cite or @new_section or @pin} class="text-xs">
+      <p :if={@cite or @add_to != nil or @pin} class="text-xs">
         <OaksWeb.Workbench.TraitEditor.cite_button
           :if={@cite}
           cited={"material:#{@item.material.id}"}
@@ -524,18 +613,15 @@ defmodule OaksWeb.Workbench.Components do
           label="cite observation"
         />
         <.pin_button :if={@pin} ref={"material:#{@item.material.id}"} />
-        <button
-          :if={@new_section}
-          type="button"
-          phx-click="w:section_from_material"
-          phx-value-material={@item.material.id}
-          class="ml-1 text-pencil"
-        >
-          new section from this
-        </button>
+        <.add_to_section :if={@add_to} item={@item} subject={@add_to} />
       </p>
       <.material_text material={@item.material} home={@home} keys={@keys} />
-      <details :if={@item.duplicates != []} class="mt-1">
+      <details
+        :if={@item.duplicates != []}
+        id={@id && "#{@id}-duplicates"}
+        class="mt-1"
+        phx-mounted={JS.ignore_attributes(["open"])}
+      >
         <summary class="cursor-pointer text-xs text-ink-3">
           {length(@item.duplicates)} {if length(@item.duplicates) == 1,
             do: "duplicate",
@@ -547,6 +633,39 @@ defmodule OaksWeb.Workbench.Components do
         </div>
       </details>
     </article>
+    """
+  end
+
+  attr :item, :map, required: true
+  attr :subject, :atom, required: true, doc: "`:species` or `:taxon`: whose kinds to offer"
+
+  # "add to section ▸ <kind>" (docs/facts-expansion/section-kinds-plan.md,
+  # "From material"): the subject's kinds, the one its places suggest
+  # first chosen (`Workbench.Writing.material_kind/1`).
+  defp add_to_section(assigns) do
+    kinds = Kinds.for_subject(assigns.subject)
+    suggested = Workbench.Writing.material_kind(assigns.item)
+
+    selected =
+      if Enum.any?(kinds, &(&1.key == suggested)), do: suggested, else: hd(kinds).key
+
+    assigns = assign(assigns, kinds: kinds, selected: selected)
+
+    ~H"""
+    <form phx-submit="w:section_from_material" class="ml-1 inline" data-add-to-section>
+      <input type="hidden" name="material" value={@item.material.id} />
+      <button type="submit" class="text-pencil">add to section</button>
+      ▸
+      <select
+        name="kind"
+        aria-label="The section to add it to"
+        class="border border-ink-3/50 bg-white"
+      >
+        <option :for={kind <- @kinds} value={kind.key} selected={kind.key == @selected}>
+          {kind.label}
+        </option>
+      </select>
+    </form>
     """
   end
 
@@ -675,4 +794,117 @@ defmodule OaksWeb.Workbench.Components do
   defp marker_title(:oak_compendium), do: "Oak Compendium has a claim"
   defp marker_title(:others), do: "Only other sources"
   defp marker_title(_none), do: "Nothing yet"
+
+  # -- External links --
+
+  @doc """
+  A list of external links (`Oaks.Links`) as a form, saved with one
+  button: one row per link (name, URL, source) with a remove checkbox, and
+  an empty row to add one. A species' external links and a taxon's links
+  both use it; `links_params/1` reads what it sends and `link_errors/2`
+  names the row a bad link is on.
+  """
+  attr :id, :string, required: true
+  attr :event, :string, required: true
+  attr :links, :list, required: true, doc: "the saved `Oaks.Links`"
+  attr :field, :atom, required: true, doc: "the list's field, for its errors"
+  attr :save_error, :map, required: true
+
+  def links_form(assigns) do
+    assigns = assign(assigns, :rows, Enum.with_index((assigns.links || []) ++ [%Oaks.Links{}]))
+
+    ~H"""
+    <form id={@id} phx-submit={@event}>
+      <table class="w-full">
+        <thead class="text-left text-xs text-ink-3">
+          <tr>
+            <th class="font-normal">Name</th>
+            <th class="font-normal">URL</th>
+            <th class="font-normal">Source</th>
+            <th class="font-normal">Remove</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr :for={{link, i} <- @rows} data-link={i}>
+            <td>
+              <input
+                name={"links[#{i}][name]"}
+                value={link.name}
+                class="w-full border border-ink-3/50 bg-white px-1"
+              />
+            </td>
+            <td>
+              <input
+                name={"links[#{i}][url]"}
+                value={link.url}
+                class="w-full border border-ink-3/50 bg-white px-1"
+              />
+            </td>
+            <td>
+              <input
+                name={"links[#{i}][source]"}
+                value={link.source}
+                class="w-24 border border-ink-3/50 bg-white px-1"
+              />
+            </td>
+            <td class="text-center">
+              <input
+                :if={link.url}
+                type="checkbox"
+                name={"links[#{i}][remove]"}
+                value="true"
+                aria-label={"Remove #{link.name}"}
+              />
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="text-xs text-ink-3">
+        The last row adds a link. <button type="submit" class="ml-1 text-pencil">Save links</button>
+      </p>
+      <TraitEditor.field_error save_error={@save_error} field={@field} />
+    </form>
+    """
+  end
+
+  @doc """
+  The links `links_form/1` sent, in order, as attrs for the list's
+  `cast_embed`, which replaces it whole: rows marked remove, and empty
+  ones, are left out.
+  """
+  @spec links_params(map() | nil) :: [map()]
+  def links_params(rows) when is_map(rows) do
+    rows
+    |> Enum.sort_by(fn {i, _row} -> OaksWeb.Params.int(i) || 0 end)
+    |> Enum.map(fn {_i, row} -> row end)
+    |> Enum.reject(&(&1["remove"] == "true" or blank_link?(&1)))
+    |> Enum.map(&Map.take(&1, ~w(name url source)))
+  end
+
+  def links_params(_rows), do: []
+
+  defp blank_link?(row), do: Enum.all?(~w(name url source), &(String.trim(row[&1] || "") == ""))
+
+  @doc """
+  Why a changeset that replaced a list of links wasn't saved, under the
+  list's `field`: a link's error is inside its embed, so it is named by its
+  place in the list ("link 2: url is invalid"; the links it replaces are
+  left out). Any other error is the changeset's own.
+  """
+  @spec link_errors(Ecto.Changeset.t(), atom()) :: {:error, atom(), String.t()}
+  def link_errors(changeset, field) do
+    rows =
+      for row <- Ecto.Changeset.get_change(changeset, field, []),
+          row.action != :replace,
+          do: row
+
+    case changeset.errors == [] and Enum.find_index(rows, &(not &1.valid?)) do
+      i when is_integer(i) ->
+        {:error, _field, message} = Writes.errors({:error, Enum.at(rows, i)})
+        {:error, field, "link #{i + 1}: #{message}"}
+
+      _ ->
+        Writes.errors({:error, changeset})
+    end
+  end
 end

@@ -5,6 +5,8 @@ defmodule OaksWeb.SpeciesCompareLiveTest do
   use OaksWeb.ConnCase
 
   import Phoenix.LiveViewTest
+  import Oaks.AccountsFixtures
+  import Oaks.SectionsFixtures
   import Oaks.SourcesFixtures
   import Oaks.SpeciesFixtures
 
@@ -130,6 +132,50 @@ defmodule OaksWeb.SpeciesCompareLiveTest do
 
       # At minimum, the page should render without error
       assert html =~ "Compare sources for"
+    end
+  end
+
+  describe "Oak Compendium (docs/facts-expansion/workbench-v1-step5-show.md, section 7)" do
+    setup do
+      oc = oak_compendium_fixture()
+      other = source_fixture()
+      species = species_fixture()
+      species_source_fixture(species, other, leaves: "Their leaves.")
+      row = species_source_fixture(species, oc, leaves: "Frozen leaves.", bark: "Frozen bark.")
+
+      for {kind, text} <- [{"leaves", "Our leaves."}, {"phenology", "Flowers late."}],
+          do: section_fixture(species_id: species.id, kind: kind, text: text)
+
+      %{oc: oc, other: other, species: species, row: row}
+    end
+
+    test "on a switched species, its column comes from its sections by their kinds' fields",
+         ctx do
+      {:ok, _} =
+        Oaks.Sources.update_species_source(editor_scope_fixture(), ctx.row, %{is_preferred: true})
+
+      {:ok, view, html} = live(ctx.conn, ~p"/species/#{ctx.species.scientific_name}/compare")
+
+      cell = ~s(.comparison-value-cell[data-source="#{ctx.oc.name}"])
+      assert has_element?(view, cell, "Our leaves.")
+
+      assert has_element?(
+               view,
+               ~s(.comparison-value-cell[data-source="#{ctx.other.name}"]),
+               "Their leaves."
+             )
+
+      refute html =~ "Frozen"
+      refute html =~ "Flowers late."
+    end
+
+    test "on a species not switched, Oak Compendium isn't offered", ctx do
+      {:ok, view, html} = live(ctx.conn, ~p"/species/#{ctx.species.scientific_name}/compare")
+
+      refute has_element?(view, ".source-chip", ctx.oc.name)
+      assert has_element?(view, ".source-chip", ctx.other.name)
+      refute html =~ "Frozen"
+      refute html =~ "Our leaves."
     end
   end
 

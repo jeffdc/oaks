@@ -785,6 +785,59 @@ defmodule OaksWeb.DevComponentsLive do
         </section>
 
         <section class="mt-s8">
+          <.section_heading id="traits">
+            Traits<:note>trait_rows, trait_value</:note>
+          </.section_heading>
+          <p class="max-w-[68ch]">
+            Oak Compendium's conclusions on a switched species' page, in its tab's Traits field
+            after the sections (workbench v1, step 5): one group per part, in part order; a trait's
+            values in the frame face, each with its tags; the certainty word when it isn't sure;
+            the note in the serif. The values here are illustrative.
+          </p>
+          <div class="mt-s6">
+            <.source_tabs id="gallery-entry-tabs" selected={3} on_select="noop">
+              <:tab id={3} name="Oak Compendium" about={~p"/sources/3"} />
+              <:field label="Traits">
+                <.trait_rows id="gallery-traits-bud" label="Bud">
+                  <:row name="Color">
+                    <.trait_value>reddish brown</.trait_value>
+                  </:row>
+                  <:row name="Length" certainty="probable">
+                    <.trait_value>(3) 4–6 (7) mm</.trait_value>
+                  </:row>
+                </.trait_rows>
+                <.trait_rows id="gallery-traits-leaf" label="Leaf">
+                  <:row name="Length">
+                    <.trait_value>(2) 5–10 (15) cm</.trait_value>
+                  </:row>
+                  <:row name="Shape">
+                    <.trait_value>obovate</.trait_value>
+                    <.trait_value tags={["often"]}>spatulate</.trait_value>
+                    <.trait_value tags={["sometimes"]}>linear</.trait_value>
+                  </:row>
+                  <:row
+                    name="Lower surface: domatia"
+                    certainty="probable"
+                    note="Domatia (vein axil tufts) can occur on most any Lobatae oak, including Q. palustris, rubra, coccinea, shumardii and velutina, so they are not diagnostic."
+                  >
+                    <.trait_value>present</.trait_value>
+                  </:row>
+                  <:row name="Lobes per side" certainty="tentative">
+                    <.trait_value>intermediate between the parents</.trait_value>
+                  </:row>
+                </.trait_rows>
+                <.trait_rows id="gallery-traits-acorn" label="Acorn">
+                  <:row name="Cup shape">
+                    <.trait_value like="rubra" />
+                    <.trait_value tags={["sometimes"]}>intermediate between the parents</.trait_value>
+                  </:row>
+                </.trait_rows>
+              </:field>
+            </.source_tabs>
+          </div>
+        </section>
+
+        <section class="mt-s8">
           <.section_heading id="title-row">
             Title row<:note>title and meta on one line, the edit menu at the right</:note>
           </.section_heading>

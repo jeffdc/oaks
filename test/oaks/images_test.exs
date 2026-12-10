@@ -3,6 +3,8 @@ defmodule Oaks.ImagesTest do
   # (Req.Test) and photos stored for real under tmp_dir (Oaks.Storage.Local
   # behind the storage mock); failures are injected through the mock.
   use Oaks.DataCase
+
+  import Oaks.AccountsFixtures, only: [editor_scope_fixture: 0]
   use Oban.Testing, repo: Oaks.Repo, engine: Oban.Engines.Lite
 
   import Mox
@@ -705,7 +707,7 @@ defmodule Oaks.ImagesTest do
       pending =
         import_photo(ctx.species, ctx.observation, ctx.scope, List.last(ctx.observation.photos))
 
-      assert {:ok, _} = Oaks.Species.delete_species(ctx.species)
+      assert {:ok, _} = Oaks.Species.delete_species(editor_scope_fixture(), ctx.species)
 
       assert reload(ready) == nil
       assert reload(pending) == nil

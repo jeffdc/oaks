@@ -14,6 +14,13 @@ Template:
 - **Source:** commit, PR or plan doc
 ```
 
+## 2026-12-10: Sections have fixed kinds, each mapped to trait categories; tags go
+
+- **Why:** a section was open-ended (its label its first tag, free text), so nothing tied it to the traits it describes, and writing one showed every trait the species has. A fixed list of kinds, each naming the traits it covers, puts the right traits at hand and gives the site and the book one stable way to choose sections.
+- **Changes:** a fixed list of section kinds in code (`Oaks.Sections.Kinds`): for a species, Geographic range, Growth habit, Leaves, Flowers, Fruits (acorns), Bark, Twigs and branches, Buds, Hardiness and habitat, Phenology and Notes; for a higher taxon, only Overview. Each kind names its traits as root parts of the vocabulary and single plant characters (Notes has every trait); a new kind, or a change to a kind's traits, is a code change and a deploy. A species or taxon has at most one section of each kind, shown in the list's order. `sections.kind` replaces the section's tags (`section_tags` and `Oaks.Sections.SectionTag` are dropped) and its `position` (the up and down arrows go); a migration sets each kind from the section's one tag, `miscellaneous` becoming `notes`. The kind never changes once a section is made. The import takes `kind` on `sections` and has no `section_tags`. The public pages label sections by their kinds; the source comparison and the API keep the old fields' labels, which describe the sources' text fields.
+- **Supersedes in part:** 2026-12-01's and 2026-12-02's "prose is any number of tagged sections; the tags start loose and tighten" ([species model](../facts-expansion/species-model.md)).
+- **Source:** Jeff, 2026-12-10, from his preview of `workbench-2`; [Section kinds](../facts-expansion/section-kinds-plan.md), step 1.
+
 ## 2026-12-02: Workbench v1 comes first, built on today's tables, outside the public design system
 
 - **Why:** synthesizing Jeff's research into his own entries is the hardest part of the work, and only daily use of a tool will show what he needs. Waiting for the Taxonomy phase would delay that learning, and the workbench's new data is mostly about species.

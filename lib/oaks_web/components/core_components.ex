@@ -408,7 +408,7 @@ defmodule OaksWeb.CoreComponents do
         <:meta><.iucn_status code="LC" /></:meta>
         <:actions :if={@editor}>
           <.edit_menu id="species-edit-menu">
-            <:item navigate={~p"/species/shumardii/edit"}>Edit species</:item>
+            <:item href={~p"/workbench/shumardii"}>Open in workbench</:item>
           </.edit_menu>
         </:actions>
       </.header>
@@ -473,14 +473,13 @@ defmodule OaksWeb.CoreComponents do
   ## Examples
 
       <.edit_menu id="species-edit-menu">
-        <:item navigate={~p"/species/shumardii/edit"} id="edit-species-btn">Edit species</:item>
+        <:item href={~p"/workbench/shumardii"} id="open-in-workbench-btn">Open in workbench</:item>
         <:item click="open_manage_photos" note="1 failed">Manage photos…</:item>
-        <:item click="request_delete_taxon" values={%{id: 12}}>Delete taxon</:item>
       </.edit_menu>
 
-      <.edit_menu id="taxon-12-menu" quiet aria_label="Edit Agrifoliae">
-        <:item navigate={~p"/taxonomy/12/edit"}>Edit subsection</:item>
-        <:item click="request_delete_taxon" values={%{id: 12}}>Delete subsection</:item>
+      <.edit_menu id="article-oak-galls-menu" quiet aria_label="Edit Oak galls">
+        <:item navigate={~p"/articles/oak-galls/edit"}>Edit article</:item>
+        <:item click="request_delete" values={%{slug: "oak-galls"}}>Delete article</:item>
       </.edit_menu>
   """
   attr :id, :string, required: true
@@ -867,8 +866,8 @@ defmodule OaksWeb.CoreComponents do
 
       <.page width="form">
         <:head>
-          <.back navigate={~p"/sources"}>Back to sources</.back>
-          <.header>Edit source</.header>
+          <.back navigate={~p"/articles/oak-galls"}>Back to article</.back>
+          <.header>Edit article</.header>
         </:head>
         <.form ...>...</.form>
       </.page>

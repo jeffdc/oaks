@@ -24,6 +24,22 @@ defmodule Oaks.Sources.Source do
 
   @kinds ~w(book flora paper website database inaturalist dataset jeff_research oak_compendium legacy)
 
+  # The site's own sources, each one of its kind and found by it.
+  @own_kinds ~w(oak_compendium jeff_research)
+
+  @kind_labels %{
+    "book" => "Book",
+    "flora" => "Flora",
+    "paper" => "Paper",
+    "website" => "Website",
+    "database" => "Database",
+    "inaturalist" => "iNaturalist",
+    "dataset" => "Dataset",
+    "jeff_research" => "Jeff's research",
+    "oak_compendium" => "Oak Compendium",
+    "legacy" => "Legacy"
+  }
+
   @type t :: %__MODULE__{}
 
   schema "sources" do
@@ -31,6 +47,7 @@ defmodule Oaks.Sources.Source do
     field :name, :string
     field :description, :string
     field :author, :string
+    field :publisher, :string
     field :year, :integer
     field :url, :string
     field :isbn, :string
@@ -51,6 +68,34 @@ defmodule Oaks.Sources.Source do
   def kinds, do: @kinds
 
   @doc """
+  A kind's label ("Jeff's research"); a kind not in `kinds/0` is its own.
+
+      iex> Oaks.Sources.Source.kind_label("inaturalist")
+      "iNaturalist"
+  """
+  @spec kind_label(String.t() | nil) :: String.t() | nil
+  def kind_label(kind), do: Map.get(@kind_labels, kind, kind)
+
+  @doc """
+  Whether a source is one of the site's own, Oak Compendium or Jeff's
+  research: each is one of its kind, and the site finds it by its kind.
+  """
+  @spec own?(%{required(:kind) => String.t() | nil, optional(atom()) => any()}) :: boolean()
+  def own?(%{kind: kind}), do: kind in @own_kinds
+
+  @doc """
+  The year of a source's authored date, as the public pages show it, or
+  nil when it has none. Takes a source or any map with `authored_date`.
+
+      iex> Oaks.Sources.Source.authored_year(%{authored_date: ~D[1897-05-01]})
+      1897
+  """
+  @spec authored_year(%{required(:authored_date) => Date.t() | nil, optional(atom()) => any()}) ::
+          integer() | nil
+  def authored_year(%{authored_date: %Date{year: year}}), do: year
+  def authored_year(_source), do: nil
+
+  @doc """
   Casts a source. A change to `authored` sets the authored date and
   precision (a blank one clears them); otherwise they are cast as given. The
   date must be the first day of its precision's period.
@@ -63,6 +108,7 @@ defmodule Oaks.Sources.Source do
       :name,
       :description,
       :author,
+      :publisher,
       :year,
       :url,
       :isbn,

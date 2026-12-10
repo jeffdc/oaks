@@ -16,10 +16,11 @@ defmodule Oaks.Workbench.WritingTest do
   import Oaks.TaxonomyFixtures
   import Oaks.VocabularyFixtures
 
-  alias Oaks.AccountsFixtures
-  alias Oaks.Sections
+  alias Oaks.Sections.Kinds
   alias Oaks.Workbench
   alias Oaks.Workbench.Writing
+
+  doctest Writing
 
   setup do
     oak_compendium_fixture()
@@ -97,23 +98,152 @@ defmodule Oaks.Workbench.WritingTest do
     end
   end
 
+  describe "the fact sheet, narrowed to a section's kind" do
+    setup ctx do
+      plant = part_fixture(key: "plant", name: "plant", position: 2)
+      fall = character_fixture(key: "plant.fall-color", label: "fall color", part_id: plant.id)
+      character_fixture(key: "plant.height", label: "height", part_id: plant.id, position: 1)
+
+      conclusion_fixture(species_id: ctx.species.id, character_id: ctx.shape.id)
+
+      for character <- [ctx.shape, ctx.color, fall],
+          do:
+            claim_fixture(
+              source_id: ctx.flora.id,
+              species_id: ctx.species.id,
+              character_id: character.id
+            )
+
+      :ok
+    end
+
+    test "lists every trait of the kind in the navigator's order, those with nothing too", ctx do
+      sheet = Writing.fact_sheet(workspace(ctx), "leaves")
+
+      assert sheet.kind.key == "leaves"
+      assert Enum.map(sheet.rows, & &1.key) == ~w(leaf.shape leaf.lobes plant.fall-color)
+      assert [%{empty: false}, %{empty: true, conclusion: nil, sources: []}, _fall] = sheet.rows
+      assert sheet.empty == 1
+    end
+
+    test "with no kind, or notes, every character with a claim, as before", ctx do
+      ws = workspace(ctx)
+      all = Writing.fact_sheet(ws)
+
+      assert all.kind == nil
+      assert Enum.map(all.rows, & &1.key) == ~w(leaf.shape bark.color plant.fall-color)
+      assert Enum.all?(all.rows, &(!&1.empty))
+      assert all.empty == Enum.count(ws.outline, &(&1.type == :character)) - 3
+      assert Writing.fact_sheet(ws, "notes") == all
+    end
+
+    test "range and overview have no traits", ctx do
+      ws = workspace(ctx)
+
+      for kind <- ~w(range overview) do
+        assert %{rows: [], empty: 0, kind: %{key: ^kind}} = Writing.fact_sheet(ws, kind)
+      end
+    end
+
+    test "the filter and mine work within the kind", ctx do
+      %{rows: rows} = Writing.fact_sheet(workspace(ctx), "leaves")
+      keys = &Enum.map(Writing.filter_sheet(rows, &1, &2), fn row -> row.key end)
+
+      assert keys.("", :mine) == ["leaf.shape"]
+      assert keys.("lobes", :all) == ["leaf.lobes"]
+      assert keys.("color", :all) == ["plant.fall-color"]
+      assert keys.("bark", :all) == []
+    end
+  end
+
+  describe "a draft from traits" do
+    test "Oak Compendium's conclusions with a value on the kind's traits, in order, a line each",
+         ctx do
+      plant = part_fixture(key: "plant", name: "plant", position: 2)
+      fall = character_fixture(key: "plant.fall-color", label: "fall color", part_id: plant.id)
+      leaf = Oaks.Vocabulary.get_part_by_key("leaf")
+      apex = character_fixture(key: "leaf.apex", label: "apex", part_id: leaf.id, position: 2)
+
+      valued = fn character, name ->
+        conclusion = conclusion_fixture(species_id: ctx.species.id, character_id: character.id)
+        term = term_fixture(property_id: character.property_id, name: name)
+        claim_value_fixture(claim_id: conclusion.id, kind: "term", term_id: term.id)
+        conclusion
+      end
+
+      lobes = valued.(ctx.lobes, "deeply lobed")
+      shape = valued.(ctx.shape, "obovate")
+      fall_color = valued.(fall, "red")
+      valued.(ctx.color, "gray")
+
+      # A conclusion with no value yet, and a source's claim: neither drafts.
+      conclusion_fixture(species_id: ctx.species.id, character_id: apex.id)
+
+      claim_fixture(
+        source_id: ctx.flora.id,
+        species_id: ctx.species.id,
+        character_id: apex.id,
+        value_as_written: "acute"
+      )
+
+      ws = workspace(ctx)
+      draft = Writing.draft(ws, "leaves")
+
+      assert Enum.map(draft, & &1.line) == [
+               "Shape obovate.",
+               "Lobes deeply lobed.",
+               "Fall color red."
+             ]
+
+      assert Enum.map(draft, & &1.claim_id) == [shape.id, lobes.id, fall_color.id]
+      assert [%{line: "Color gray."}] = Writing.draft(ws, "bark")
+
+      for kind <- ~w(notes range overview buds), do: assert(Writing.draft(ws, kind) == [])
+    end
+  end
+
   describe "sections" do
-    test "the list: label, first line and citation count; the editor's chips", ctx do
-      section = section_fixture(species_id: ctx.species.id, text: "\n\n  First line.\nSecond.")
-      {:ok, _} = Sections.add_tag(AccountsFixtures.editor_scope_fixture(), section.id, "leaves")
+    test "the list in the kinds' order: label, first line and citation count; the editor's chips",
+         ctx do
+      section =
+        section_fixture(
+          species_id: ctx.species.id,
+          kind: "leaves",
+          text: "\n\n  First line.\nSecond."
+        )
+
       citation_fixture(section_id: section.id, claim_id: nil)
-      bare = section_fixture(species_id: ctx.species.id, text: "")
+      bare = section_fixture(species_id: ctx.species.id, kind: "range", text: "")
 
       ws = workspace(ctx)
 
-      assert [%{label: "leaves", first_line: "First line.", citations: 1}, %{label: "untagged"}] =
-               Writing.sections(ws)
+      assert [
+               %{label: "Geographic range"},
+               %{label: "Leaves", first_line: "First line.", citations: 1}
+             ] = Writing.sections(ws)
 
       assert %{target: "section:" <> _, provenance: "typed", chips: [_chip]} =
                Writing.section_editor(ws, section.id)
 
       assert Writing.section_editor(ws, bare.id).chips == []
       assert Writing.section_editor(ws, section_fixture().id) == nil
+    end
+
+    test "addable_kinds/1: the subject's kinds it has no section of yet, in order", ctx do
+      assert ctx |> workspace() |> Writing.addable_kinds() |> Enum.map(& &1.key) ==
+               Kinds.keys(:species)
+
+      section_fixture(species_id: ctx.species.id, kind: "leaves")
+      section_fixture(species_id: ctx.species.id, kind: "range")
+      keys = ctx |> workspace() |> Writing.addable_kinds() |> Enum.map(& &1.key)
+      assert hd(keys) == "growth_habit"
+      refute "leaves" in keys or "range" in keys or "overview" in keys
+
+      tree = taxon_tree_fixture()
+      path = [tree.subgenus.name, tree.section.name]
+      assert [%{key: "overview"}] = path |> Workbench.taxon_workspace() |> Writing.addable_kinds()
+      section_fixture(taxon_id: tree.section.id)
+      assert [] = path |> Workbench.taxon_workspace() |> Writing.addable_kinds()
     end
 
     test "reload(:sections) refreshes sections and their citations only", ctx do

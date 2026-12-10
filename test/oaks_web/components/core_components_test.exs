@@ -140,13 +140,13 @@ defmodule OaksWeb.CoreComponentsTest do
 
       html =
         rendered_to_string(~H"""
-        <CoreComponents.edit_menu id="m" quiet aria_label="Edit Agrifoliae">
-          <:item navigate="/taxonomy/1/edit">Edit subsection</:item>
+        <CoreComponents.edit_menu id="m" quiet aria_label="Edit Oak galls">
+          <:item navigate="/articles/oak-galls/edit">Edit article</:item>
         </CoreComponents.edit_menu>
         """)
 
       assert html =~ ~r{<details id="m" class="oc-edit-menu oc-edit-menu-quiet"}
-      assert html =~ ~r{<summary class="oc-edit-menu-trigger" aria-label="Edit Agrifoliae">}
+      assert html =~ ~r{<summary class="oc-edit-menu-trigger" aria-label="Edit Oak galls">}
       refute html =~ "oc-btn"
     end
   end

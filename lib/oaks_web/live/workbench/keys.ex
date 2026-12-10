@@ -7,8 +7,9 @@ defmodule OaksWeb.Workbench.Keys do
   Page keys act outside a text field with no ⌘, Ctrl or Alt held (the
   browser keeps ⌘K); palette keys act in the palette's field. Letter keys
   match lowercase only, so their shifted forms stay free for later
-  commands; `S` keeps both cases. The server decides whether a key applies:
-  with no editor open, the editors' keys do nothing. In a section's text
+  commands; `S` keeps both cases, and `V` is `v`'s "all of them". The
+  server decides whether a key applies: with no editor open, the editors'
+  keys do nothing. In a section's text
   (`data-at-cites`), `@` opens the cite picker instead of typing. `match`
   holds the `KeyboardEvent.key` values (`Shift+Enter` for Enter with
   Shift) and `action` what the hook does.
@@ -72,6 +73,20 @@ defmodule OaksWeb.Workbench.Keys do
       match: ["u"],
       action: "use",
       does: "Trait editor: use the focused source claim's values (and cite it)"
+    },
+    %{
+      in: :page,
+      keys: ["v"],
+      match: ["v"],
+      action: "check",
+      does: "Check or uncheck the focused source claim"
+    },
+    %{
+      in: :page,
+      keys: ["V"],
+      match: ["V"],
+      action: "check_source",
+      does: "Check all of the focused claim's source's claims on this species"
     },
     %{
       in: :page,

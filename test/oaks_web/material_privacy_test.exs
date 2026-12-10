@@ -20,6 +20,13 @@ defmodule OaksWeb.MaterialPrivacyTest do
   with a parameter the walk can't fill fails, so a new route is never
   skipped silently.
 
+  The world's species is switched to Oak Compendium (docs/facts-expansion/
+  workbench-v1-step5-show.md, section 10), so its page renders the entry:
+  the section and conclusion also cite another source's claim and an
+  observation, and its taxon has a section citing the passage too. A
+  positive control proves the walk reached the entry, and a second species,
+  not switched, holds a draft marker that only an editor's preview shows.
+
   The import endpoint is a POST, so the walk doesn't reach it: a test of
   its own dry-runs an update to the material, which only a token with
   `materials:read` may send, and whose report never shows stored values.
@@ -37,6 +44,8 @@ defmodule OaksWeb.MaterialPrivacyTest do
   import Oaks.SpeciesFixtures
   import Oaks.TaxonomyFixtures
   import Oaks.VocabularyFixtures
+
+  alias Oaks.Claims
 
   setup do
     n = System.unique_integer([:positive])
@@ -73,11 +82,52 @@ defmodule OaksWeb.MaterialPrivacyTest do
     # Citations quote material: a passage holding the marker, cited by a
     # conclusion and by a section of the species.
     conclusion = conclusion_fixture(species_id: species.id, character_id: character.id)
-    section = section_fixture(species_id: species.id)
+    section = section_fixture(species_id: species.id, text: "Our words #{n}.")
+    taxon_section = section_fixture(taxon_id: tree.section.id, text: "Taxon words #{n}.")
 
-    for citer <- [%{claim_id: conclusion.id}, %{section_id: section.id}] do
+    for citer <- [
+          %{claim_id: conclusion.id},
+          %{section_id: section.id},
+          %{section_id: taxon_section.id}
+        ] do
       citation_fixture(Map.merge(citer, %{material_id: material.id, quote: marker, hint: 0}))
     end
+
+    # The species is switched, so its page shows the entry: the section,
+    # the conclusion's value, and what they cite besides the passage.
+    species_source_fixture(species, oak_compendium_fixture(), is_preferred: true)
+    term = term_fixture(property_id: character.property_id, name: "obovate#{n}")
+
+    {:ok, _} =
+      Claims.replace_values(editor_scope_fixture(), conclusion.id, [
+        %{kind: "term", term_id: term.id}
+      ])
+
+    cited_source = source_fixture(name: "Cited flora #{n}")
+
+    cited =
+      claim_fixture(
+        species_id: species.id,
+        character_id: character.id,
+        source_id: cited_source.id
+      )
+
+    citation_fixture(claim_id: conclusion.id, cited_claim_id: cited.id)
+    citation_fixture(section_id: section.id, inat_observation_id: 4242)
+
+    # A second species, not switched: its section is a draft, citing the
+    # passage too.
+    draft = "zqdraft#{n}"
+    unswitched = species_fixture(taxon_id: tree.section.id)
+    species_source_fixture(unswitched, source, leaves: "Their leaves.")
+    draft_section = section_fixture(species_id: unswitched.id, text: "Draft #{draft}.")
+
+    citation_fixture(%{
+      section_id: draft_section.id,
+      material_id: material.id,
+      quote: marker,
+      hint: 0
+    })
 
     user = user_fixture()
     {token, _} = api_token_fixture(user)
@@ -96,8 +146,44 @@ defmodule OaksWeb.MaterialPrivacyTest do
       world: world,
       user: user,
       api_token: token,
-      material: material
+      material: material,
+      shown: ["Our words #{n}.", term.name, cited_source.name, "iNaturalist observation 4242"],
+      taxon_shown: "Taxon words #{n}.",
+      draft: draft,
+      unswitched: unswitched
     }
+  end
+
+  test "a switched species' entry shows, a draft only in an editor's preview, material never",
+       %{conn: conn, marker: marker, world: world, user: user} = ctx do
+    name = world.species.scientific_name
+    {:ok, view, html} = live(conn, ~p"/species/#{name}")
+
+    for text <- ctx.shown, do: assert(render(view) =~ text, "the entry doesn't show #{text}")
+    refute html =~ marker
+    refute render(view) =~ marker
+
+    {:ok, view, html} =
+      live(conn, "/taxonomy/" <> Enum.map_join(world.taxon_path, "/", &URI.encode/1))
+
+    assert html =~ ctx.taxon_shown
+    refute html =~ marker
+    refute render(view) =~ marker
+
+    draft_name = ctx.unswitched.scientific_name
+    logged_in = log_in_user(conn, user)
+
+    for {who, conn} <- [logged_out: conn, logged_in: logged_in],
+        path <- [~p"/species/#{draft_name}", ~p"/species/#{draft_name}?preview=1"] do
+      {:ok, view, html} = live(conn, path)
+      page = html <> render(view)
+      refute page =~ marker, "#{path} (#{who}) shows material"
+      refute get(conn, path) |> html_response(200) =~ marker
+
+      if who == :logged_in and String.ends_with?(path, "preview=1"),
+        do: assert(page =~ ctx.draft, "#{path} (#{who}) doesn't show the draft"),
+        else: refute(page =~ ctx.draft, "#{path} (#{who}) shows the draft")
+    end
   end
 
   test "an import can't read material back", %{conn: conn, user: user, marker: marker} = ctx do

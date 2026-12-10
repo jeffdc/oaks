@@ -10,6 +10,7 @@ defmodule OaksWeb.SearchLive do
   use OaksWeb, :live_view
 
   alias Oaks.Search
+  alias Oaks.Sources.Source
   alias OaksWeb.Params
 
   @impl true
@@ -63,7 +64,7 @@ defmodule OaksWeb.SearchLive do
           </:meta>
           <:actions :if={@current_scope}>
             <.edit_menu id="search-edit-menu">
-              <:item navigate={~p"/species/new"} id="search-add-species">Add species</:item>
+              <:item href={~p"/workbench?#{[new: 1]}"} id="search-add-species">Add species</:item>
             </.edit_menu>
           </:actions>
         </.header>
@@ -132,7 +133,7 @@ defmodule OaksWeb.SearchLive do
         <.result_row :for={source <- @sources} navigate={~p"/sources/#{source.id}"}>
           <span class="search-result-name"><.work_title title={source.name} /></span>
           <span :if={source.author} class="search-result-author">{source.author}</span>
-          <:meta :if={source.year}>{source.year}</:meta>
+          <:meta :if={Source.authored_year(source)}>{Source.authored_year(source)}</:meta>
         </.result_row>
       </ul>
     </section>

@@ -10,8 +10,13 @@ defmodule OaksWeb.Workbench.Writing do
     * the cite picker (`"wb:cite_picker"`, `"wb:cite_query"`), into the
       open section or the trait editor's conclusion, whichever is open;
     * the fact sheet's rows opened in place (`"wb:sheet_toggle"`), its
-      filter (`"wb:sheet_filter"`) and mine or all sources
-      (`"wb:sheet_which"`);
+      filter (`"wb:sheet_filter"`), mine or all sources
+      (`"wb:sheet_which"`), and the open section's kind's traits or all
+      traits (`"wb:sheet_view"`; docs/facts-expansion/
+      section-kinds-plan.md, "The trait list, filtered by kind"). Narrowed
+      to a kind, its rows show open and fold (`:sheet_folded`); with all
+      traits, they show folded and open (`:sheet_open`). Opening another
+      section narrows it to that one's kind again, its rows all open;
     * the pinboard: the `WorkbenchKeys` hook keeps the pins in the
       browser's `localStorage` and sends them as `"wb:pins"`; they are
       resolved only against the loaded workspace
@@ -19,6 +24,13 @@ defmodule OaksWeb.Workbench.Writing do
     * a section's delete confirm (`"wb:confirm"` with `delete_section`),
       and loading a section's saved text again after a save from another
       tab was refused (`"wb:section_reload"`).
+
+  A value from the fact sheet inserts into the open section's text at the
+  cursor (`"w:section_insert"`, a write: the section cites the claim): the
+  text goes to the browser as `"section:insert"`, where the textarea's
+  `SectionText` hook puts it in and saves it as typing. A draft from
+  traits (`"w:section_draft"`) goes in the same way, its conclusions cited
+  and the section flagged agent text.
 
   A section's text saves on change, debounced like the trait editor's
   fields, under an optimistic lock (`Oaks.Sections.update_text/4`). The
@@ -53,9 +65,11 @@ defmodule OaksWeb.Workbench.Writing do
        section_editor: nil,
        section_locks: %{},
        section_generation: 0,
-       section_tags: [],
+       section_addable: [],
        sheet: nil,
        sheet_open: MapSet.new(),
+       sheet_folded: MapSet.new(),
+       sheet_all: false,
        sheet_filter: "",
        sheet_which: :all,
        pin_refs: [],
@@ -83,13 +97,43 @@ defmodule OaksWeb.Workbench.Writing do
     editor = View.section_editor(workspace, open)
 
     socket
+    |> reset_sheet_view(editor)
     |> Phoenix.Component.assign(
       sections: View.sections(workspace),
+      section_addable: View.addable_kinds(workspace),
       section_editor: editor,
-      sheet: Map.has_key?(workspace, :claims) && View.fact_sheet(workspace),
       pins: View.resolve_pins(workspace, socket.assigns.pin_refs)
     )
+    |> put_sheet()
     |> remember_lock(editor)
+  end
+
+  # Another section opened: the fact sheet narrows to its kind, rows open.
+  defp reset_sheet_view(socket, editor) do
+    if section_of(socket.assigns.section_editor) == section_of(editor),
+      do: socket,
+      else: Phoenix.Component.assign(socket, sheet_all: false, sheet_folded: MapSet.new())
+  end
+
+  defp section_of(%{section: section}), do: section.id
+  defp section_of(nil), do: nil
+
+  # A species' fact sheet, narrowed to the open section's kind unless all
+  # traits are asked for; a taxon has none.
+  defp put_sheet(%{assigns: %{writing: false}} = socket), do: socket
+
+  defp put_sheet(%{assigns: %{workspace: workspace}} = socket) do
+    kind =
+      case socket.assigns do
+        %{sheet_all: false, section_editor: %{section: section}} -> section.kind
+        _ -> nil
+      end
+
+    Phoenix.Component.assign(
+      socket,
+      :sheet,
+      Map.has_key?(workspace, :claims) && View.fact_sheet(workspace, kind)
+    )
   end
 
   defp first_section_id(%{sections: [section | _]}), do: section.id
@@ -106,10 +150,6 @@ defmodule OaksWeb.Workbench.Writing do
       &Map.put_new(&1, section.id, section.lock_version)
     )
   end
-
-  @doc "Oak Compendium's section tags, for the tag input's suggestions."
-  @spec section_tags() :: [String.t()]
-  def section_tags, do: Sections.list_tags()
 
   @doc """
   Where the cite picker and the `c` key cite into: the open section in the
@@ -144,12 +184,21 @@ defmodule OaksWeb.Workbench.Writing do
     end
   end
 
+  # Narrowed to a kind, rows show open: a toggle folds one; else it opens one.
   defp handle_event("wb:sheet_toggle", %{"key" => key}, socket) do
+    set =
+      if socket.assigns.sheet && socket.assigns.sheet.kind, do: :sheet_folded, else: :sheet_open
+
     {:halt,
-     Phoenix.Component.update(socket, :sheet_open, fn open ->
-       if MapSet.member?(open, key), do: MapSet.delete(open, key), else: MapSet.put(open, key)
+     Phoenix.Component.update(socket, set, fn keys ->
+       if MapSet.member?(keys, key), do: MapSet.delete(keys, key), else: MapSet.put(keys, key)
      end)}
   end
+
+  defp handle_event("wb:sheet_view", %{"view" => view}, socket) when view in ~w(kind all),
+    do: {:halt, socket |> Phoenix.Component.assign(:sheet_all, view == "all") |> put_sheet()}
+
+  defp handle_event("wb:sheet_view", _params, socket), do: {:halt, socket}
 
   defp handle_event("wb:sheet_filter", %{"filter" => filter}, socket),
     do: {:halt, Phoenix.Component.assign(socket, :sheet_filter, filter)}
@@ -209,12 +258,12 @@ defmodule OaksWeb.Workbench.Writing do
   @doc """
   Handles one of the sections' writing events, or a citation into or out
   of a section, for the species or taxon page in `socket`, whose scope the
-  gate has checked. Every event names its section (or tag, citation or
-  material), checked to be this page's.
+  gate has checked. Every event names its section (or citation or
+  material), checked to be this page's, or the kind of section to add.
   """
   @spec handle_write(String.t(), map(), Phoenix.LiveView.Socket.t()) :: TraitEditor.result()
-  def handle_write("w:section_add", _params, socket) do
-    case Sections.create_section(scope(socket), subject(socket)) do
+  def handle_write("w:section_add", %{"kind" => kind}, socket) do
+    case Sections.create_section(scope(socket), subject(socket), %{kind: kind}) do
       {:ok, section} -> {:ok, open(socket, section.id)}
       error -> Writes.errors(error)
     end
@@ -243,34 +292,9 @@ defmodule OaksWeb.Workbench.Writing do
     end
   end
 
-  def handle_write("w:section_tag_add", %{"section" => id, "value" => tag}, socket) do
-    with {:ok, section} <- section_here(socket, id),
-         do: done(socket, Sections.add_tag(scope(socket), section.id, tag))
-  end
-
-  def handle_write("w:section_tag_remove", %{"tag" => id}, socket) do
-    socket.assigns.workspace.sections
-    |> Enum.flat_map(& &1.tags)
-    |> Enum.find(&(to_string(&1.id) == to_string(id)))
-    |> case do
-      nil -> {:error, :tag, "isn't a tag of a section here"}
-      tag -> done(socket, Sections.remove_tag(scope(socket), tag.id))
-    end
-  end
-
   def handle_write("w:section_agent", %{"section" => id, "agent_text" => flag}, socket) do
     with {:ok, section} <- section_here(socket, id),
          do: done(socket, Sections.set_agent_text(scope(socket), section.id, flag == "true"))
-  end
-
-  def handle_write("w:section_move", %{"section" => id, "direction" => direction}, socket)
-      when direction in ~w(up down) do
-    with {:ok, section} <- section_here(socket, id),
-         do:
-           done(
-             socket,
-             Sections.move(scope(socket), section.id, String.to_existing_atom(direction))
-           )
   end
 
   def handle_write("w:section_delete", %{"section" => id}, socket) do
@@ -281,14 +305,48 @@ defmodule OaksWeb.Workbench.Writing do
     end
   end
 
-  def handle_write("w:section_from_material", %{"material" => id}, socket) do
+  def handle_write("w:section_from_material", %{"material" => id, "kind" => kind}, socket) do
     with {:ok, {:material, material_id}} <- Writes.cited(socket, %{"cited" => "material:#{id}"}),
          {:ok, section} <-
            socket
            |> scope()
-           |> Editing.section_from_material(subject(socket), material_id)
+           |> Editing.section_from_material(subject(socket), material_id, kind)
            |> Writes.errors() do
-      {:ok, open(socket, section.id)}
+      {:ok, open_saved(socket, section)}
+    end
+  end
+
+  # A claim's trait and value into the section's text at the cursor: the
+  # section cites the claim (once), and the text goes to the browser, whose
+  # `SectionText` hook inserts it and saves it as typing.
+  def handle_write("w:section_insert", %{"section" => id, "claim" => claim}, socket) do
+    with {:ok, section} <- section_here(socket, id),
+         {:ok, {:claim, claim_id} = cited} <- Writes.cited(socket, %{"cited" => "claim:#{claim}"}),
+         text when is_binary(text) <- View.insert_text_for(socket.assigns.workspace, claim_id),
+         {:ok, _citation} <-
+           socket |> scope() |> Editing.cite({:section, section.id}, cited) |> Writes.errors() do
+      {:ok, push_event(socket, "section:insert", %{section: section.id, text: text})}
+    else
+      nil -> {:error, :cite, "says nothing yet to insert"}
+      error -> error
+    end
+  end
+
+  # A draft from traits at the cursor, by the same way as an insert: the
+  # section cites each line's conclusion (once) and is flagged agent text.
+  def handle_write("w:section_draft", %{"section" => id}, socket) do
+    with {:ok, section} <- section_here(socket, id),
+         [_ | _] = lines <- View.draft(socket.assigns.workspace, section.kind),
+         {:ok, _section} <-
+           socket
+           |> scope()
+           |> Editing.draft_section(section.id, Enum.map(lines, & &1.claim_id))
+           |> Writes.errors() do
+      text = Enum.map_join(lines, "\n", & &1.line)
+      {:ok, push_event(socket, "section:insert", %{section: section.id, text: text})}
+    else
+      [] -> {:error, :draft, "no conclusions to draft from yet"}
+      error -> error
     end
   end
 
@@ -330,6 +388,19 @@ defmodule OaksWeb.Workbench.Writing do
   # Opens a section (nil: the first) in the page's writing view.
   defp open(socket, section_id), do: push_patch(socket, to: section_path(socket, section_id))
 
+  @doc """
+  Opens a section this tab has just added text to, with the saved text in
+  its field and its saved version as the one this tab saves against.
+  """
+  @spec open_saved(Phoenix.LiveView.Socket.t(), Oaks.Sections.Section.t()) ::
+          Phoenix.LiveView.Socket.t()
+  def open_saved(socket, section) do
+    socket
+    |> Phoenix.Component.update(:section_locks, &Map.put(&1, section.id, section.lock_version))
+    |> Phoenix.Component.update(:section_generation, &(&1 + 1))
+    |> open(section.id)
+  end
+
   @doc "The writing view's path on this page with `section_id` open (nil: the first)."
   @spec section_path(Phoenix.LiveView.Socket.t() | map(), integer() | nil) :: String.t()
   def section_path(%Phoenix.LiveView.Socket{assigns: assigns}, id), do: section_path(assigns, id)
@@ -342,25 +413,23 @@ defmodule OaksWeb.Workbench.Writing do
   # -- Components --
 
   @doc """
-  The sections list (frame F, 1): each section's label (its first tag),
-  first line, the agent-text flag and its citation count, with move up and
-  down and "+ add". The open one is marked.
+  The sections list (frame F, 1), in the kinds' order: each section's label
+  (its kind's), first line, the agent-text flag and its citation count, and
+  "+ add" with the kinds the subject has none of yet. The open one is
+  marked.
   """
   attr :sections, :list, required: true
+  attr :addable, :list, required: true, doc: "the kinds a new section can be"
   attr :open, :any, required: true, doc: "the open section's id"
   attr :path, :any, required: true, doc: "a section's path, given its id"
 
   def sections_list(assigns) do
     ~H"""
-    <Components.heading title="Sections">
-      <:note>
-        <button type="button" phx-click="w:section_add" class="text-pencil">+ add</button>
-      </:note>
-    </Components.heading>
+    <Components.heading title="Sections" />
     <p :if={@sections == []} class="text-ink-3">None yet.</p>
     <ol id="sections-list">
       <li
-        :for={{item, i} <- Enum.with_index(@sections)}
+        :for={item <- @sections}
         class="group flex items-start gap-1"
         data-section={item.section.id}
       >
@@ -382,35 +451,23 @@ defmodule OaksWeb.Workbench.Writing do
           </span>
           <span class="block truncate text-ink-3">{item.first_line}</span>
         </.link>
-        <span class="flex flex-col text-xs text-ink-3">
-          <button
-            :if={i > 0}
-            type="button"
-            phx-click="w:section_move"
-            phx-value-section={item.section.id}
-            phx-value-direction="up"
-            aria-label={"Move #{item.label} up"}
-          >
-            ↑
-          </button>
-          <button
-            :if={i < length(@sections) - 1}
-            type="button"
-            phx-click="w:section_move"
-            phx-value-section={item.section.id}
-            phx-value-direction="down"
-            aria-label={"Move #{item.label} down"}
-          >
-            ↓
-          </button>
-        </span>
       </li>
     </ol>
+    <form :if={@addable != []} id="section-add" phx-submit="w:section_add" class="mt-1">
+      <select
+        name="kind"
+        aria-label="The new section's kind"
+        class="max-w-full border border-ink-3/50 bg-white"
+      >
+        <option :for={kind <- @addable} value={kind.key}>{kind.label}</option>
+      </select>
+      <button type="submit" class="text-pencil">+ add</button>
+    </form>
     """
   end
 
   @doc """
-  The open section's editor (frame F, 2): its tags, provenance, the agent
+  The open section's editor (frame F, 2): its kind, provenance, the agent
   flag with "reworked" and "mark as agent text", a plain textarea (`@`
   opens the cite picker), the saved state, its references as chips, and
   Delete with an inline confirm; the preview of the saved text beside it on
@@ -457,34 +514,6 @@ defmodule OaksWeb.Workbench.Writing do
           mark as agent text
         </button>
       </p>
-      <p class="mt-1">
-        <span class="text-ink-3">tags:</span>
-        <span
-          :for={tag <- @section.tags}
-          class="mr-1 border border-rule px-1 text-xs"
-          data-tag={tag.id}
-        >
-          {tag.tag}<button
-            type="button"
-            phx-click="w:section_tag_remove"
-            phx-value-tag={tag.id}
-            class="ml-0.5 text-ink-3"
-            aria-label={"Remove the tag #{tag.tag}"}
-          >×</button>
-        </span>
-        <input
-          type="text"
-          id={"section-tag-input-#{@section.id}"}
-          phx-hook="TagInput"
-          data-add-event="w:section_tag_add"
-          data-params={Jason.encode!(%{section: @section.id})}
-          data-tag-input
-          list="section-tags"
-          placeholder="+ tag"
-          class="w-28 border border-ink-3/40 bg-white px-1 text-xs"
-        />
-      </p>
-      <.field_error save_error={@save_error} field={:tag} />
 
       <div class="mt-2 grid gap-3 2xl:grid-cols-2">
         <form id="section-text-form" phx-change="w:section_text" phx-submit="w:section_text">
@@ -492,6 +521,8 @@ defmodule OaksWeb.Workbench.Writing do
           <textarea
             id={"section-text-#{@section.id}-#{@generation}"}
             name="text"
+            phx-hook="SectionText"
+            data-section={@section.id}
             rows="18"
             phx-debounce={TraitEditor.debounce()}
             data-at-cites
@@ -500,6 +531,22 @@ defmodule OaksWeb.Workbench.Writing do
             class="w-full border border-ink-3/50 bg-white px-2 py-1.5 font-mono text-[13px] leading-relaxed"
           >{Phoenix.HTML.Form.normalize_value("textarea", @section.text)}</textarea>
           <.saved_state section={@section} save_error={@save_error} />
+          <p :if={@editor.drafts} id="section-draft" class="text-xs text-ink-3">
+            <%= if @editor.drafts > 0 do %>
+              <button
+                type="button"
+                phx-click="w:section_draft"
+                phx-value-section={@section.id}
+                class="text-pencil"
+              >
+                draft from traits
+              </button>
+              · {@editor.drafts} of Oak Compendium's conclusions, a line each, at the cursor, cited; marks the section agent text
+            <% else %>
+              draft from traits: no conclusions to draft from yet
+            <% end %>
+          </p>
+          <.field_error save_error={@save_error} field={:draft} />
           <p class="text-xs text-ink-3">
             Markdown.
             <OaksWeb.Workbench.Layouts.kbd>@</OaksWeb.Workbench.Layouts.kbd>
@@ -532,7 +579,7 @@ defmodule OaksWeb.Workbench.Writing do
 
       <div class="mt-4 border-t border-rule pt-2">
         <p :if={@confirm == {:delete_section, @section.id}} id="confirm-delete-section" role="alert">
-          Delete this section, its {length(@section.tags)} tags and {length(@editor.chips)} citations?
+          Delete this section and its {length(@editor.chips)} citations?
           <button
             type="button"
             phx-click="w:section_delete"
@@ -601,41 +648,67 @@ defmodule OaksWeb.Workbench.Writing do
   end
 
   @doc """
-  The fact sheet (frame F, 4; `Oaks.Workbench.Writing.fact_sheet/1`): a
+  The fact sheet (frame F, 4; `Oaks.Workbench.Writing.fact_sheet/2`): a
   row per character with any claim, Oak Compendium's conclusion first and
   the sources' values where it has none, filtered, each opening in place to
   its certainty, note, citations, sources' claims and words, and material,
   with cite, open in the trait editor and pin.
+
+  With a section open whose kind narrows it (`sheet_kind/1`), it shows that
+  kind's traits, those with nothing yet too, each open unless folded, and
+  a switch to all traits and back; the heading says which. With a section
+  open, each value (the conclusion, a source's claim) offers to insert its
+  trait and value into the section's text at the cursor
+  (`"w:section_insert"`).
   """
   attr :sheet, :map, required: true
-  attr :open, :any, required: true, doc: "the keys of the rows opened in place"
+  attr :open, :any, required: true, doc: "the keys of the rows opened in place (all traits)"
+  attr :folded, :any, required: true, doc: "the keys of the rows folded (a kind's traits)"
+  attr :section_kind, :string, default: nil, doc: "the open section's kind"
+  attr :into, :any, default: nil, doc: "the open section's id: values insert into its text"
   attr :filter, :string, required: true
   attr :which, :atom, required: true
   attr :pinned, :any, required: true
   attr :workspace, :map, required: true
 
   def fact_sheet(assigns) do
+    kind = View.sheet_kind(assigns.section_kind)
+
     assigns =
-      assign(assigns, :rows, View.filter_sheet(assigns.sheet.rows, assigns.filter, assigns.which))
+      assign(assigns,
+        rows: View.filter_sheet(assigns.sheet.rows, assigns.filter, assigns.which),
+        kind: kind,
+        title:
+          cond do
+            assigns.sheet.kind -> "#{assigns.sheet.kind.label} traits"
+            kind -> "All traits"
+            true -> "Traits"
+          end
+      )
 
     ~H"""
     <section id="fact-sheet" aria-label="Fact sheet">
       <h4 class="mb-1 flex flex-wrap justify-between gap-2 text-[11px] uppercase tracking-wider text-ink-3">
-        <span>Traits · <Components.sci name={@workspace.species.scientific_name} /></span>
+        <span id="fact-sheet-title">
+          {@title} · <Components.sci name={@workspace.species.scientific_name} />
+        </span>
         <span class="normal-case tracking-normal">
-          <%= for {which, label} <- [mine: "mine", all: "all sources"] do %>
-            <button
-              type="button"
-              phx-click="wb:sheet_which"
-              phx-value-which={which}
-              aria-pressed={to_string(@which == which)}
-              class="aria-pressed:font-semibold aria-pressed:text-ink"
-            >
-              {label}
-            </button><span :if={which == :mine}> / </span>
-          <% end %>
+          <.switch
+            event="wb:sheet_which"
+            name="which"
+            choices={[mine: "mine", all: "all sources"]}
+            on={@which}
+          />
         </span>
       </h4>
+      <p :if={@kind} id="fact-sheet-view" class="mb-1 text-xs text-ink-3">
+        <.switch
+          event="wb:sheet_view"
+          name="view"
+          choices={[kind: "#{@kind.label} traits", all: "all traits"]}
+          on={if @sheet.kind, do: :kind, else: :all}
+        />
+      </p>
       <form id="fact-sheet-filter" phx-change="wb:sheet_filter" phx-submit="wb:sheet_filter">
         <input
           name="filter"
@@ -648,10 +721,17 @@ defmodule OaksWeb.Workbench.Writing do
         />
       </form>
       <p :if={@rows == []} class="text-ink-3">
-        {if @sheet.rows == [], do: "No character has a claim yet.", else: "None match."}
+        <%= cond do %>
+          <% @sheet.rows != [] -> %>
+            None match.
+          <% @sheet.kind -> %>
+            {@sheet.kind.label} has no traits.
+          <% true -> %>
+            No character has a claim yet.
+        <% end %>
       </p>
       <table class="w-full border-collapse">
-        <%= for {row, open} <- Enum.map(@rows, &{&1, MapSet.member?(@open, &1.key)}) do %>
+        <%= for {row, details, open} <- sheet_items(@rows, @sheet, @open, @folded) do %>
           <tr
             class={["border-b border-paper-2 align-top", open && "bg-pencil/10"]}
             data-sheet-row={row.key}
@@ -663,18 +743,27 @@ defmodule OaksWeb.Workbench.Writing do
               data-cite={cite_ref(row)}
               data-pin={cite_ref(row)}
             >
-              <%= if row.conclusion do %>
-                <span class="whitespace-pre-line">{row.conclusion.shown}</span>
-                <span :if={row.conclusion.claim.certainty} class="text-ink-3">
-                  · {Oaks.Claims.Claim.certainty_label(row.conclusion.claim.certainty)}
-                </span>
-                <span :if={row.chips == []} class="text-ink">· no cite</span>
-              <% else %>
-                <span class="line-clamp-2 text-ink-3">sources only: {sources_only(row.groups)}</span>
+              <%= cond do %>
+                <% row.conclusion -> %>
+                  <span class="whitespace-pre-line">{row.conclusion.shown}</span>
+                  <span :if={row.conclusion.claim.certainty} class="text-ink-3">
+                    · {Oaks.Claims.Claim.certainty_label(row.conclusion.claim.certainty)}
+                  </span>
+                  <span :if={row.chips == []} class="text-ink">· no cite</span>
+                <% row.empty -> %>
+                  <.link patch={trait_path(@workspace, row)} class="text-ink-3">
+                    nothing yet
+                  </.link>
+                <% true -> %>
+                  <span class="line-clamp-2 text-ink-3">
+                    sources only: {sources_only(row.groups)}
+                  </span>
               <% end %>
+              <.row_insert :if={@into} row={row} into={@into} open={open} />
             </td>
             <td class="w-6 py-0.5 text-right">
               <button
+                :if={details}
                 type="button"
                 phx-click="wb:sheet_toggle"
                 phx-value-key={row.key}
@@ -688,7 +777,7 @@ defmodule OaksWeb.Workbench.Writing do
           </tr>
           <tr :if={open} class="bg-pencil/10" data-sheet-details={row.key}>
             <td colspan="3" class="px-2 pb-2">
-              <.sheet_details row={row} pinned={@pinned} workspace={@workspace} />
+              <.sheet_details row={row} pinned={@pinned} workspace={@workspace} into={@into} />
             </td>
           </tr>
         <% end %>
@@ -699,6 +788,46 @@ defmodule OaksWeb.Workbench.Writing do
     </section>
     """
   end
+
+  attr :event, :string, required: true
+  attr :name, :string, required: true, doc: "the event's value's name"
+  attr :choices, :list, required: true, doc: "`{value, label}`s"
+  attr :on, :atom, required: true, doc: "the value that is on"
+
+  # Two or more choices, one on, as "a / b".
+  defp switch(assigns) do
+    ~H"""
+    <%= for {{value, label}, i} <- Enum.with_index(@choices) do %>
+      <span :if={i > 0}> / </span><button
+        type="button"
+        phx-click={@event}
+        {%{"phx-value-#{@name}" => value}}
+        aria-pressed={to_string(@on == value)}
+        class="aria-pressed:font-semibold aria-pressed:text-ink"
+      >{label}</button>
+    <% end %>
+    """
+  end
+
+  # Each row, whether it has details (a row with nothing has none, unless
+  # material), and whether they show: narrowed to a kind, open unless
+  # folded; else folded unless opened.
+  defp sheet_items(rows, sheet, open, folded) do
+    for row <- rows do
+      details = !row.empty or row.material != []
+
+      shown =
+        if sheet.kind,
+          do: not MapSet.member?(folded, row.key),
+          else: MapSet.member?(open, row.key)
+
+      {row, details, details and shown}
+    end
+  end
+
+  # A row's character in the trait editor.
+  defp trait_path(workspace, row),
+    do: Paths.species_path(workspace.species.scientific_name, {:character, row.key})
 
   # A row with no conclusion: its sources' first few values.
   defp sources_only(groups) do
@@ -714,6 +843,7 @@ defmodule OaksWeb.Workbench.Writing do
   attr :row, :map, required: true
   attr :pinned, :any, required: true
   attr :workspace, :map, required: true
+  attr :into, :any, required: true, doc: "the open section's id, to insert into, or nil"
 
   defp sheet_details(assigns) do
     ~H"""
@@ -731,18 +861,16 @@ defmodule OaksWeb.Workbench.Writing do
       </p>
     <% end %>
     <p class="mt-1 text-xs">
-      <TraitEditor.cite_button :if={@row.conclusion} cited={"claim:#{@row.conclusion.claim.id}"} />
-      <.link
-        patch={Paths.species_path(@workspace.species.scientific_name, {:character, @row.key})}
-        class="ml-1 text-pencil"
-      >
+      <.claim_actions
+        :if={@row.conclusion}
+        item={@row.conclusion}
+        row={@row}
+        into={@into}
+        pinned={@pinned}
+      />
+      <.link patch={trait_path(@workspace, @row)} class="ml-1 text-pencil">
         open in the trait editor
       </.link>
-      <Components.pin_button
-        :if={@row.conclusion}
-        ref={"claim:#{@row.conclusion.claim.id}"}
-        pinned={MapSet.member?(@pinned, "claim:#{@row.conclusion.claim.id}")}
-      />
     </p>
     <p :if={@row.sources != []} class="mt-1 text-[11px] uppercase tracking-wider text-ink-3">
       Sources
@@ -750,11 +878,7 @@ defmodule OaksWeb.Workbench.Writing do
     <Components.claim :for={item <- @row.sources} item={item}>
       <:actions>
         <p class="text-xs">
-          <TraitEditor.cite_button cited={"claim:#{item.claim.id}"} />
-          <Components.pin_button
-            ref={"claim:#{item.claim.id}"}
-            pinned={MapSet.member?(@pinned, "claim:#{item.claim.id}")}
-          />
+          <.claim_actions item={item} row={@row} into={@into} pinned={@pinned} />
         </p>
       </:actions>
     </Components.claim>
@@ -766,8 +890,83 @@ defmodule OaksWeb.Workbench.Writing do
       item={item}
       cite
       pin
-      new_section
+      add_to={:species}
     />
+    """
+  end
+
+  attr :row, :map, required: true
+  attr :into, :any, required: true, doc: "the open section's id"
+  attr :open, :boolean, required: true, doc: "whether the row's details show"
+
+  # Insert on a row's own line, so it needs no unfolding: the conclusion's
+  # trait and value; with only sources' claims, unfold the row to pick one
+  # (each has its own insert there).
+  defp row_insert(%{row: %{conclusion: conclusion}} = assigns) when conclusion != nil do
+    assigns = assign(assigns, :text, View.insert_text(assigns.row.label, conclusion))
+
+    ~H"""
+    <button
+      :if={@text}
+      type="button"
+      phx-click="w:section_insert"
+      phx-value-section={@into}
+      phx-value-claim={@row.conclusion.claim.id}
+      title={"Insert “#{@text}” at the cursor, and cite it"}
+      data-row-insert={@row.key}
+      class="ml-1 text-xs text-pencil"
+    >
+      insert
+    </button>
+    """
+  end
+
+  defp row_insert(assigns) do
+    ~H"""
+    <button
+      :if={@row.sources != [] and not @open}
+      type="button"
+      phx-click="wb:sheet_toggle"
+      phx-value-key={@row.key}
+      title="Show the sources' values, each with insert"
+      data-row-insert={@row.key}
+      class="ml-1 text-xs text-pencil"
+    >
+      insert…
+    </button>
+    """
+  end
+
+  attr :item, :map, required: true, doc: "the claim item"
+  attr :row, :map, required: true
+  attr :into, :any, required: true
+  attr :pinned, :any, required: true
+
+  # A claim's actions in the fact sheet: cite, insert its trait and value
+  # into the open section's text at the cursor (`insert_text/2`; none with
+  # no section open, or nothing to say yet), and pin.
+  defp claim_actions(assigns) do
+    assigns =
+      assign(assigns,
+        ref: "claim:#{assigns.item.claim.id}",
+        insert: assigns.into && View.insert_text(assigns.row.label, assigns.item)
+      )
+
+    ~H"""
+    <TraitEditor.cite_button cited={@ref} />
+    <button
+      :if={@insert}
+      type="button"
+      phx-click="w:section_insert"
+      phx-value-section={@into}
+      phx-value-claim={@item.claim.id}
+      title={"Insert “#{@insert}” at the cursor, and cite it"}
+      data-insert={@item.claim.id}
+      class="ml-1 text-pencil"
+    >
+      insert
+    </button>
+    <Components.pin_button ref={@ref} pinned={MapSet.member?(@pinned, @ref)} />
     """
   end
 

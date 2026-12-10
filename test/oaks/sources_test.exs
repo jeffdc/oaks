@@ -4,10 +4,12 @@ defmodule Oaks.SourcesTest do
   """
   use Oaks.DataCase
 
+  import Oaks.AccountsFixtures, only: [editor_scope_fixture: 0]
   import Oaks.SourcesFixtures
   import Oaks.SpeciesFixtures
 
   alias Oaks.Sources
+  alias Oaks.Sources.SpeciesSource
 
   # Two sources: `ootw` has alba and rubra, `compendium` has stellata.
   setup do
@@ -167,19 +169,175 @@ defmodule Oaks.SourcesTest do
     end
   end
 
-  describe "delete_source/1" do
+  describe "delete_source/2" do
     test "returns an error while species have data from the source", %{ootw: ootw} do
-      assert {:error, changeset} = Sources.delete_source(ootw)
-      assert changeset.errors[:id]
+      assert {:error, changeset} = Sources.delete_source(editor_scope_fixture(), ootw)
+      assert %{id: ["has species data"]} = errors_on(changeset)
       assert Sources.get_source(ootw.id)
     end
 
     test "deletes a source with no species data" do
-      {:ok, source} =
-        Sources.create_source(%{name: "Unused", source_type: "website", kind: "website"})
-
-      assert {:ok, _} = Sources.delete_source(source)
+      source = source_fixture()
+      assert {:ok, _} = Sources.delete_source(editor_scope_fixture(), source)
       refute Sources.get_source(source.id)
+    end
+
+    test "refuses the site's own two, even with nothing using them" do
+      for source <- [oak_compendium_fixture(), jeff_research_fixture()] do
+        assert {:error, changeset} = Sources.delete_source(editor_scope_fixture(), source)
+        assert %{id: ["is the site's own source"]} = errors_on(changeset)
+        assert Sources.get_source(source.id)
+      end
+    end
+  end
+
+  describe "update_source/3" do
+    test "the site's own two keep their kind; their other fields change" do
+      for source <- [oak_compendium_fixture(), jeff_research_fixture()] do
+        assert {:error, changeset} =
+                 Sources.update_source(editor_scope_fixture(), source, %{kind: "book"})
+
+        assert %{kind: ["can't change: the site finds " <> _]} = errors_on(changeset)
+        assert Sources.get_source(source.id).kind == source.kind
+
+        assert {:ok, %{author: "Jeff Clark"}} =
+                 Sources.update_source(editor_scope_fixture(), source, %{author: "Jeff Clark"})
+      end
+    end
+
+    test "another source can't take a one-of kind that is taken" do
+      oak_compendium_fixture()
+      source = source_fixture()
+
+      assert {:error, changeset} =
+               Sources.update_source(editor_scope_fixture(), source, %{kind: "oak_compendium"})
+
+      assert %{kind: ["there is already a source of this kind"]} = errors_on(changeset)
+    end
+  end
+
+  describe "count_rows_by_source/0" do
+    test "counts each source's species rows; one with none is absent", ctx do
+      counts = Sources.count_rows_by_source()
+      assert counts[ctx.ootw.id] == 2
+      assert counts[ctx.compendium.id] == 1
+      refute Map.has_key?(counts, source_fixture().id)
+    end
+  end
+
+  describe "a species' source rows, written in the workbench" do
+    defp scope, do: editor_scope_fixture()
+
+    test "Oak Compendium's row is never added or deleted, and its text never changes", ctx do
+      oc = oak_compendium_fixture()
+      species = species_fixture()
+
+      assert {:error, changeset} =
+               Sources.create_species_source(scope(), %{species_id: species.id, source_id: oc.id})
+
+      assert %{source_id: ["is Oak Compendium, whose text is written as sections"]} =
+               errors_on(changeset)
+
+      refute oc.id in Enum.map(Sources.available_sources_for_species(species.id), & &1.id)
+      assert ctx.ootw.id in Enum.map(Sources.available_sources_for_species(species.id), & &1.id)
+
+      # The import makes one, as the fixture does.
+      row = species_source_fixture(species, oc, leaves: "Jeff's words.")
+
+      assert {:error, changeset} = Sources.update_species_source(scope(), row, %{leaves: "x"})
+      assert %{leaves: [_]} = errors_on(changeset)
+
+      assert {:ok, %{url: "https://example.com/a", is_preferred: true}} =
+               Sources.update_species_source(scope(), row, %{
+                 url: "https://example.com/a",
+                 is_preferred: true,
+                 local_names: "white oak"
+               })
+
+      assert [%{name: "white oak"}] = Oaks.Species.source_common_names(species.id, oc.id)
+      assert {:error, %Ecto.Changeset{}} = Sources.delete_species_source(scope(), row)
+      assert Repo.get(SpeciesSource, row.id)
+    end
+
+    test "prefer_oak_compendium/2 switches a species, making its row when missing", ctx do
+      oc = oak_compendium_fixture()
+      species = species_fixture()
+      other = species_source_fixture(species, ctx.ootw, leaves: "Lobed.", is_preferred: true)
+
+      assert {:ok, %SpeciesSource{is_preferred: true} = row} =
+               Sources.prefer_oak_compendium(scope(), species)
+
+      assert %{source_id: source_id, url: nil, leaves: nil} = Repo.get!(SpeciesSource, row.id)
+      assert source_id == oc.id
+      refute Repo.get!(SpeciesSource, other.id).is_preferred
+
+      # Again, and after switching back: the same row, preferred.
+      assert {:ok, _} = Sources.update_species_source(scope(), other, %{is_preferred: true})
+      refute Repo.get!(SpeciesSource, row.id).is_preferred
+      assert {:ok, %{id: same}} = Sources.prefer_oak_compendium(scope(), species)
+      assert same == row.id
+      assert Repo.get!(SpeciesSource, row.id).is_preferred
+      refute Repo.get!(SpeciesSource, other.id).is_preferred
+
+      # A row the import made keeps its text and names.
+      kept = species_fixture()
+
+      existing =
+        species_source_fixture(kept, oc, leaves: "Jeff's words.", local_names: ["an oak"])
+
+      assert {:ok, %{id: id}} = Sources.prefer_oak_compendium(scope(), kept)
+      assert id == existing.id
+      assert %{leaves: "Jeff's words.", is_preferred: true} = Repo.get!(SpeciesSource, id)
+      assert [%{name: "an oak"}] = Oaks.Species.source_common_names(kept.id, oc.id)
+    end
+
+    test "a species has one preferred row: setting one clears the others", ctx do
+      species = species_fixture()
+
+      [a, b] =
+        for source <- [ctx.ootw, ctx.compendium], do: species_source_fixture(species, source)
+
+      assert {:ok, _} = Sources.update_species_source(scope(), a, %{is_preferred: true})
+      assert {:ok, _} = Sources.update_species_source(scope(), b, %{is_preferred: true})
+
+      assert {Repo.get!(SpeciesSource, a.id).is_preferred,
+              Repo.get!(SpeciesSource, b.id).is_preferred} == {false, true}
+
+      third = source_fixture()
+
+      assert {:ok, c} =
+               Sources.create_species_source(scope(), %{
+                 species_id: species.id,
+                 source_id: third.id,
+                 is_preferred: true
+               })
+
+      preferred =
+        for row <- Sources.list_species_sources(species.id), row.is_preferred, do: row.id
+
+      assert preferred == [c.id]
+
+      # Oak Compendium's row can be the preferred one too.
+      oc_row = species_source_fixture(species, oak_compendium_fixture())
+      assert {:ok, _} = Sources.update_species_source(scope(), oc_row, %{is_preferred: true})
+
+      preferred =
+        for row <- Sources.list_species_sources(species.id), row.is_preferred, do: row.id
+
+      assert preferred == [oc_row.id]
+
+      # Another species' preferred row isn't touched.
+      other = species_fixture()
+      d = species_source_fixture(other, ctx.ootw, is_preferred: true)
+      assert Repo.get!(SpeciesSource, d.id).is_preferred
+    end
+
+    test "a field saves alone, and an edit keeps the other fields", ctx do
+      species = species_fixture()
+      row = species_source_fixture(species, ctx.ootw, leaves: "Leaves.", bark: "Bark.")
+
+      assert {:ok, %{leaves: "New leaves.", bark: "Bark."}} =
+               Sources.update_species_source(scope(), row, %{"leaves" => "New leaves."})
     end
   end
 end

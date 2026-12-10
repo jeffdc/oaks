@@ -7,6 +7,7 @@ defmodule Oaks.ClaimsFixtures do
   alias Oaks.AccountsFixtures
   alias Oaks.Claims
   alias Oaks.Claims.{Claim, ClaimValue}
+  alias Oaks.Repo
   alias Oaks.SourcesFixtures
   alias Oaks.SpeciesFixtures
   alias Oaks.VocabularyFixtures
@@ -18,9 +19,29 @@ defmodule Oaks.ClaimsFixtures do
   """
   @spec claim_fixture(map() | keyword()) :: Claim.t()
   def claim_fixture(attrs \\ %{}) do
+    {:ok, claim} =
+      Claims.create_claim(AccountsFixtures.editor_scope_fixture(), claim_attrs(attrs))
+
+    claim
+  end
+
+  @doc """
+  Inserts a source's trait claim as the import does, through
+  `Claim.changeset/2`: by default made by an agent and unchecked, as the
+  extraction tool's claims arrive. Defaults otherwise as `claim_fixture/1`.
+  """
+  @spec extracted_claim_fixture(map() | keyword()) :: Claim.t()
+  def extracted_claim_fixture(attrs \\ %{}) do
+    attrs = Map.merge(%{made_by: "agent", checked_at: nil}, Map.new(attrs))
+    %Claim{} |> Claim.changeset(claim_attrs(attrs)) |> Repo.insert!()
+  end
+
+  # A trait claim's attrs over defaults: a unique value as written, and a
+  # new source, species and character unless given.
+  defp claim_attrs(attrs) do
     attrs = Map.new(attrs)
 
-    defaults = %{
+    %{
       kind: "trait",
       value_as_written: "value #{System.unique_integer([:positive])}",
       source_id: Map.get_lazy(attrs, :source_id, fn -> SourcesFixtures.source_fixture().id end),
@@ -29,11 +50,7 @@ defmodule Oaks.ClaimsFixtures do
       character_id:
         Map.get_lazy(attrs, :character_id, fn -> VocabularyFixtures.character_fixture().id end)
     }
-
-    {:ok, claim} =
-      Claims.create_claim(AccountsFixtures.editor_scope_fixture(), Map.merge(defaults, attrs))
-
-    claim
+    |> Map.merge(attrs)
   end
 
   @doc """

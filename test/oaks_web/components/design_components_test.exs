@@ -792,6 +792,41 @@ defmodule OaksWeb.DesignComponentsTest do
     end
   end
 
+  describe "trait_rows/1 and trait_value/1" do
+    test "render the part's label, each row's name, values, certainty and note" do
+      assigns = %{note: "First line.\nSecond line."}
+
+      html =
+        rendered_to_string(~H"""
+        <DesignComponents.trait_rows id="t" label="Leaf">
+          <:row name="Shape">
+            <DesignComponents.trait_value>obovate</DesignComponents.trait_value>
+            <DesignComponents.trait_value tags={["often", "in age"]}>
+              spatulate
+            </DesignComponents.trait_value>
+          </:row>
+          <:row name="Domatia" certainty="probable" note={@note}>
+            <DesignComponents.trait_value like="shumardii" />
+          </:row>
+        </DesignComponents.trait_rows>
+        """)
+
+      assert html =~ ~s(<div id="t" class="oc-traits">)
+      assert html =~ ~s(<h4 class="oc-traits-label">Leaf</h4>)
+      assert html =~ ~s(<span class="oc-trait-name">Shape</span>)
+
+      assert html =~
+               ~s(<span class="oc-trait-tag">often</span><span class="oc-trait-tag">in age</span>)
+
+      assert html =~ ~r{<span>like <span class="oc-sci[^"]*">.*>Q\.<.*>shumardii<}s
+      assert html =~ ~s(<span class="oc-trait-certainty">probable</span>)
+      assert html =~ ~s(<p class="oc-trait-note">First line.\nSecond line.</p>)
+      assert length(String.split(html, ~s(class="oc-trait"))) == 3
+      assert length(String.split(html, "oc-trait-certainty")) == 2
+      assert length(String.split(html, "oc-trait-note")) == 2
+    end
+  end
+
   describe "comma_list/1, not_covered_notice/1 and cite_line/1" do
     test "render their parts" do
       assigns = %{}

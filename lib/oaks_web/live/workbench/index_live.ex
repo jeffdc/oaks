@@ -11,6 +11,13 @@ defmodule OaksWeb.Workbench.IndexLive do
 
   The recently opened list is kept per browser by the `WorkbenchKeys`
   hook, which sends it here as `"wb:recent"`; no table holds it.
+
+  "+ New species" (or `?new=1`, where the Editor menu's Add species links)
+  opens the new species form (`OaksWeb.Workbench.SpeciesEditor.new_form/1`),
+  and "+ New taxon", by the higher taxa, the new taxon form
+  (`OaksWeb.Workbench.TaxonEditor.new_form/1`). Their writing events pass
+  `OaksWeb.Workbench.Writes`; a new species opens on its Names & status, a
+  new taxon on its workspace.
   """
 
   use OaksWeb, :live_view
@@ -18,9 +25,10 @@ defmodule OaksWeb.Workbench.IndexLive do
   alias Oaks.Like
   alias Oaks.Workbench
   alias OaksWeb.Workbench, as: Paths
-  alias OaksWeb.Workbench.Components
+  alias OaksWeb.Workbench.{Components, SpeciesEditor, TaxonEditor}
 
   on_mount OaksWeb.Workbench.Shell
+  on_mount OaksWeb.Workbench.Writes
 
   @recent_max 10
 
@@ -37,8 +45,16 @@ defmodule OaksWeb.Workbench.IndexLive do
        show: :mine,
        sort: :has,
        recent: [],
-       wants_recent: true
+       wants_recent: true,
+       new_species: nil,
+       new_taxon: nil
      )}
+  end
+
+  @impl true
+  def handle_params(params, _uri, socket) do
+    new_species = if params["new"], do: SpeciesEditor.options()
+    {:noreply, assign(socket, :new_species, new_species)}
   end
 
   @impl true
@@ -51,6 +67,12 @@ defmodule OaksWeb.Workbench.IndexLive do
 
   def handle_event("show", %{"which" => which}, socket) when which in ~w(mine all),
     do: {:noreply, assign(socket, :show, String.to_existing_atom(which))}
+
+  def handle_event("new_species", _params, socket),
+    do: {:noreply, assign(socket, :new_species, SpeciesEditor.options())}
+
+  def handle_event("new_taxon", _params, socket),
+    do: {:noreply, assign(socket, :new_taxon, TaxonEditor.new_options())}
 
   # The browser's recently opened names, most recent first: only those
   # that name a species are kept.
@@ -70,6 +92,11 @@ defmodule OaksWeb.Workbench.IndexLive do
 
     ~H"""
     <div class="mx-auto w-full max-w-3xl px-3 py-3">
+      <SpeciesEditor.new_form :if={@new_species} options={@new_species} save_error={@save_error} />
+      <p :if={!@new_species} class="mb-2">
+        <button type="button" phx-click="new_species" class="text-pencil">+ New species</button>
+      </p>
+
       <section :if={@recent != []} id="recent" class="mb-4">
         <Components.heading title="Recently opened" />
         <p class="flex flex-wrap gap-x-4 gap-y-0.5">
@@ -184,9 +211,18 @@ defmodule OaksWeb.Workbench.IndexLive do
       </table>
       <p :if={@rows == []} class="py-2 text-ink-3">No species match.</p>
 
-      <h2 class="mt-6 mb-1 border-b border-rule pb-1 text-[11px] uppercase tracking-wider text-ink-3">
+      <h2 class="mt-6 mb-1 flex justify-between border-b border-rule pb-1 text-[11px] uppercase tracking-wider text-ink-3">
         Higher taxa
+        <button
+          :if={!@new_taxon}
+          type="button"
+          phx-click="new_taxon"
+          class="normal-case tracking-normal text-pencil"
+        >
+          + New taxon
+        </button>
       </h2>
+      <TaxonEditor.new_form :if={@new_taxon} options={@new_taxon} save_error={@save_error} />
       <ul>
         <li
           :for={row <- @taxa}

@@ -1,0 +1,151 @@
+{
+ "slug": "default",
+ "description": "What every source shares. A source's own file overrides or extends it (oakextract/config.py).",
+ "source_names": [],
+ "separators": [
+  ";"
+ ],
+ "default_unit": null,
+ "unit_aliases": {},
+ "fields": {
+  "growth_habit": "plant",
+  "hardiness_habitat": "plant",
+  "miscellaneous": "plant",
+  "general": "plant",
+  "leaves": "leaf",
+  "flowers": "flower",
+  "fruits": "acorn.nut",
+  "acorns": "acorn.nut",
+  "bark": "bark",
+  "twigs": "twig",
+  "buds": "bud"
+ },
+ "subjects": {
+  "*": {
+   "tree": "part:plant",
+   "leaf": "part:leaf",
+   "leaves": "part:leaf",
+   "blade": "part:leaf",
+   "leaf blade": "part:leaf",
+   "twig": "part:twig",
+   "twigs": "part:twig",
+   "young twigs": "part:twig",
+   "branchlets": "part:twig",
+   "bud": "part:bud",
+   "buds": "part:bud",
+   "terminal bud": "part:bud",
+   "terminal buds": "part:bud",
+   "bark": "part:bark",
+   "inner bark": "part:bark.inner",
+   "branches": "part:branch",
+   "acorn": "part:acorn.nut",
+   "acorns": "part:acorn.nut",
+   "nut": "part:acorn.nut",
+   "nuts": "part:acorn.nut",
+   "cup": "part:acorn.cup",
+   "cups": "part:acorn.cup",
+   "acorn cup": "part:acorn.cup",
+   "cup scales": "part:acorn.cup.scales",
+   "peduncle": "part:acorn.peduncle",
+   "petiole": "part:leaf.petiole",
+   "petioles": "part:leaf.petiole",
+   "staminate catkins": "part:flower.male-catkin",
+   "male catkins": "part:flower.male-catkin",
+   "catkins": "part:flower.male-catkin"
+  },
+  "leaf": {
+   "base": "character:leaf.base",
+   "leaf base": "character:leaf.base",
+   "apex": "character:leaf.apex",
+   "leaf apex": "character:leaf.apex",
+   "margin": "character:leaf.margin.form",
+   "margins": "character:leaf.margin.form",
+   "lobes": "part:leaf.lobes",
+   "midrib": "part:leaf.midrib",
+   "veins": "part:leaf.veins",
+   "upper surface": "part:leaf.upper-surface",
+   "above": "part:leaf.upper-surface",
+   "lower surface": "part:leaf.lower-surface",
+   "beneath": "part:leaf.lower-surface",
+   "underside": "part:leaf.lower-surface",
+   "underleaf": "part:leaf.lower-surface"
+  },
+  "acorn.nut": {
+   "scales": "part:acorn.cup.scales"
+  },
+  "acorn.cup": {
+   "scales": "part:acorn.cup.scales"
+  },
+  "bud": {
+   "scales": "part:bud.scales",
+   "bud scales": "part:bud.scales",
+   "stipules": "part:bud.stipules"
+  }
+ },
+ "measure_default": {
+  "plant": "plant.height",
+  "leaf": "leaf.length",
+  "leaf.petiole": "leaf.petiole.length",
+  "bud": "bud.length",
+  "acorn.nut": "acorn.nut.length",
+  "acorn.peduncle": "acorn.peduncle.length",
+  "flower.male-catkin": "flower.male-catkin.length"
+ },
+ "measure_words": {
+  "long": "length",
+  "in length": "length",
+  "wide": "width",
+  "broad": "width",
+  "in width": "width",
+  "in diameter": "diameter",
+  "diameter": "diameter",
+  "diam": "diameter",
+  "across": "diameter",
+  "thick": "diameter",
+  "tall": "height",
+  "high": "height",
+  "in height": "height"
+ },
+ "measure_leads": {
+  "reaches": "",
+  "reaching": "",
+  "up to": "to ",
+  "to": "to "
+ },
+ "qualifiers": {
+  "leading": {
+   "sometimes": "sometimes",
+   "often": "often",
+   "usually": "usually",
+   "rarely": "rarely",
+   "occasionally": "occasionally",
+   "generally": "usually",
+   "mostly": "usually",
+   "typically": "usually",
+   "frequently": "often",
+   "about": "about",
+   "ca.": "about",
+   "c.": "about"
+  },
+  "trailing": {
+   "when young": "when young",
+   "at first": "when young",
+   "in age": "in age",
+   "with age": "in age",
+   "in autumn": "in autumn",
+   "in fall": "in autumn"
+  }
+ },
+ "trailing_subjects": {
+  "leaf": {
+   "above": "part:leaf.upper-surface",
+   "adaxially": "part:leaf.upper-surface",
+   "on upper surface": "part:leaf.upper-surface",
+   "beneath": "part:leaf.lower-surface",
+   "below": "part:leaf.lower-surface",
+   "abaxially": "part:leaf.lower-surface",
+   "underneath": "part:leaf.lower-surface",
+   "on lower surface": "part:leaf.lower-surface"
+  }
+ }
+}

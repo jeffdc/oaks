@@ -13,8 +13,11 @@ defmodule Oaks.Citations do
   returns `{:error, :unauthorized}` without an editor's. A change touches
   the citer, whose `updated_at` is then when it was last saved.
 
-  Citations are private, like material: a quote is material text. Only the
-  workbench (`Oaks.Workbench` and `OaksWeb.Workbench.*`) calls this module.
+  Citations are private, like material: a quote is material text. The
+  workbench (`Oaks.Workbench` and `OaksWeb.Workbench.*`) calls this module,
+  and the public side reads only `references/1`, which returns the cited
+  claims and observations and never a material, span or quote
+  (docs/facts-expansion/workbench-v1-step5-show.md, section 3).
 
   A passage is located in the material's text by `locate/3`, in
   codepoints, the measure SQLite's `length()` and `substr()` use.
@@ -58,6 +61,34 @@ defmodule Oaks.Citations do
     )
     |> Repo.all()
     |> Enum.group_by(&citer/1)
+  end
+
+  @doc """
+  What these claims and sections cite that can be public: the ids of the
+  cited claims and of the cited iNat observations, each once, in the order
+  first cited. A citation of material contributes nothing: no material
+  id, span or quote is ever in the result. It is the one public read of
+  `citations` (`Oaks.Entries`).
+  """
+  @spec references(%{claims: [integer()], sections: [integer()]}) :: %{
+          claims: [integer()],
+          observations: [integer()]
+        }
+  def references(%{claims: claims, sections: sections}) do
+    rows =
+      from(c in Citation,
+        where:
+          (c.claim_id in ^claims or c.section_id in ^sections) and is_nil(c.material_id) and
+            (not is_nil(c.cited_claim_id) or not is_nil(c.inat_observation_id)),
+        order_by: [asc: c.id],
+        select: {c.cited_claim_id, c.inat_observation_id}
+      )
+      |> Repo.all()
+
+    %{
+      claims: for({id, nil} <- rows, uniq: true, do: id),
+      observations: for({nil, id} <- rows, uniq: true, do: id)
+    }
   end
 
   @doc "The citations to a claim: what deleting it would remove, for its warning."

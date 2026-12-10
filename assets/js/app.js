@@ -145,6 +145,22 @@ const Hooks = {
       this.focusId = null
     }
   },
+  // A section's text in the workbench's writing view: an insert from the
+  // trait list (section:insert, naming this section in data-section) goes
+  // in at the caret, or over the selection, and the caret ends after it.
+  // The field keeps the focus, and the input event saves it as typing
+  // does (phx-change, debounced), under the same lock.
+  SectionText: {
+    mounted() {
+      this.handleEvent("section:insert", ({section, text}) => {
+        if (this.el.dataset.section !== String(section)) return
+        const {selectionStart, selectionEnd} = this.el
+        this.el.focus()
+        this.el.setRangeText(text, selectionStart, selectionEnd, "end")
+        this.el.dispatchEvent(new Event("input", {bubbles: true}))
+      })
+    }
+  },
   // The workbench's keys (OaksWeb.Workbench.Keys, whose table arrives in
   // data-keys and is the same one the ? list shows). On the page, outside a
   // text field and with no Cmd, Ctrl or Alt: S opens the palette, ? the key
@@ -177,7 +193,10 @@ const Hooks = {
   // localStorage key, at most 50 refs such as claim:12): p or a pin button
   // (data-pin-button) pins or unpins the focused item (data-pin), and the
   // list is sent as wb:pins on mount and after each change; the server
-  // resolves the refs against what it has loaded.
+  // resolves the refs against what it has loaded. On a taxon page, "add
+  // the selection to the overview" (data-content-section-button) sends the
+  // passage selected in the site text's textarea (data-content-text) with
+  // the whole text, which the server saves first.
   WorkbenchKeys: {
     mounted() {
       this.keys = JSON.parse(this.el.dataset.keys)
@@ -266,6 +285,10 @@ const Hooks = {
         const claim = document.activeElement?.closest("[data-use]")?.dataset.use
         if (claim && this.target()) { e.preventDefault(); this.pushEvent("w:use", {claim}) }
       }
+      else if (action === "check" || action === "check_source") {
+        const claim = document.activeElement?.closest("[data-check]")?.dataset.check
+        if (claim) { e.preventDefault(); this.pushEvent(action === "check" ? "w:check" : "w:check_source", {claim}) }
+      }
       else if (action === "edit") {
         const first = document.querySelector("#trait-editor [data-editor-first], #section-editor [data-editor-first]")
         if (first) { e.preventDefault(); first.focus() }
@@ -326,6 +349,14 @@ const Hooks = {
       if (pin) { e.preventDefault(); return this.pin(pin.dataset.pinRef) }
       const cite = e.target.closest?.("[data-cite-button]")
       if (cite) { e.preventDefault(); return this.cite(cite.dataset.cited, cite.closest("[data-material]")) }
+      const fromContent = e.target.closest?.("[data-content-section-button]")
+      if (fromContent) {
+        e.preventDefault()
+        const text = document.querySelector("[data-content-text]")
+        if (!text) return
+        const passage = text.value.substring(text.selectionStart, text.selectionEnd)
+        return this.pushEvent("w:section_from_content", {passage, content: text.value})
+      }
       const extract = e.target.closest?.("[data-extract-button]")
       if (extract) {
         e.preventDefault()
@@ -374,6 +405,38 @@ const Hooks = {
             this.el.value = ""
           }
         }
+      })
+    }
+  },
+  // A workbench term or tag picker: the server filters its options as Jeff
+  // types (the form's phx-change); arrows move the highlight, Enter (the
+  // form's submit) or a click picks it, Esc or leaving the input closes it.
+  Picker: {
+    mounted() {
+      this.input = this.el.querySelector("[data-picker-input]")
+      const push = (event, payload) => this.pushEvent(event, {picker: this.input.id, ...payload})
+      this.input.addEventListener("keydown", (e) => {
+        if (e.isComposing) return
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault()
+          push("wb:pick_move", {by: e.key === "ArrowDown" ? 1 : -1})
+        } else if (e.key === "Escape") {
+          push("wb:pick_close", {})
+        } else if (e.key === "," && "commaPicks" in this.input.dataset) {
+          e.preventDefault()
+          this.input.form.requestSubmit()
+        }
+      })
+      this.input.addEventListener("blur", () => push("wb:pick_close", {}))
+      // An option keeps the input focused, so picking it doesn't close it first.
+      this.el.addEventListener("mousedown", (e) => {
+        if (e.target.closest("[role=option]")) e.preventDefault()
+      })
+      this.el.addEventListener("click", (e) => {
+        const option = e.target.closest("[role=option]")
+        if (!option) return
+        push("wb:pick_move", {to: option.dataset.index})
+        this.input.form.requestSubmit()
       })
     }
   },

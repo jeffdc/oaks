@@ -13,14 +13,18 @@ defmodule OaksWeb.Workbench.WritesTest do
   import Oaks.ClaimsFixtures
   import Oaks.SourcesFixtures
   import Oaks.SpeciesFixtures
+  import Oaks.TaxonomyFixtures
   import Oaks.VocabularyFixtures
 
   alias Oaks.Accounts.Scope
   alias Oaks.Citations.Citation
   alias Oaks.Claims.{Claim, ClaimValue, ValueTag}
   alias Oaks.Repo
-  alias Oaks.Sections.{Section, SectionTag}
-  alias Oaks.Vocabulary.Term
+  alias Oaks.Sections.Section
+  alias Oaks.Sources.{Source, SpeciesSource}
+  alias Oaks.Species.{Name, Species}
+  alias Oaks.Taxonomy.Taxon
+  alias Oaks.Vocabulary.{Character, Part, Term}
   alias OaksWeb.Workbench.{Keys, Writes}
 
   @params %{
@@ -43,9 +47,28 @@ defmodule OaksWeb.Workbench.WritesTest do
     "source" => "1",
     "words" => "some words",
     "section" => "1",
-    "direction" => "up",
+    "kind" => "notes",
     "agent_text" => "false",
-    "material" => "1"
+    "material" => "1",
+    "species" => %{"scientific_name" => "renamed", "is_hybrid" => "false"},
+    "field" => "author",
+    "synonyms" => "a, b",
+    "links" => %{"0" => %{"name" => "x", "url" => "https://example.com"}},
+    "names" => "an oak",
+    "taxon" => %{"name" => "Renamed", "parent_id" => "1", "level" => "complex"},
+    "content" => "changed",
+    "passage" => "Leaves",
+    "part" => "leaf",
+    "label" => "renamed",
+    "new_character" => %{"property_id" => "1", "label" => "x", "key" => "leaf.x"},
+    "to" => "oak_compendium"
+  }
+
+  # The sources page's events name their source (`source`), set below.
+  @source_params %{
+    "field" => "name",
+    "value" => "renamed",
+    "source" => %{"name" => "new source", "kind" => "book", "source_type" => "Book"}
   }
 
   setup do
@@ -54,18 +77,64 @@ defmodule OaksWeb.Workbench.WritesTest do
     character = character_fixture()
     conclusion_fixture(species_id: species.id, character_id: character.id)
     claim_fixture(species_id: species.id, character_id: character.id)
-    :ok
+    species_source_fixture(species, source_fixture(), leaves: "Leaves.", local_names: ["an oak"])
+    taxon = taxon_fixture(level: "section", content: "Leaves lobed.")
+    unused = source_fixture()
+
+    %{
+      taxon: taxon,
+      workspace: Oaks.Workbench.taxon_workspace([taxon.name]),
+      unused: unused,
+      sources: Oaks.Workbench.sources()
+    }
   end
 
-  test "every writing event is refused without an editor's scope, and changes nothing" do
+  test "every writing event is refused without an editor's scope, and changes nothing", ctx do
     before = counts()
 
-    for scope <- [nil, %Scope{user: nil}], event <- Writes.events() do
-      assert {:halt, socket} = forge(event, @params, %{current_scope: scope}), event
+    # Forged on no page, on a taxon page and on the sources page, whose
+    # events are their own.
+    for scope <- [nil, %Scope{user: nil}],
+        page <- [%{}, %{workspace: ctx.workspace}],
+        event <- Writes.events() do
+      assert {:halt, socket} = forge(event, @params, Map.put(page, :current_scope, scope)), event
+      assert socket.assigns.flash["error"] =~ "Log in to edit", event
+    end
+
+    # Each of the sources page's events, with the source named both ways
+    # its handlers read it: a source's id, and the new source's form.
+    for scope <- [nil, %Scope{user: nil}],
+        event <- ~w(w:source_field w:source_create w:source_delete),
+        params <- [
+          Map.put(@source_params, "source", to_string(ctx.unused.id)),
+          @source_params
+        ] do
+      page = %{workspace: ctx.sources, current_scope: scope}
+      assert {:halt, socket} = forge(event, params, page), event
       assert socket.assigns.flash["error"] =~ "Log in to edit", event
     end
 
     assert counts() == before
+    assert %{name: name, content: "Leaves lobed."} = Oaks.Taxonomy.get_taxon_by_id(ctx.taxon.id)
+    assert name == ctx.taxon.name
+    assert Oaks.Sources.get_source(ctx.unused.id) == ctx.unused
+  end
+
+  test "a switch on a species page, forged with no editor's scope, changes nothing" do
+    species = species_fixture()
+    row = species_source_fixture(species, source_fixture(), leaves: "L.", is_preferred: true)
+    page = %{workspace: Oaks.Workbench.species_workspace(species.scientific_name)}
+    before = counts()
+
+    for scope <- [nil, %Scope{user: nil}], to <- ["oak_compendium", to_string(row.source_id)] do
+      assert {:halt, socket} =
+               forge("w:switch", %{"to" => to}, Map.put(page, :current_scope, scope))
+
+      assert socket.assigns.flash["error"] =~ "Log in to edit"
+    end
+
+    assert counts() == before
+    assert Repo.get!(SpeciesSource, row.id).is_preferred
   end
 
   test "an event not in the list is halted unhandled; anything else passes on" do
@@ -124,7 +193,21 @@ defmodule OaksWeb.Workbench.WritesTest do
   end
 
   defp counts do
-    for schema <- [Claim, ClaimValue, ValueTag, Term, Citation, Section, SectionTag],
+    for schema <- [
+          Claim,
+          ClaimValue,
+          ValueTag,
+          Term,
+          Citation,
+          Section,
+          Species,
+          SpeciesSource,
+          Name,
+          Taxon,
+          Part,
+          Character,
+          Source
+        ],
         into: %{},
         do: {schema, Repo.aggregate(schema, :count)}
   end

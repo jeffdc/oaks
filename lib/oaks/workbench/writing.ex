@@ -8,13 +8,13 @@ defmodule Oaks.Workbench.Writing do
   kept fresh by `Oaks.Workbench.reload/2`); nothing new is fetched.
   """
 
-  alias Oaks.Sections.Section
+  alias Oaks.Sections.{Kinds, Section}
   alias Oaks.Workbench
   alias Oaks.Workbench.Traits
 
   @typedoc """
-  A section in the sections list: the section, its label (its first tag),
-  its first line and how many citations it has.
+  A section in the sections list: the section, its label (its kind's), its
+  first line and how many citations it has.
   """
   @type section_item :: %{
           section: Section.t(),
@@ -24,14 +24,18 @@ defmodule Oaks.Workbench.Writing do
         }
 
   @typedoc """
-  A row of the fact sheet: one character with any claim. Oak Compendium's
-  conclusion and its citations as chips when there is one; the other
-  sources' claims, also grouped by value; and the material linked to the
-  character.
+  A row of the fact sheet: one character, with any claim (or, narrowed to
+  a section's kind, with none: `empty`). Its title (the navigator's) and
+  label (the character's own, which a value inserted into a section's text
+  is named by); Oak Compendium's conclusion and its citations as chips
+  when there is one; the other sources' claims, also grouped by value; and
+  the material linked to the character.
   """
   @type sheet_row :: %{
           key: String.t(),
           title: String.t(),
+          label: String.t(),
+          empty: boolean(),
           conclusion: Workbench.claim_item() | nil,
           chips: [Traits.chip()],
           sources: [Workbench.claim_item()],
@@ -63,6 +67,35 @@ defmodule Oaks.Workbench.Writing do
   @spec sections(map()) :: [section_item()]
   def sections(workspace), do: Enum.map(workspace.sections, &section_item(workspace, &1))
 
+  @doc """
+  The kinds of section the workspace's species or taxon can still have, in
+  order: its subject's kinds (`Kinds.for_subject/1`) it has none of yet.
+  """
+  @spec addable_kinds(map()) :: [Kinds.t()]
+  def addable_kinds(%{subject: {subject, _id}, sections: sections}) do
+    have = MapSet.new(sections, & &1.kind)
+    subject |> Kinds.for_subject() |> Enum.reject(&MapSet.member?(have, &1.key))
+  end
+
+  @doc """
+  The kind of section a material item's text is offered to first: the
+  kind of the first trait it is placed at that has one (`Kinds.for_trait/1`),
+  else `notes`.
+
+      iex> Oaks.Workbench.Writing.material_kind(%{places: [{:part, "plant"}, {:part, "acorn.cup"}]})
+      "fruits"
+
+      iex> Oaks.Workbench.Writing.material_kind(%{places: []})
+      "notes"
+  """
+  @spec material_kind(%{places: [Oaks.Workbench.Fields.place()]}) :: Kinds.key()
+  def material_kind(%{places: places}) do
+    Enum.find_value(places, "notes", fn
+      {type, key} when type in [:part, :character] -> Kinds.for_trait(key)
+      _entry -> nil
+    end)
+  end
+
   defp section_item(workspace, section) do
     %{
       section: section,
@@ -81,7 +114,9 @@ defmodule Oaks.Workbench.Writing do
 
   @doc """
   The open section's editor, or nil when `section_id` isn't one of the
-  workspace's: its list item, how it came in, and its citations as chips.
+  workspace's: its list item, how it came in, its citations as chips, and
+  how many lines a draft from traits would make (`draft/2`; nil for a kind
+  that doesn't draft, or a taxon's).
   """
   @spec section_editor(map(), integer() | nil) :: map() | nil
   def section_editor(workspace, section_id) do
@@ -97,7 +132,11 @@ defmodule Oaks.Workbench.Writing do
         |> Map.merge(%{
           target: "section:#{section.id}",
           provenance: provenance_label(section.provenance),
-          chips: Traits.citation_chips(workspace, citations)
+          chips: Traits.citation_chips(workspace, citations),
+          drafts:
+            if(Map.has_key?(workspace, :claims) and drafts?(section.kind),
+              do: length(draft(workspace, section.kind))
+            )
         })
     end
   end
@@ -113,24 +152,63 @@ defmodule Oaks.Workbench.Writing do
 
   # -- The fact sheet --
 
+  @typedoc """
+  The fact sheet: its rows, how many of its characters have nothing, and
+  the kind it is narrowed to (nil: every trait).
+  """
+  @type sheet :: %{rows: [sheet_row()], empty: non_neg_integer(), kind: Kinds.t() | nil}
+
   @doc """
   A species' fact sheet: one row per character with any claim, in the
   navigator's order, Oak Compendium's conclusion first and the sources'
   claims where it has none; and how many characters have nothing.
+
+  Narrowed to a section's kind (`sheet_kind/1`), it has a row for every
+  character of the kind (`Kinds.traits?/2`), those with nothing too, so
+  the gaps show; a kind with no traits has none.
   """
-  @spec fact_sheet(map()) :: %{rows: [sheet_row()], empty: non_neg_integer()}
-  def fact_sheet(workspace) do
+  @spec fact_sheet(map(), Kinds.key() | nil) :: sheet()
+  def fact_sheet(workspace, kind \\ nil) do
     by_place = Enum.group_by(workspace.claims, & &1.place)
     characters = Enum.filter(workspace.outline, &(&1.type == :character))
+    claims = &Map.get(by_place, {:character, &1.key}, [])
 
-    rows =
-      for row <- characters,
-          claims = Map.get(by_place, {:character, row.key}, []),
-          claims != [] do
-        sheet_row(workspace, row, claims)
-      end
+    case sheet_kind(kind) do
+      nil ->
+        rows =
+          for row <- characters,
+              found = claims.(row),
+              found != [],
+              do: sheet_row(workspace, row, found)
 
-    %{rows: rows, empty: length(characters) - length(rows)}
+        %{rows: rows, empty: length(characters) - length(rows), kind: nil}
+
+      kind ->
+        rows =
+          for row <- characters,
+              Kinds.traits?(kind.key, row.key),
+              do: sheet_row(workspace, row, claims.(row))
+
+        %{rows: rows, empty: Enum.count(rows, & &1.empty), kind: kind}
+    end
+  end
+
+  @doc """
+  The kind the fact sheet narrows to for a section of kind `key`: the kind,
+  or nil for none open and for `notes`, which has every trait.
+
+      iex> Oaks.Workbench.Writing.sheet_kind("bark").label
+      "Bark"
+
+      iex> Oaks.Workbench.Writing.sheet_kind("notes")
+      nil
+  """
+  @spec sheet_kind(Kinds.key() | nil) :: Kinds.t() | nil
+  def sheet_kind(key) do
+    case Kinds.get(key) do
+      %{traits: :all} -> nil
+      kind -> kind
+    end
   end
 
   defp sheet_row(workspace, row, claims) do
@@ -141,12 +219,111 @@ defmodule Oaks.Workbench.Writing do
     %{
       key: row.key,
       title: Workbench.row_title(row),
+      label: row.label,
+      empty: claims == [],
       conclusion: conclusion,
       chips: Traits.chips(workspace, conclusion),
       sources: others,
       groups: Workbench.group_claims(others),
       material: Enum.filter(workspace.material, &(place in &1.places))
     }
+  end
+
+  @doc """
+  The text a claim inserts into a section's text at the cursor: the
+  trait's name (its character's label, which names its part) and the value
+  the fact sheet shows for the claim, on one line (docs/facts-expansion/
+  section-kinds-plan.md, "Insert at the cursor"); nil for a conclusion with
+  no value yet.
+
+      iex> Oaks.Workbench.Writing.insert_text("leaf length", %{
+      ...>   claim: %{values: [%{}], value_as_written: nil},
+      ...>   shown: "10–20 cm"
+      ...> })
+      "leaf length 10–20 cm"
+
+      iex> Oaks.Workbench.Writing.insert_text("leaf shape", %{
+      ...>   claim: %{values: [], value_as_written: "obovate;\\n  elliptic "},
+      ...>   shown: "obovate;\\n  elliptic "
+      ...> })
+      "leaf shape obovate; elliptic"
+
+      iex> Oaks.Workbench.Writing.insert_text("leaf shape", %{
+      ...>   claim: %{values: [], value_as_written: nil},
+      ...>   shown: "no value yet"
+      ...> })
+      nil
+  """
+  @spec insert_text(String.t(), Workbench.claim_item() | map()) :: String.t() | nil
+  def insert_text(_label, %{claim: %{values: [], value_as_written: written}})
+      when written in [nil, ""],
+      do: nil
+
+  def insert_text(label, %{shown: shown}),
+    do: String.trim(label <> " " <> String.replace(shown, ~r/\s+/u, " "))
+
+  @doc """
+  The text the species' claim `claim_id` inserts into a section's text
+  (`insert_text/2`), named by its character's label; nil when the
+  workspace has no such claim on a character, or it says nothing yet.
+  """
+  @spec insert_text_for(map(), integer()) :: String.t() | nil
+  def insert_text_for(workspace, claim_id) do
+    with %{place: {:character, key}} = item <-
+           Enum.find(Map.get(workspace, :claims, []), &(&1.claim.id == claim_id)),
+         %{label: label} <-
+           Enum.find(workspace.outline, &(&1.type == :character and &1.key == key)) do
+      insert_text(label, item)
+    else
+      _ -> nil
+    end
+  end
+
+  @doc """
+  A draft from traits for a section of kind `key` (docs/facts-expansion/
+  section-kinds-plan.md, "Draft from traits"): one line per Oak
+  Compendium conclusion with a value on the kind's traits, in the
+  navigator's order (`draft_line/1`), each with the claim it cites. Only
+  conclusions, never sources' claims; none for a kind with no traits of
+  its own to draft from (notes, which has every trait, range and
+  overview).
+  """
+  @spec draft(map(), Kinds.key()) :: [%{claim_id: integer(), line: String.t()}]
+  def draft(workspace, key) do
+    if Map.has_key?(workspace, :claims) and drafts?(key) do
+      for %{conclusion: %{} = conclusion} = row <- fact_sheet(workspace, key).rows,
+          text = insert_text(row.label, conclusion),
+          text != nil,
+          do: %{claim_id: conclusion.claim.id, line: draft_line(text)}
+    else
+      []
+    end
+  end
+
+  # Whether a kind drafts from traits: it narrows the fact sheet to some.
+  defp drafts?(key) do
+    case sheet_kind(key) do
+      %{traits: %{parts: [], characters: []}} -> false
+      kind -> kind != nil
+    end
+  end
+
+  @doc """
+  A line of a draft from traits: an inserted trait and value
+  (`insert_text/2`) as a sentence, its first letter capitalized, ending
+  with a period unless it has one.
+
+      iex> Oaks.Workbench.Writing.draft_line("leaf length 10–20 cm")
+      "Leaf length 10–20 cm."
+
+      iex> Oaks.Workbench.Writing.draft_line("habitat dry ridges, rocky slopes.")
+      "Habitat dry ridges, rocky slopes."
+  """
+  @spec draft_line(String.t()) :: String.t()
+  def draft_line(text) do
+    {first, rest} = String.split_at(text, 1)
+    line = String.upcase(first) <> rest
+    if String.ends_with?(line, "."), do: line, else: line <> "."
   end
 
   @doc """

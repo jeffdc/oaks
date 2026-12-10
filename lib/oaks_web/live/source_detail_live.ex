@@ -4,12 +4,16 @@ defmodule OaksWeb.SourceDetailLive do
 
   Shows source metadata (type, author, year, URL, ISBN) with description
   and notes, a coverage count, and a list of species associated with the source.
-  An id that names no source raises `OaksWeb.NotFoundError`, a real 404.
+  The year is the authored date's. An id that names no source raises
+  `OaksWeb.NotFoundError`, a real 404. Sources are edited in the workbench
+  (docs/facts-expansion/workbench-editing-step3.md): an editor's Edit menu
+  has only Open in workbench, at this source.
   """
 
   use OaksWeb, :live_view
 
   alias Oaks.Sources
+  alias Oaks.Sources.Source
 
   @impl true
   def mount(_params, _session, socket) do
@@ -17,8 +21,7 @@ defmodule OaksWeb.SourceDetailLive do
      assign(socket,
        page_title: "Source",
        source: nil,
-       species: [],
-       show_delete_confirm: false
+       species: []
      )}
   end
 
@@ -30,41 +33,6 @@ defmodule OaksWeb.SourceDetailLive do
 
       _ ->
         raise OaksWeb.NotFoundError, kind: :source
-    end
-  end
-
-  @impl true
-  def handle_event("request_delete", _params, socket) do
-    if socket.assigns[:current_scope] do
-      {:noreply, assign(socket, show_delete_confirm: true)}
-    else
-      {:noreply, socket}
-    end
-  end
-
-  def handle_event("cancel_delete", _params, socket) do
-    {:noreply, assign(socket, show_delete_confirm: false)}
-  end
-
-  def handle_event("confirm_delete", _params, socket) do
-    source = socket.assigns.source
-
-    if socket.assigns[:current_scope] && source do
-      case Sources.delete_source(source) do
-        {:ok, _} ->
-          {:noreply,
-           socket
-           |> put_flash(:info, "Source \"#{source.name}\" deleted.")
-           |> push_navigate(to: ~p"/sources")}
-
-        {:error, _changeset} ->
-          {:noreply,
-           socket
-           |> put_flash(:error, "Can't delete: species have data from this source.")
-           |> assign(show_delete_confirm: false)}
-      end
-    else
-      {:noreply, socket}
     end
   end
 
@@ -82,12 +50,6 @@ defmodule OaksWeb.SourceDetailLive do
         <.coverage_section species={@species} />
         <.species_section :if={@species != []} species={@species} />
       </article>
-
-      <.delete_confirm_modal
-        :if={@show_delete_confirm && @source}
-        source={@source}
-        species_count={length(@species)}
-      />
     </.page>
     """
   end
@@ -106,8 +68,9 @@ defmodule OaksWeb.SourceDetailLive do
       </:meta>
       <:actions :if={@editor}>
         <.edit_menu id="source-edit-menu">
-          <:item navigate={~p"/sources/#{@source.id}/edit"} id="edit-source-btn">Edit source</:item>
-          <:item click="request_delete" id="delete-source-btn">Delete source</:item>
+          <:item href={OaksWeb.Workbench.sources_path(@source.id)} id="open-in-workbench-btn">
+            Open in workbench
+          </:item>
         </.edit_menu>
       </:actions>
     </.header>
@@ -117,18 +80,21 @@ defmodule OaksWeb.SourceDetailLive do
   attr :source, :any, required: true
 
   defp metadata_card(assigns) do
+    year = Source.authored_year(assigns.source)
+
     has_metadata =
-      assigns.source.author || assigns.source.year ||
+      assigns.source.author || assigns.source.publisher || year ||
         assigns.source.isbn || assigns.source.url ||
         assigns.source.description || assigns.source.notes
 
-    assigns = assign(assigns, :has_metadata, has_metadata)
+    assigns = assign(assigns, has_metadata: has_metadata, year: year)
 
     ~H"""
     <section :if={@has_metadata} class="source-metadata-card">
       <dl class="source-metadata-grid">
         <.metadata_item :if={@source.author} label="Author" value={@source.author} />
-        <.metadata_item :if={@source.year} label="Year" value={to_string(@source.year)} />
+        <.metadata_item :if={@source.publisher} label="Publisher" value={@source.publisher} />
+        <.metadata_item :if={@year} label="Year" value={to_string(@year)} />
         <.metadata_item :if={@source.isbn} label="ISBN" value={@source.isbn} />
         <div :if={@source.url} class="source-metadata-url">
           <dt class="metadata-label">Website</dt>
@@ -219,40 +185,4 @@ defmodule OaksWeb.SourceDetailLive do
          )}
     end
   end
-
-  # -- Delete confirmation modal --
-
-  attr :source, :any, required: true
-  attr :species_count, :integer, required: true
-
-  defp delete_confirm_modal(assigns) do
-    ~H"""
-    <.modal
-      id="delete-source-modal"
-      show
-      on_cancel={JS.push("cancel_delete")}
-      cancel={if @species_count > 0, do: "Close", else: "Cancel"}
-    >
-      <:title>{if @species_count > 0, do: "Can't delete source", else: "Delete source"}</:title>
-      <p :if={@species_count == 0}>
-        Delete <strong>{@source.name}</strong> from the Compendium?
-      </p>
-      <p :if={@species_count > 0}>
-        {species_have(@species_count)} data from <strong>{@source.name}</strong>.
-      </p>
-      <:note :if={@species_count > 0}>Delete that data on each species' page first.</:note>
-      <:note :if={@species_count == 0}><strong>This can't be undone.</strong></:note>
-      <:actions :if={@species_count == 0}>
-        <.button variant="danger" phx-click="confirm_delete" id="confirm-delete-source-btn">
-          Delete source
-        </.button>
-      </:actions>
-    </.modal>
-    """
-  end
-
-  defp species_have(1), do: "1 species has"
-  defp species_have(n), do: "#{n} species have"
-
-  # -- Helpers --
 end

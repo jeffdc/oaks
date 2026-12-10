@@ -200,7 +200,7 @@ defmodule OaksWeb.PrivateAPI.ImportControllerTest do
 
     test "is refused when the database changed since the dry run", %{conn: conn, raw: raw} do
       {:ok, species} =
-        Oaks.Species.create_species(%{
+        Oaks.Species.create_species(editor_scope_fixture(), %{
           scientific_name: "webchanged",
           author: "A",
           taxon_id: Oaks.Taxonomy.get_genus().id
@@ -209,7 +209,7 @@ defmodule OaksWeb.PrivateAPI.ImportControllerTest do
       body = ~s({"species": [{"id": #{species.id}, "author": "B"}]})
 
       token = dry_run!(conn, raw, body)["dry_run_token"]
-      {:ok, _} = Oaks.Species.update_species(species, %{author: "C"})
+      {:ok, _} = Oaks.Species.update_species(editor_scope_fixture(), species, %{author: "C"})
 
       response = conn |> post_import(raw, body, token: token) |> json_response(409)
       assert response["error"] =~ "changed since the dry run"

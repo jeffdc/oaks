@@ -23,6 +23,15 @@ defmodule Oaks.Claims do
   claim's values or tags touches the claim (`touch/1`), whose `updated_at`
   is then when it was last saved.
 
+  A claim says who made it and whether Jeff has checked it
+  (docs/facts-expansion/source-extraction-plan.md, "In the app: the
+  checked mark"). The extraction tool's claims arrive by import, made by
+  code or an agent and unchecked. Claims made here are Jeff's and checked
+  when made, and an edit checks a claim: `update_claim/3` and every value
+  or tag write, through `touch/1`. Otherwise Jeff checks a claim, or all of
+  a source's on a species, by hand (`check_claim/2`,
+  `check_source_claims/3`), and undoes a check with `uncheck_claim/2`.
+
   A claim is deleted only through `Oaks.Workbench.Editing.delete_claim/2`,
   which removes the citations to it first: this module never calls
   `Oaks.Citations`, which reads it. Sources, species, characters and terms
@@ -62,6 +71,28 @@ defmodule Oaks.Claims do
       preload: [values: :tags]
     )
     |> Repo.all()
+  end
+
+  @doc """
+  Each of these claims' source, keyed by claim id; an id that is no claim
+  is absent. The public species page names a cited claim by its source
+  (`Oaks.Entries`).
+  """
+  @spec source_ids([integer()]) :: %{integer() => integer()}
+  def source_ids([]), do: %{}
+
+  def source_ids(claim_ids) do
+    from(c in Claim, where: c.id in ^claim_ids, select: {c.id, c.source_id})
+    |> Repo.all()
+    |> Map.new()
+  end
+
+  @doc "How many claims each source makes, keyed by source id; one with none is absent."
+  @spec count_by_source() :: %{integer() => pos_integer()}
+  def count_by_source do
+    from(c in Claim, group_by: c.source_id, select: {c.source_id, count(c.id)})
+    |> Repo.all()
+    |> Map.new()
   end
 
   @doc """
@@ -120,6 +151,35 @@ defmodule Oaks.Claims do
   end
 
   @doc """
+  A species' claims' relative values, each as the parent it names (nil for
+  intermediate or beyond both) and its character's label ("leaf shape"),
+  each pair once, by label. A hybrid's parents can't change while a value
+  names them (`Oaks.Species.update_species/3`).
+  """
+  @spec relative_values(integer()) :: [{integer() | nil, String.t()}]
+  def relative_values(species_id) do
+    from(v in ClaimValue,
+      join: c in Claim,
+      on: c.id == v.claim_id,
+      where: c.species_id == ^species_id and v.kind == "relative",
+      distinct: true,
+      select: {v.relative_to_id, c.character_id}
+    )
+    |> Repo.all()
+    |> Enum.map(fn {parent, character_id} -> {parent, character_label(character_id)} end)
+    |> Enum.sort_by(&elem(&1, 1))
+  end
+
+  defp character_label(nil), do: "a claim"
+
+  defp character_label(id) do
+    case Vocabulary.get_character(id) do
+      %{part: %{name: part}, label: label} -> "#{part} #{label}"
+      nil -> "a claim"
+    end
+  end
+
+  @doc """
   Whether a source makes any claim. Deleting one is refused while it does
   (`Oaks.Sources.delete_source/1`).
   """
@@ -169,6 +229,29 @@ defmodule Oaks.Claims do
   @spec count() :: non_neg_integer()
   def count, do: Repo.aggregate(Claim, :count)
 
+  @doc """
+  How many of a species' claims are unchecked, by source id. A source with
+  none unchecked is absent.
+  """
+  @spec count_unchecked(integer()) :: %{integer() => pos_integer()}
+  def count_unchecked(species_id) do
+    from(c in Claim,
+      where: c.species_id == ^species_id and is_nil(c.checked_at),
+      group_by: c.source_id,
+      select: {c.source_id, count(c.id)}
+    )
+    |> Repo.all()
+    |> Map.new()
+  end
+
+  @doc """
+  How many claims, any source's and any species', fill a character.
+  Deleting one is refused while any do (`Oaks.Vocabulary.character_usage/1`).
+  """
+  @spec count_for_character(integer()) :: non_neg_integer()
+  def count_for_character(character_id),
+    do: Repo.aggregate(from(c in Claim, where: c.character_id == ^character_id), :count)
+
   # -- Writing claims --
 
   @doc """
@@ -195,7 +278,11 @@ defmodule Oaks.Claims do
           character_id: character_id
         }
 
-        with {:ok, claim} <- %Claim{} |> Claim.conclusion_changeset(attrs) |> Repo.insert(),
+        with {:ok, claim} <-
+               %Claim{}
+               |> Claim.conclusion_changeset(attrs)
+               |> Ecto.Changeset.change(made_by: "jeff", checked_at: now())
+               |> Repo.insert(),
              do: {:ok, Repo.preload(claim, values: :tags)}
 
       claim ->
@@ -204,15 +291,16 @@ defmodule Oaks.Claims do
   end
 
   @doc """
-  Creates a source's claim, its words required. Oak Compendium's claims
-  are conclusions, made by `ensure_conclusion/3`.
+  Creates a source's claim, its words required. It is Jeff's and checked
+  now, whatever `attrs` say. Oak Compendium's claims are conclusions, made
+  by `ensure_conclusion/3`.
   """
   @spec create_claim(Scope.t() | nil, map()) ::
           {:ok, Claim.t()} | {:error, :unauthorized | Ecto.Changeset.t()}
   def create_claim(scope, attrs) do
     with :ok <- Scope.require_editor(scope) do
       %Claim{}
-      |> Claim.changeset(attrs)
+      |> Claim.changeset(claim_attrs(attrs, %{made_by: "jeff", checked_at: now()}))
       |> refuse_conclusion()
       |> Repo.insert()
     end
@@ -237,19 +325,74 @@ defmodule Oaks.Claims do
   @doc """
   Updates a claim: a conclusion's note and how sure Jeff is
   (`Claim.conclusion_changeset/2`), or a source's claim's words and the
-  rest (`Claim.changeset/2`). The character never changes.
+  rest (`Claim.changeset/2`). The character never changes, and nor does
+  who made the claim. A change checks the claim; `attrs` can't set when.
   """
   @spec update_claim(Scope.t() | nil, integer(), map()) ::
           {:ok, Claim.t()} | {:error, :unauthorized | :not_found | Ecto.Changeset.t()}
   def update_claim(scope, claim_id, attrs) do
     with :ok <- Scope.require_editor(scope),
          {:ok, claim} <- fetch(Claim, claim_id) do
+      attrs = claim_attrs(attrs, %{})
+
       changeset =
         if oak_compendium?(claim),
           do: Claim.conclusion_changeset(claim, attrs),
           else: Claim.changeset(claim, attrs)
 
-      Repo.update(changeset)
+      changeset
+      |> check_on_change()
+      |> Repo.update()
+    end
+  end
+
+  # A claim's attrs without who made it or when it was checked, which only
+  # this module sets.
+  defp claim_attrs(attrs, extra), do: string_attrs(attrs, ["made_by", "checked_at"], extra)
+
+  # An edit checks the claim; saving it unchanged doesn't.
+  defp check_on_change(%Ecto.Changeset{changes: changes} = changeset) when changes == %{},
+    do: changeset
+
+  defp check_on_change(changeset), do: Ecto.Changeset.put_change(changeset, :checked_at, now())
+
+  @doc """
+  Marks a claim checked by Jeff now. Checking isn't an edit: its
+  `updated_at` stays.
+  """
+  @spec check_claim(Scope.t() | nil, integer()) ::
+          {:ok, Claim.t()} | {:error, :unauthorized | :not_found}
+  def check_claim(scope, claim_id), do: set_checked(scope, claim_id, now())
+
+  @doc "Marks a claim unchecked: how a check made by mistake is undone."
+  @spec uncheck_claim(Scope.t() | nil, integer()) ::
+          {:ok, Claim.t()} | {:error, :unauthorized | :not_found}
+  def uncheck_claim(scope, claim_id), do: set_checked(scope, claim_id, nil)
+
+  defp set_checked(scope, claim_id, checked_at) do
+    with :ok <- Scope.require_editor(scope),
+         {:ok, claim} <- fetch(Claim, claim_id) do
+      from(c in Claim, where: c.id == ^claim.id) |> Repo.update_all(set: [checked_at: checked_at])
+      {:ok, get_claim(claim.id)}
+    end
+  end
+
+  @doc """
+  Checks every unchecked claim of a source on a species, in one update.
+  Returns how many it checked.
+  """
+  @spec check_source_claims(Scope.t() | nil, integer(), integer()) ::
+          {:ok, non_neg_integer()} | {:error, :unauthorized}
+  def check_source_claims(scope, species_id, source_id) do
+    with :ok <- Scope.require_editor(scope) do
+      {n, _} =
+        from(c in Claim,
+          where:
+            c.species_id == ^species_id and c.source_id == ^source_id and is_nil(c.checked_at)
+        )
+        |> Repo.update_all(set: [checked_at: now()])
+
+      {:ok, n}
     end
   end
 
@@ -269,18 +412,69 @@ defmodule Oaks.Claims do
   end
 
   @doc """
-  Marks a claim saved now: its `updated_at`. A change to its values, tags
-  or citations calls it, in the same transaction.
+  Marks a claim saved now, its `updated_at`, and checked now, since it was
+  edited. A change to its values, tags or citations calls it, in the same
+  transaction.
   """
   @spec touch(integer()) :: :ok
   def touch(claim_id) do
+    now = now()
+
     from(c in Claim, where: c.id == ^claim_id)
-    |> Repo.update_all(set: [updated_at: DateTime.utc_now(:second)])
+    |> Repo.update_all(set: [updated_at: now, checked_at: now])
 
     :ok
   end
 
+  defp now, do: DateTime.utc_now(:second)
+
   # -- Writing values and tags --
+
+  @doc """
+  Moves every value of term `old_id` to term `kept_id`, for a merge of the
+  two (`Oaks.Vocabulary.merge_terms/3`), in the caller's transaction. A
+  claim that already holds the kept term keeps that value, which takes the
+  other's tags, and loses the other. The claims aren't touched: what they
+  say hasn't changed, so neither has whether Jeff checked them. Returns how
+  many values moved, and how many were folded into one their claim had.
+  """
+  @spec retarget_term(integer(), integer()) :: %{
+          moved: non_neg_integer(),
+          merged: non_neg_integer()
+        }
+  def retarget_term(old_id, kept_id) do
+    values = Repo.all(from(v in ClaimValue, where: v.term_id == ^old_id, preload: :tags))
+    claim_ids = Enum.map(values, & &1.claim_id)
+
+    kept =
+      from(v in ClaimValue, where: v.term_id == ^kept_id and v.claim_id in ^claim_ids)
+      |> Repo.all()
+      |> Map.new(&{&1.claim_id, &1})
+
+    Enum.reduce(values, %{moved: 0, merged: 0}, fn value, counts ->
+      case kept[value.claim_id] do
+        nil ->
+          Repo.update_all(from(v in ClaimValue, where: v.id == ^value.id),
+            set: [term_id: kept_id]
+          )
+
+          %{counts | moved: counts.moved + 1}
+
+        keep ->
+          fold_value(value, keep)
+          %{counts | merged: counts.merged + 1}
+      end
+    end)
+  end
+
+  # A merged term's value on a claim that holds the kept one too: its tags
+  # go to the kept value, and it goes.
+  defp fold_value(value, keep) do
+    for tag <- value.tags,
+        do: Repo.insert!(%ValueTag{claim_value_id: keep.id, tag: tag.tag}, on_conflict: :nothing)
+
+    Repo.delete!(value)
+  end
 
   @doc """
   Adds a value to a claim, after its others: it must fit the claim's
@@ -458,13 +652,17 @@ defmodule Oaks.Claims do
     end
   end
 
-  # A value's attrs with `extra` over them, all as string keys (a form's
-  # params are strings, a caller's often atoms; cast takes one kind). Tags
-  # are written separately.
-  defp value_attrs(attrs, extra) do
+  # A value's attrs. Tags are written separately.
+  defp value_attrs(attrs, extra),
+    do: string_attrs(attrs, ["tags", "claim_id", "position", "id"], extra)
+
+  # Attrs without the keys in `drop`, with `extra` over them, all as string
+  # keys (a form's params are strings, a caller's often atoms; cast takes
+  # one kind).
+  defp string_attrs(attrs, drop, extra) do
     attrs
     |> Map.new(fn {k, v} -> {to_string(k), v} end)
-    |> Map.drop(["tags", "claim_id", "position", "id"])
+    |> Map.drop(drop)
     |> Map.merge(Map.new(extra, fn {k, v} -> {to_string(k), v} end))
   end
 

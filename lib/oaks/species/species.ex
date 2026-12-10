@@ -48,6 +48,10 @@ defmodule Oaks.Species.Species do
     has_many :names, Name
   end
 
+  @doc "The IUCN Red List codes a species' conservation status takes, most at risk first."
+  @spec conservation_statuses() :: [String.t()]
+  def conservation_statuses, do: @valid_conservation_statuses
+
   def changeset(species, attrs) do
     species
     |> cast(attrs, [

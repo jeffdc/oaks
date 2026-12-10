@@ -86,9 +86,8 @@ defmodule OaksWeb.HeaderTest do
       assert Layouts.nav_current(nil, "/species") == nil
     end
 
-    test "leaves Add species to the editor menu" do
-      assert Layouts.nav_current("/species/new", "/species") == nil
-      assert Layouts.editor_current("/species/new") == "true"
+    test "leaves the settings pages to the editor menu" do
+      assert Layouts.nav_current("/settings/x", "/settings") == nil
       assert Layouts.editor_current("/settings") == "true"
       assert Layouts.editor_current("/users/settings/password") == "true"
       assert Layouts.editor_current("/species/alba") == nil
@@ -111,7 +110,7 @@ defmodule OaksWeb.HeaderTest do
 
       assert has_element?(view, "#editor-menu summary", "Editor")
       assert has_element?(view, "#editor-menu li:first-child a[href='/workbench']", "Workbench")
-      assert has_element?(view, "#editor-menu a[href='/species/new']", "Add species")
+      assert has_element?(view, "#editor-menu a[href='/workbench?new=1']", "Add species")
       assert has_element?(view, "#editor-menu a[href='/settings']", "Settings")
       assert has_element?(view, "#editor-menu a[href='/users/log-out'][data-method='delete']")
       assert has_element?(view, ".oc-who", "Jeff")

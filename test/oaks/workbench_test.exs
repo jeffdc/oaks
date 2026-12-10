@@ -613,8 +613,7 @@ defmodule Oaks.WorkbenchTest do
       present = term_fixture(property_id: ctx.domatia.property_id, name: "present")
 
       jeff =
-        Sources.get_source_by_kind("jeff_research") ||
-          source_fixture(name: "Jeff Clark (field research)", kind: "jeff_research")
+        jeff_research_fixture()
 
       [fna, sibley, flora] =
         for name <- ~w(FNA Sibley Flora),

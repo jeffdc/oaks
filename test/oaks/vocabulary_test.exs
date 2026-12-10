@@ -2,11 +2,16 @@ defmodule Oaks.VocabularyTest do
   use Oaks.DataCase
 
   import Oaks.AccountsFixtures
+  import Oaks.ClaimsFixtures
+  import Oaks.MaterialsFixtures
+  import Oaks.SpeciesFixtures
   import Oaks.VocabularyFixtures
 
   alias Oaks.Repo
   alias Oaks.Vocabulary
   alias Oaks.Vocabulary.{Character, Part, Property}
+
+  doctest Oaks.Vocabulary
 
   describe "keys" do
     test "are dotted lowercase slugs" do
@@ -280,6 +285,277 @@ defmodule Oaks.VocabularyTest do
       assert ["glabrous", "sparse"] == Enum.map(Vocabulary.list_terms(property.id), & &1.name)
 
       assert {:error, :unauthorized} = Vocabulary.add_term(nil, property.id, "hairy")
+    end
+
+    test "match_names/2 finds every word anywhere, the equal one first, then by start" do
+      names = [
+        "acidic soil",
+        "dry upland",
+        "dry",
+        "moist soil",
+        "sandy",
+        "dry soil",
+        "gray-brown"
+      ]
+
+      assert ["dry", "dry upland", "dry soil"] == Vocabulary.match_names(names, " DRY ")
+      assert ["acidic soil", "moist soil", "dry soil"] == Vocabulary.match_names(names, "soil")
+      assert ["dry soil"] == Vocabulary.match_names(names, "soil dr")
+      assert ["dry upland", "sandy"] == Vocabulary.match_names(names, "and")
+      assert ["gray-brown"] == Vocabulary.match_names(names, "gray brown")
+      assert [] == Vocabulary.match_names(names, "  ")
+
+      property = property_fixture()
+      term = term_fixture(property_id: property.id, name: "Glabrous", position: 0)
+      assert [term] == Vocabulary.match_names([term], "glab")
+    end
+
+    test "similar_names/3 offers close ones, the most alike first, never the equal one" do
+      names = ["dry", "dry upland", "acidic soil", "sandy", "dry soil", "rocky"]
+
+      assert ["dry soil", "dry", "dry upland", "acidic soil"] ==
+               Vocabulary.similar_names(names, "dry soils")
+
+      assert ["acidic soil", "dry soil"] == Vocabulary.similar_names(names, "soil")
+      assert ["rocky"] == Vocabulary.similar_names(names, "rockey")
+      assert [] == Vocabulary.similar_names(names, "Sandy")
+      assert ["dry soil"] == Vocabulary.similar_names(names, "dry soils", 1)
+      assert Vocabulary.same_name?("Well-drained  soil", "well drained soil")
+      refute Vocabulary.same_name?("dry soil", "dry soils")
+    end
+  end
+
+  describe "merging terms" do
+    setup do
+      habitat = property_fixture()
+      character = character_fixture(property_id: habitat.id)
+
+      [acidic, acidic_soil, very] =
+        for {name, i} <- [{"acidic", 0}, {"acidic soil", 1}, {"very acidic", 2}],
+            do: term_fixture(property_id: habitat.id, name: name, position: i)
+
+      Repo.update!(Ecto.Changeset.change(very, broader_id: acidic.id))
+
+      {:ok, mapping} =
+        Vocabulary.create_term_mapping(%{
+          property_id: habitat.id,
+          wording: "acid",
+          term_id: acidic.id
+        })
+
+      %{
+        scope: editor_scope_fixture(),
+        habitat: habitat,
+        character: character,
+        acidic: acidic,
+        acidic_soil: acidic_soil,
+        very: very,
+        mapping: mapping
+      }
+    end
+
+    defp term_claim(ctx, terms_and_tags) do
+      claim = extracted_claim_fixture(character_id: ctx.character.id)
+
+      for {term, tags} <- terms_and_tags do
+        value = claim_value_fixture(claim_id: claim.id, kind: "term", term_id: term.id)
+
+        for tag <- tags, do: {:ok, _} = Oaks.Claims.add_tag(ctx.scope, value.id, tag)
+      end
+
+      Oaks.Claims.get_claim(claim.id)
+    end
+
+    test "moves values, wordings and narrower terms to the kept term, then deletes the other",
+         ctx do
+      only = term_claim(ctx, [{ctx.acidic, ["often"]}])
+      both = term_claim(ctx, [{ctx.acidic_soil, ["rarely"]}, {ctx.acidic, ["rarely", "locally"]}])
+
+      assert {:ok, merge} = Vocabulary.merge_terms(ctx.scope, ctx.acidic.id, ctx.acidic_soil.id)
+
+      assert %{values_moved: 1, values_merged: 1, mappings: 1, narrower: 1} = merge
+      assert merge.old.id == ctx.acidic.id and merge.kept.id == ctx.acidic_soil.id
+      assert Vocabulary.get_term(ctx.acidic.id) == nil
+
+      shown = fn claim ->
+        for v <- Oaks.Claims.get_claim(claim.id).values,
+            do: {v.term_id, v.tags |> Enum.map(& &1.tag) |> Enum.sort()}
+      end
+
+      assert [{ctx.acidic_soil.id, ["often"]}] == shown.(only)
+      assert [{ctx.acidic_soil.id, ["locally", "rarely"]}] == shown.(both)
+
+      # What the claims say hasn't changed, so neither has whether they were checked.
+      assert Oaks.Claims.get_claim(both.id).checked_at == both.checked_at
+
+      assert Repo.reload!(ctx.mapping).term_id == ctx.acidic_soil.id
+      assert Repo.reload!(ctx.very).broader_id == ctx.acidic_soil.id
+    end
+
+    test "a term narrower than the merged one, kept, has no broader term after", ctx do
+      assert {:ok, %{narrower: 0}} = Vocabulary.merge_terms(ctx.scope, ctx.acidic.id, ctx.very.id)
+      assert Repo.reload!(ctx.very).broader_id == nil
+    end
+
+    test "is refused into itself, across properties, for a missing term, or without an editor",
+         ctx do
+      other = term_fixture(property_id: property_fixture().id, name: "acidic")
+
+      assert {:error, "a term can't be merged into itself"} =
+               Vocabulary.merge_terms(ctx.scope, ctx.acidic.id, ctx.acidic.id)
+
+      assert {:error, "acidic and acidic are terms of different properties"} =
+               Vocabulary.merge_terms(ctx.scope, ctx.acidic.id, other.id)
+
+      assert {:error, "no term has id 0"} = Vocabulary.merge_terms(ctx.scope, 0, ctx.acidic.id)
+
+      assert {:error, :unauthorized} =
+               Vocabulary.merge_terms(nil, ctx.acidic.id, ctx.acidic_soil.id)
+
+      assert Vocabulary.get_term(ctx.acidic.id)
+    end
+  end
+
+  describe "editing parts and characters from the workbench" do
+    setup do
+      scope = editor_scope_fixture()
+      part = part_fixture()
+      %{scope: scope, part: part, property: property_fixture()}
+    end
+
+    test "a rename changes the name or label, never the key", ctx do
+      character = character_fixture(part_id: ctx.part.id)
+
+      assert {:ok, %{name: "inner bark", key: key}} =
+               Vocabulary.rename_part(ctx.scope, ctx.part, " inner bark ")
+
+      assert key == ctx.part.key
+
+      assert {:ok, %{label: "inner bark color", key: key}} =
+               Vocabulary.rename_character(ctx.scope, character, "inner bark color")
+
+      assert key == character.key
+      assert {:error, %{errors: [name: _]}} = Vocabulary.rename_part(ctx.scope, ctx.part, " ")
+    end
+
+    test "a stored key refuses a change through the changeset", ctx do
+      changeset = Part.changeset(ctx.part, %{key: "renamed"})
+      assert {"can't be changed once set", _} = changeset.errors[:key]
+    end
+
+    test "add_character/3 derives the key from the label, after the part's others", ctx do
+      character_fixture(part_id: ctx.part.id, position: 4)
+
+      assert {:ok, character} =
+               Vocabulary.add_character(ctx.scope, ctx.part, %{
+                 "property_id" => to_string(ctx.property.id),
+                 "label" => "Inner bark colour",
+                 "key" => ""
+               })
+
+      assert character.key == "#{ctx.part.key}.inner-bark-colour"
+      assert character.position == 5
+      assert character.part_id == ctx.part.id
+
+      assert {:ok, %{position: 0}} =
+               Vocabulary.add_character(ctx.scope, part_fixture(), %{
+                 property_id: ctx.property.id,
+                 label: "first"
+               })
+    end
+
+    test "add_character/3 keeps an edited key, which must be a valid one", ctx do
+      attrs = %{"property_id" => ctx.property.id, "label" => "texture"}
+
+      assert {:ok, %{key: "bark.flaking"}} =
+               Vocabulary.add_character(
+                 ctx.scope,
+                 ctx.part,
+                 Map.put(attrs, "key", "bark.flaking")
+               )
+
+      assert {:error, %{errors: [key: _]}} =
+               Vocabulary.add_character(
+                 ctx.scope,
+                 ctx.part,
+                 Map.put(attrs, "key", "Bark Flaking")
+               )
+
+      assert {:error, %{errors: [key: {"has already been taken", _}]}} =
+               Vocabulary.add_character(
+                 ctx.scope,
+                 ctx.part,
+                 Map.merge(attrs, %{"label" => "flaking", "key" => "bark.flaking"})
+               )
+    end
+
+    test "add_character/3 takes a unit only on a measure's", ctx do
+      measure = property_fixture(kind: "measure", unit: "cm")
+
+      assert {:ok, %{unit: "mm"}} =
+               Vocabulary.add_character(ctx.scope, ctx.part, %{
+                 "property_id" => measure.id,
+                 "label" => "length",
+                 "unit" => "mm"
+               })
+
+      assert {:error, %{errors: [unit: {"is only for a measure", _}]}} =
+               Vocabulary.add_character(ctx.scope, ctx.part, %{
+                 "property_id" => ctx.property.id,
+                 "label" => "colour",
+                 "unit" => "mm"
+               })
+    end
+
+    test "a part is deleted only when nothing uses it, and the refusal says what does", ctx do
+      child = part_fixture(parent_id: ctx.part.id)
+      assert {:error, {:in_use, %{children: 1}}} = Vocabulary.delete_part(ctx.scope, ctx.part)
+
+      character = character_fixture(part_id: child.id)
+
+      assert {:error, {:in_use, %{characters: 1, children: 0}}} =
+               Vocabulary.delete_part(ctx.scope, child)
+
+      assert {:ok, _} = Vocabulary.delete_character(ctx.scope, character)
+
+      link = material_link_fixture(species_id: species_fixture().id, part_id: child.id)
+      assert {:error, {:in_use, %{material: 1}}} = Vocabulary.delete_part(ctx.scope, child)
+      Repo.delete!(link)
+
+      assert {:ok, _} = Vocabulary.delete_part(ctx.scope, child)
+      assert {:ok, _} = Vocabulary.delete_part(ctx.scope, ctx.part)
+      refute Vocabulary.get_part_by_key(ctx.part.key)
+    end
+
+    test "a part or character a source text field is placed at can't be deleted", ctx do
+      bark = part_fixture(key: "bark", name: "bark")
+      assert %{fields: [:bark]} = Vocabulary.part_usage(bark)
+      assert {:error, {:in_use, %{fields: [:bark]}}} = Vocabulary.delete_part(ctx.scope, bark)
+
+      plant = part_fixture(key: "plant", name: "plant")
+      habit = character_fixture(part_id: plant.id, key: "plant.growth-form")
+
+      assert {:error, {:in_use, %{fields: [:growth_habit]}}} =
+               Vocabulary.delete_character(ctx.scope, habit)
+    end
+
+    test "a character is deleted only when no claim or material uses it", ctx do
+      character = character_fixture(part_id: ctx.part.id)
+      species = species_fixture()
+      claim = claim_fixture(species_id: species.id, character_id: character.id)
+
+      assert {:error, {:in_use, %{claims: 1, material: 0}}} =
+               Vocabulary.delete_character(ctx.scope, character)
+
+      Repo.delete!(claim)
+      link = material_link_fixture(species_id: species.id, character_id: character.id)
+
+      assert {:error, {:in_use, %{claims: 0, material: 1}}} =
+               Vocabulary.delete_character(ctx.scope, character)
+
+      Repo.delete!(link)
+      assert {:ok, _} = Vocabulary.delete_character(ctx.scope, character)
+      refute Vocabulary.get_character_by_key(character.key)
     end
   end
 

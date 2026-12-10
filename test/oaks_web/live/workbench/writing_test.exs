@@ -18,6 +18,7 @@ defmodule OaksWeb.Workbench.WritingTest do
 
   alias Oaks.Citations
   alias Oaks.Sections
+  alias Oaks.Sections.Kinds
   alias OaksWeb.Workbench
 
   setup :register_and_log_in_user
@@ -66,10 +67,7 @@ defmodule OaksWeb.Workbench.WritingTest do
       character_id: shape.id
     )
 
-    section = section_fixture(species_id: species.id, text: "Leaves *obovate*.")
-
-    {:ok, _tag} =
-      Sections.add_tag(Oaks.AccountsFixtures.editor_scope_fixture(), section.id, "leaves")
+    section = section_fixture(species_id: species.id, kind: "leaves", text: "Leaves *obovate*.")
 
     %{
       species: species,
@@ -91,6 +89,8 @@ defmodule OaksWeb.Workbench.WritingTest do
         )
       )
 
+  defp shape_id(ctx), do: ctx.flora_claim.character_id
+
   defp text_form(view, section, text) do
     view
     |> form("#section-text-form", %{"text" => text})
@@ -98,14 +98,14 @@ defmodule OaksWeb.Workbench.WritingTest do
   end
 
   describe "the sections" do
-    test "the first section opens, with its tags, provenance and preview", ctx do
+    test "the first section opens, under its kind's label, with provenance and preview", ctx do
       {:ok, view, _html} = write(ctx)
 
       assert has_element?(view, ~s|#section-editor[data-cite-target="section:#{ctx.section.id}"]|)
-      assert has_element?(view, "#section-editor h2", "leaves")
+      assert has_element?(view, "#section-editor h2", "Leaves")
       assert has_element?(view, "#section-editor", "provenance: typed")
       assert has_element?(view, "#section-preview em", "obovate")
-      assert has_element?(view, "#sections-list [aria-current]", "leaves")
+      assert has_element?(view, "#sections-list [aria-current]", "Leaves")
     end
 
     test "the text saves as typed, and a fresh mount shows it", ctx do
@@ -147,20 +147,6 @@ defmodule OaksWeb.Workbench.WritingTest do
       refute has_element?(view, "#section-saved-state", "not saved")
     end
 
-    test "tags are added and removed; the first stays the label", ctx do
-      {:ok, view, _html} = write(ctx)
-      render_hook(view, "w:section_tag_add", %{"section" => ctx.section.id, "value" => "A Book"})
-
-      assert has_element?(view, "#section-editor [data-tag]", "a book")
-      assert has_element?(view, "#section-editor h2", "leaves")
-
-      [_leaves, book] = Sections.get_section(ctx.section.id).tags
-      view |> element(~s|#section-editor [data-tag="#{book.id}"] button|) |> render_click()
-
-      {:ok, fresh, _html} = write(ctx)
-      refute has_element?(fresh, "#section-editor [data-tag]", "a book")
-    end
-
     test "the agent flag clears with reworked and comes back", ctx do
       {:ok, view, _html} = write(ctx)
       view |> element("#section-editor button", "mark as agent text") |> render_click()
@@ -171,27 +157,48 @@ defmodule OaksWeb.Workbench.WritingTest do
       refute Sections.get_section(ctx.section.id).agent_text
     end
 
-    test "add makes an empty section and opens it; move and delete", ctx do
+    test "add offers the kinds the species has none of, makes one empty, in order, and opens it",
+         ctx do
       {:ok, view, _html} = write(ctx)
-      view |> element("#sections-nav button", "+ add") |> render_click()
 
-      [first, added] = Sections.list_for({:species, ctx.species.id})
-      assert first.id == ctx.section.id
-      assert added.text == ""
+      assert has_element?(view, ~s|#section-add option[value="range"]|, "Geographic range")
+      refute has_element?(view, ~s|#section-add option[value="leaves"]|)
+      refute has_element?(view, ~s|#section-add option[value="overview"]|)
+      refute has_element?(view, "#sections-list button")
+
+      view |> form("#section-add", %{"kind" => "range"}) |> render_submit()
+
+      [added, leaves] = Sections.list_for({:species, ctx.species.id})
+      assert leaves.id == ctx.section.id
+      assert %{kind: "range", text: ""} = added
 
       assert_patch(
         view,
         Workbench.species_path(ctx.species.scientific_name, nil, write: true, section: added.id)
       )
 
-      render_hook(view, "w:section_move", %{"section" => added.id, "direction" => "up"})
-      assert [%{id: id} | _] = Sections.list_for({:species, ctx.species.id})
-      assert id == added.id
+      assert has_element?(view, "#sections-list li:first-child", "Geographic range")
+      refute has_element?(view, ~s|#section-add option[value="range"]|)
+
+      # A kind it has already, or not a species', is refused.
+      for kind <- ["leaves", "overview"],
+          do: render_hook(view, "w:section_add", %{"kind" => kind})
+
+      assert [_, _] = Sections.list_for({:species, ctx.species.id})
 
       view |> element("#section-editor button", "Delete this section") |> render_click()
-      assert has_element?(view, "#confirm-delete-section", "0 tags")
+      assert has_element?(view, "#confirm-delete-section", "0 citations")
       view |> element("#confirm-delete-section button", "Keep") |> render_click()
       refute has_element?(view, "#confirm-delete-section")
+    end
+
+    test "with a section of every kind, there's nothing to add", ctx do
+      for kind <- Kinds.keys(:species) -- ["leaves"],
+          do: section_fixture(species_id: ctx.species.id, kind: kind)
+
+      {:ok, view, _html} = write(ctx)
+      assert has_element?(view, "#sections-list", "Phenology")
+      refute has_element?(view, "#section-add")
     end
 
     test "deleting a section asks inline, then goes", ctx do
@@ -202,25 +209,35 @@ defmodule OaksWeb.Workbench.WritingTest do
       assert Sections.get_section(ctx.section.id) == nil
     end
 
-    test "a new section from a material item, citing it", ctx do
+    test "a material item's text added to the section of its trait's kind, citing it", ctx do
+      # Narrowed to Leaves, the fact sheet's rows show open.
       {:ok, view, _html} = write(ctx)
-      render_hook(view, "wb:sheet_toggle", %{"key" => "leaf.shape"})
+      add = ~s|#fact-sheet [data-material="#{ctx.material.external_key}"] [data-add-to-section]|
 
-      view
-      |> element(
-        ~s|#fact-sheet [data-material="#{ctx.material.external_key}"] button|,
-        "new section"
-      )
-      |> render_click()
+      # Placed at leaf.shape, it is offered to Leaves first.
+      assert has_element?(view, "#{add} option[selected][value=leaves]")
 
-      [_, made] = Sections.list_for({:species, ctx.species.id})
-      assert made.text == ctx.material.text
-      assert made.provenance == "from_material"
+      view |> form(add) |> render_submit()
+
+      assert [%{id: id, text: text}] = Sections.list_for({:species, ctx.species.id})
+      assert id == ctx.section.id
+      assert text == "Leaves *obovate*.\n\n" <> ctx.material.text
 
       assert [%{material_id: material_id}] =
-               Citations.list_for(%{claims: [], sections: [made.id]})[{:section, made.id}]
+               Citations.list_for(%{claims: [], sections: [id]})[{:section, id}]
 
       assert material_id == ctx.material.id
+
+      # The field shows the text as added, and this tab's next save isn't stale.
+      assert has_element?(view, "#section-editor textarea", ctx.material.text)
+      text_form(view, ctx.section, "Rewritten.")
+      assert %{text: "Rewritten."} = Sections.get_section(id)
+
+      # To another kind: that section is made, from material.
+      view |> form(add, %{"kind" => "bark"}) |> render_submit()
+
+      assert %{kind: "bark", provenance: "from_material"} =
+               Sections.list_for({:species, ctx.species.id}) |> List.last()
     end
 
     test "the preview is sanitized", ctx do
@@ -315,9 +332,8 @@ defmodule OaksWeb.Workbench.WritingTest do
       refute has_element?(view, ~s|#fact-sheet [data-sheet-row="leaf.vestiture"]|)
     end
 
-    test "a row opens in place to its sources, material and actions", ctx do
+    test "narrowed to a kind, a row shows open: its sources, material and actions", ctx do
       {:ok, view, _html} = write(ctx)
-      view |> element(~s|[data-sheet-row="leaf.shape"] button|) |> render_click()
 
       details = ~s|#fact-sheet [data-sheet-details="leaf.shape"]|
       assert has_element?(view, details, ctx.flora.name)
@@ -328,6 +344,256 @@ defmodule OaksWeb.Workbench.WritingTest do
                details <> ~s| a[href="/workbench/#{ctx.species.scientific_name}?c=leaf.shape"]|,
                "open in the trait editor"
              )
+    end
+  end
+
+  describe "the fact sheet, narrowed to the open section's kind" do
+    setup ctx do
+      leaf = Oaks.Vocabulary.get_part_by_key("leaf")
+      character_fixture(key: "leaf.lobes", label: "lobes", part_id: leaf.id, position: 5)
+      bark = part_fixture(key: "bark", name: "bark", position: 1)
+      color = character_fixture(key: "bark.color", label: "color", part_id: bark.id)
+
+      claim_fixture(
+        source_id: ctx.flora.id,
+        species_id: ctx.species.id,
+        character_id: color.id,
+        value_as_written: "gray"
+      )
+
+      :ok
+    end
+
+    defp sheet_row(view, key), do: has_element?(view, ~s|#fact-sheet [data-sheet-row="#{key}"]|)
+
+    defp details?(view, key),
+      do: has_element?(view, ~s|#fact-sheet [data-sheet-details="#{key}"]|)
+
+    test "shows the kind's traits, those with nothing too; all traits and back", ctx do
+      {:ok, view, _html} = write(ctx)
+
+      assert has_element?(view, "#fact-sheet-title", "Leaves traits")
+      assert has_element?(view, ~s|#fact-sheet-view [aria-pressed="true"]|, "Leaves traits")
+      assert sheet_row(view, "leaf.vestiture") and sheet_row(view, "leaf.shape")
+      refute sheet_row(view, "bark.color")
+
+      assert has_element?(
+               view,
+               ~s|[data-sheet-row="leaf.lobes"] a[href="/workbench/#{ctx.species.scientific_name}?c=leaf.lobes"]|,
+               "nothing yet"
+             )
+
+      refute details?(view, "leaf.lobes")
+      assert has_element?(view, "#fact-sheet", "1 characters have nothing yet.")
+
+      view |> element("#fact-sheet-view button", "all traits") |> render_click()
+      assert has_element?(view, "#fact-sheet-title", "All traits")
+      assert sheet_row(view, "bark.color")
+      refute sheet_row(view, "leaf.lobes")
+      refute details?(view, "leaf.shape")
+
+      view |> element("#fact-sheet-view button", "Leaves traits") |> render_click()
+      assert has_element?(view, "#fact-sheet-title", "Leaves traits")
+      refute sheet_row(view, "bark.color")
+    end
+
+    test "opening another section narrows it to that one's kind again", ctx do
+      bark = section_fixture(species_id: ctx.species.id, kind: "bark")
+      {:ok, view, _html} = write(ctx)
+
+      view |> element("#fact-sheet-view button", "all traits") |> render_click()
+
+      render_patch(
+        view,
+        Workbench.species_path(ctx.species.scientific_name, nil, write: true, section: bark.id)
+      )
+
+      assert has_element?(view, "#fact-sheet-title", "Bark traits")
+      assert sheet_row(view, "bark.color")
+      refute sheet_row(view, "leaf.shape")
+    end
+
+    test "a folded row stays folded through a write; the others stay open", ctx do
+      {:ok, view, _html} = write(ctx)
+
+      view |> element(~s|[data-sheet-row="leaf.shape"] button[aria-expanded]|) |> render_click()
+      refute details?(view, "leaf.shape")
+
+      text_form(view, ctx.section, "Leaves obovate.")
+      assert %{text: "Leaves obovate."} = Sections.get_section(ctx.section.id)
+      refute details?(view, "leaf.shape")
+      assert details?(view, "leaf.vestiture")
+
+      view |> element(~s|[data-sheet-row="leaf.shape"] button[aria-expanded]|) |> render_click()
+      assert details?(view, "leaf.shape")
+    end
+
+    test "the filter and mine work within the kind", ctx do
+      {:ok, view, _html} = write(ctx)
+
+      render_click(view, "wb:sheet_which", %{"which" => "mine"})
+      assert sheet_row(view, "leaf.vestiture")
+      refute sheet_row(view, "leaf.lobes") or sheet_row(view, "leaf.shape")
+
+      render_click(view, "wb:sheet_which", %{"which" => "all"})
+      view |> form("#fact-sheet-filter", %{"filter" => "lobes"}) |> render_change()
+      assert sheet_row(view, "leaf.lobes")
+      refute sheet_row(view, "leaf.shape")
+
+      view |> form("#fact-sheet-filter", %{"filter" => "gray"}) |> render_change()
+      assert has_element?(view, "#fact-sheet", "None match.")
+    end
+
+    test "notes shows every trait, with no switch; range none, with the switch", ctx do
+      notes = section_fixture(species_id: ctx.species.id, kind: "notes")
+      range = section_fixture(species_id: ctx.species.id, kind: "range")
+
+      {:ok, view, _html} = write(ctx, section: notes.id)
+      assert has_element?(view, "#fact-sheet-title", "Traits")
+      refute has_element?(view, "#fact-sheet-view")
+      assert sheet_row(view, "bark.color") and sheet_row(view, "leaf.shape")
+      refute sheet_row(view, "leaf.lobes")
+
+      {:ok, view, _html} = write(ctx, section: range.id)
+      assert has_element?(view, "#fact-sheet", "Geographic range has no traits.")
+      view |> element("#fact-sheet-view button", "all traits") |> render_click()
+      assert sheet_row(view, "bark.color")
+    end
+  end
+
+  describe "inserting a value into the open section" do
+    defp section_cites(section),
+      do:
+        Citations.list_for(%{claims: [], sections: [section.id]})
+        |> Map.get({:section, section.id}, [])
+
+    test "sends the trait and value to the text's caret, and the section cites it once", ctx do
+      {:ok, view, _html} = write(ctx)
+      insert = ~s|[data-sheet-details="leaf.shape"] [data-insert="#{ctx.flora_claim.id}"]|
+
+      view |> element(insert) |> render_click()
+      assert_push_event(view, "section:insert", %{section: id, text: "shape obovate"})
+      assert id == ctx.section.id
+      assert [%{cited_claim_id: cited}] = section_cites(ctx.section)
+      assert cited == ctx.flora_claim.id
+      assert has_element?(view, "#section-editor", "cites: 1")
+
+      view |> element(insert) |> render_click()
+      assert_push_event(view, "section:insert", %{text: "shape obovate"})
+      assert [_] = section_cites(ctx.section)
+
+      # Oak Compendium's conclusion too; the text's hook is there to take it.
+      view
+      |> element(~s|[data-sheet-details="leaf.vestiture"] [data-insert="#{ctx.conclusion.id}"]|)
+      |> render_click()
+
+      assert_push_event(view, "section:insert", %{text: "vestiture hairy"})
+      assert [_, _] = section_cites(ctx.section)
+      assert has_element?(view, ~s|#section-editor textarea[phx-hook="SectionText"]|)
+    end
+
+    test "a row's own line inserts its conclusion, or unfolds its sources to pick one", ctx do
+      {:ok, view, _html} = write(ctx)
+
+      view |> element(~s|button[data-row-insert="leaf.vestiture"]|) |> render_click()
+      assert_push_event(view, "section:insert", %{text: "vestiture hairy"})
+      assert [_] = section_cites(ctx.section)
+
+      # Only sources' claims: open, its details offer each; folded, the
+      # row's insert unfolds it.
+      refute has_element?(view, ~s|button[data-row-insert="leaf.shape"]|)
+      view |> element(~s|[data-sheet-row="leaf.shape"] button[aria-expanded]|) |> render_click()
+      refute has_element?(view, ~s|[data-sheet-details="leaf.shape"]|)
+
+      view |> element(~s|button[data-row-insert="leaf.shape"]|) |> render_click()
+      assert has_element?(view, ~s|[data-sheet-details="leaf.shape"] [data-insert]|)
+    end
+
+    test "another species' claim, or one with nothing to say, isn't inserted or cited", ctx do
+      {:ok, view, _html} = write(ctx)
+      empty = conclusion_fixture(species_id: ctx.species.id, character_id: shape_id(ctx))
+
+      for claim <- [claim_fixture(), empty] do
+        render_click(view, "w:section_insert", %{"section" => ctx.section.id, "claim" => claim.id})
+
+        assert has_element?(view, "[data-field-error=cite]")
+      end
+
+      refute_push_event(view, "section:insert", %{})
+      assert section_cites(ctx.section) == []
+      refute has_element?(view, ~s|[data-insert="#{empty.id}"]|)
+    end
+
+    test "with no section open there is nothing to insert into", ctx do
+      species = species_fixture()
+
+      claim_fixture(
+        source_id: ctx.flora.id,
+        species_id: species.id,
+        character_id: shape_id(ctx),
+        value_as_written: "elliptic"
+      )
+
+      {:ok, view, _html} = write(%{ctx | species: species})
+      view |> element(~s|[data-sheet-row="leaf.shape"] button[aria-expanded]|) |> render_click()
+      assert has_element?(view, ~s|[data-sheet-details="leaf.shape"]|, "elliptic")
+      refute has_element?(view, "[data-insert]")
+    end
+  end
+
+  describe "a draft from traits" do
+    test "puts the kind's conclusions at the caret, cites each once, flags agent text", ctx do
+      shape = Oaks.Vocabulary.get_character_by_key("leaf.shape")
+      conclusion = conclusion_fixture(species_id: ctx.species.id, character_id: shape.id)
+      obovate = term_fixture(property_id: shape.property_id, name: "obovate")
+      claim_value_fixture(claim_id: conclusion.id, kind: "term", term_id: obovate.id)
+
+      {:ok, view, _html} = write(ctx)
+      assert has_element?(view, "#section-draft", "2 of Oak Compendium's conclusions")
+
+      view |> element("#section-draft button", "draft from traits") |> render_click()
+      assert_push_event(view, "section:insert", %{section: id, text: text})
+      assert id == ctx.section.id
+
+      # The navigator's order is the read model's to test; here, the lines.
+      assert text |> String.split("\n") |> Enum.sort() == ["Shape obovate.", "Vestiture hairy."]
+
+      cited = fn ->
+        Citations.list_for(%{claims: [], sections: [ctx.section.id]})
+        |> Map.get({:section, ctx.section.id}, [])
+        |> Enum.map(& &1.cited_claim_id)
+        |> Enum.sort()
+      end
+
+      assert cited.() == Enum.sort([conclusion.id, ctx.conclusion.id])
+      assert Sections.get_section(ctx.section.id).agent_text
+      assert has_element?(view, "#sections-list", "agent ⚠")
+
+      view |> element("#section-draft button") |> render_click()
+      assert_push_event(view, "section:insert", %{text: ^text})
+      assert cited.() == Enum.sort([conclusion.id, ctx.conclusion.id])
+    end
+
+    test "with no conclusions on the kind's traits, there is nothing to draft", ctx do
+      bark = section_fixture(species_id: ctx.species.id, kind: "bark")
+      {:ok, view, _html} = write(ctx, section: bark.id)
+
+      assert has_element?(view, "#section-draft", "no conclusions to draft from yet")
+      refute has_element?(view, "#section-draft button")
+
+      render_click(view, "w:section_draft", %{"section" => bark.id})
+      assert has_element?(view, "[data-field-error=draft]", "no conclusions to draft from yet")
+      refute_push_event(view, "section:insert", %{})
+      refute Sections.get_section(bark.id).agent_text
+    end
+
+    test "notes and range have no draft from traits", ctx do
+      for kind <- ~w(notes range) do
+        section = section_fixture(species_id: ctx.species.id, kind: kind)
+        {:ok, view, _html} = write(ctx, section: section.id)
+        assert has_element?(view, "#section-editor h2", Kinds.label(kind))
+        refute has_element?(view, "#section-draft")
+      end
     end
   end
 
@@ -416,8 +682,30 @@ defmodule OaksWeb.Workbench.WritingTest do
 
       assert %{text: "A better overview."} = Sections.get_section(ctx.taxon_section.id)
 
-      view |> element("button", "+ add") |> render_click()
-      assert length(Sections.list_for({:taxon, ctx.tree.section.id})) == 2
+      # Its one kind, overview, it has: nothing to add.
+      refute has_element?(view, "#section-add")
+      render_hook(view, "w:section_add", %{"kind" => "overview"})
+      assert [_] = Sections.list_for({:taxon, ctx.tree.section.id})
+    end
+
+    test "a taxon with no overview offers to add it, and a material item's text to it", ctx do
+      tree = taxon_tree_fixture()
+      path = [tree.subgenus.name, tree.section.name]
+      material = material_fixture(text: "Acorns biennial.")
+      material_link_fixture(material_id: material.id, taxon_id: tree.section.id)
+
+      {:ok, view, _html} = live(ctx.conn, Workbench.taxon_path(path))
+      assert has_element?(view, ~s|#section-add option[value="overview"]|)
+      assert has_element?(view, "[data-add-to-section] option[selected][value=overview]")
+
+      view
+      |> form(~s|[data-material="#{material.external_key}"] [data-add-to-section]|)
+      |> render_submit()
+
+      assert [%{kind: "overview", text: "Acorns biennial.", provenance: "from_material"}] =
+               Sections.list_for({:taxon, tree.section.id})
+
+      refute has_element?(view, "#section-add")
     end
 
     test "a species' section isn't the taxon page's to write", ctx do

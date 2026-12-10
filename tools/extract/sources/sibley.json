@@ -1,0 +1,7 @@
+{
+ "slug": "sibley",
+ "description": "The Sibley Guide to Trees: short phrases, as bullet lines and sentences, in inches (6 1/2\") and feet (60'). A line ending in a colon (\"Mature trees:\") heads the lines under it.",
+ "source_names": ["The Sibley Guide to Trees"],
+ "separators": ["line", "sentence", ";"],
+ "default_unit": "in"
+}

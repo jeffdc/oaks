@@ -1,6 +1,8 @@
 defmodule Oaks.MaterialsTest do
   use Oaks.DataCase
 
+  import Oaks.AccountsFixtures, only: [editor_scope_fixture: 0]
+
   import Oaks.MaterialsFixtures
   import Oaks.SpeciesFixtures
   import Oaks.TaxonomyFixtures
@@ -278,7 +280,7 @@ defmodule Oaks.MaterialsTest do
       species = species_fixture()
       material_link_fixture(species_id: species.id, role: "mentions")
 
-      assert {:error, changeset} = Species.delete_species(species)
+      assert {:error, changeset} = Species.delete_species(editor_scope_fixture(), species)
       assert {"has material linked to it in the workbench", _} = changeset.errors[:base]
       assert Repo.get(Oaks.Species.Species, species.id)
     end
@@ -288,11 +290,13 @@ defmodule Oaks.MaterialsTest do
       material_link_fixture(taxon_id: taxon.id)
 
       assert %{material: true} = Taxonomy.taxon_usage(taxon)
-      assert {:error, {:in_use, %{material: true}}} = Taxonomy.delete_taxon(taxon)
+
+      assert {:error, {:in_use, %{material: true}}} =
+               Taxonomy.delete_taxon(editor_scope_fixture(), taxon)
 
       bare = taxon_fixture(level: "section")
       assert %{material: false} = Taxonomy.taxon_usage(bare)
-      assert {:ok, _} = Taxonomy.delete_taxon(bare)
+      assert {:ok, _} = Taxonomy.delete_taxon(editor_scope_fixture(), bare)
     end
   end
 

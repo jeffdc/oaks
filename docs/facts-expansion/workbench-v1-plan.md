@@ -61,7 +61,7 @@ Decided (Jeff, 2026-12-08):
 - **Vocabulary grows in the trait editor:** a value that isn't a term yet can be added there and then.
 - **Certainty** is sure, probable, tentative or unconfirmed.
 - **Every source is facts, cited from Oak Compendium only** (Jeff, 2026-12-08): entering a source means extracting its facts into claims, which are editable in the workbench; Jeff's prose is the only prose, and it and his conclusions cite other sources' claims, his material or observations, never the reverse. Sources' existing prose (`species_sources`) is input to extract from. Its extraction is planned in [source-extraction-plan.md](source-extraction-plan.md) (2026-12-09): a general tool, outside the app, for these sources and every new one; whether the original text is kept once extracted is open. The public site keeps showing it until a species' facts replace it.
-- **Editing moves to the workbench:** Oak Compendium's prose is edited only there once its sections load, and in general all editing moves there over time; the public site's edit forms retire as the workbench covers them.
+- **Editing moves to the workbench:** Oak Compendium's prose is edited only there once its sections load, and in general all editing moves there over time; the public site's edit forms retire as the workbench covers them. Scheduled in [workbench-editing-plan.md](workbench-editing-plan.md) (2026-12-09): the species record, sources' site text, taxa and sources move; photos and articles stay on the site for now.
 
 - Oak Compendium claims are created and edited in the trait editor: values, tags, note, how sure, citations. "Use" copies a source's value in; "cite" adds a citation.
 - `citations`: one table, each row citing from exactly one claim, distinction or section to exactly one claim, material passage (with its span) or observation, enforced by CHECKs.
@@ -74,6 +74,8 @@ Build spec: [workbench-v1-step2.md](workbench-v1-step2.md) (draft, 2026-12-08).
 **Done when** Jeff has written *nigra*'s traits and a section with citations, and they survive a reload.
 
 **Then a usability round, before the deploy.** Step 1 is of little use to Jeff without editing, so step 2 is where he first works in the workbench, in the local preview on a fresh production copy. He expects changes once he does: a round of usability fixes on `workbench`, as many small PRs as it takes, until he is ready to work in it daily. Only then does `workbench` go to main as one PR. Anything entered in the preview during the round is practice, not real work. After the deploy the production loads run, each dry-run first for Jeff to read: material, the spreadsheet and the Oak Compendium drafts.
+
+**Order after the deploy of steps 0–2** (Jeff, 2026-12-09): the [editing move](workbench-editing-plan.md) and the [source extraction](source-extraction-plan.md) are built on `workbench-2`, then step 5's public side (preview, the switch, the species page showing Oak Compendium), and `workbench-2` ships only once Jeff has judged that on real data. Steps 3 and 4, and step 5's open questions and problems list, follow the ship.
 
 ## Step 3: comparisons
 
