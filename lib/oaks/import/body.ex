@@ -153,9 +153,16 @@ defmodule Oaks.Import.Body do
       |> Enum.reduce(acc, fn {key, value}, acc -> parse_entry(table, key, value, acc, error) end)
 
     acc =
-      if Map.has_key?(raw, "id") and Map.has_key?(raw, "$find"),
-        do: add(acc, error.("$find", "give either id or $find, not both")),
-        else: acc
+      cond do
+        Map.has_key?(raw, "id") and Map.has_key?(raw, "$find") ->
+          add(acc, error.("$find", "give either id or $find, not both"))
+
+        Map.has_key?(table, :merge) and acc.target != :new ->
+          add(acc, error.(nil, "a merge updates no row: give from_id and into_id alone"))
+
+        true ->
+          acc
+      end
 
     case acc.errors do
       [] ->

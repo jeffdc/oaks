@@ -12,7 +12,8 @@ defmodule Oaks.Vocabulary do
   characters and adds a character to a part (docs/facts-expansion/
   workbench-editing-plan.md, step 4). Parts and properties still come by
   import, and their create functions serve the fixtures. A key never
-  changes: a rename changes a part's name or a character's label alone.
+  changes: a rename changes a part's name or a character's label alone. A
+  near-duplicate term is merged into another (`merge_terms/3`), by import.
   """
 
   import Ecto.Query
@@ -204,6 +205,92 @@ defmodule Oaks.Vocabulary do
       term ->
         {:ok, term}
     end
+  end
+
+  @typedoc """
+  What a term merge did: the term merged and deleted, the one kept, how
+  many claim values moved to it and how many were folded into one their
+  claim already had, and how many wordings and narrower terms now point
+  at it.
+  """
+  @type merge :: %{
+          old: Term.t(),
+          kept: Term.t(),
+          values_moved: non_neg_integer(),
+          values_merged: non_neg_integer(),
+          mappings: non_neg_integer(),
+          narrower: non_neg_integer()
+        }
+
+  @doc """
+  Merges a near-duplicate term into another of the same property, in one
+  transaction: its claim values move to the kept term
+  (`Oaks.Claims.retarget_term/2`), as do the wordings mapped to it and the
+  terms narrower than it, and then it is deleted. There is no button for
+  it: the workbench's term picker keeps near-duplicates from being added,
+  and the import (`term_merges`, docs/import.md) cleans up the ones made
+  before it.
+  """
+  @spec merge_terms(Scope.t() | nil, integer(), integer()) ::
+          {:ok, merge()} | {:error, :unauthorized | String.t()}
+  def merge_terms(scope, old_id, kept_id) do
+    with :ok <- Scope.require_editor(scope),
+         do: Repo.transact(fn -> merge_term_rows(old_id, kept_id) end)
+  end
+
+  @doc """
+  `merge_terms/3`'s merge, in the caller's transaction: the import runs it
+  in its own, which goes on past an error to report every record's.
+  """
+  @spec merge_term_rows(integer(), integer()) :: {:ok, merge()} | {:error, String.t()}
+  def merge_term_rows(old_id, kept_id) do
+    old = get_term(old_id)
+    kept = get_term(kept_id)
+
+    cond do
+      is_nil(old) ->
+        {:error, "no term has id #{old_id}"}
+
+      is_nil(kept) ->
+        {:error, "no term has id #{kept_id}"}
+
+      old.id == kept.id ->
+        {:error, "a term can't be merged into itself"}
+
+      old.property_id != kept.property_id ->
+        {:error, "#{old.name} and #{kept.name} are terms of different properties"}
+
+      true ->
+        {:ok, move_term(old, kept)}
+    end
+  end
+
+  defp move_term(old, kept) do
+    values = Claims.retarget_term(old.id, kept.id)
+
+    {mappings, _} =
+      Repo.update_all(from(m in TermMapping, where: m.term_id == ^old.id),
+        set: [term_id: kept.id]
+      )
+
+    # The kept term may itself be narrower than the old one: it then has none.
+    Repo.update_all(from(t in Term, where: t.id == ^kept.id and t.broader_id == ^old.id),
+      set: [broader_id: nil]
+    )
+
+    {narrower, _} =
+      Repo.update_all(from(t in Term, where: t.broader_id == ^old.id), set: [broader_id: kept.id])
+
+    Repo.delete!(old)
+
+    %{
+      old: old,
+      kept: kept,
+      values_moved: values.moved,
+      values_merged: values.merged,
+      mappings: mappings,
+      narrower: narrower
+    }
   end
 
   @doc """

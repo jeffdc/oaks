@@ -22,7 +22,7 @@ defmodule Oaks.Import.Runner do
   alias Oaks.Import.Tables
   alias Oaks.Repo
 
-  @type action :: :create | :update | :unchanged
+  @type action :: :create | :update | :unchanged | :merge
   @type result :: %{
           table: String.t(),
           index: non_neg_integer(),
@@ -128,11 +128,39 @@ defmodule Oaks.Import.Runner do
 
     with {:ok, fk_ids, fk_shown} <- resolve_fks(record, state, error),
          {:ok, row, action} <- resolve_target(record, state, error) do
-      record
-      |> changeset(row, action, fk_ids)
-      |> write(record, row, action, fk_shown, state, error)
+      changeset = changeset(record, row, action, fk_ids)
+
+      if Map.has_key?(record.table, :merge),
+        do: merge(changeset, record, state, error),
+        else: write(changeset, record, row, action, fk_shown, state, error)
     else
       {:error, errors} -> fail(state, record, errors)
+    end
+  end
+
+  # A term merge (`term_merges`): reported by what it moved, under the
+  # merged term's id.
+  defp merge(%Ecto.Changeset{valid?: false} = changeset, record, state, error),
+    do: fail(state, record, changeset_errors(changeset, error))
+
+  defp merge(changeset, record, state, error) do
+    %{from_id: from_id, into_id: into_id} = Ecto.Changeset.apply_changes(changeset)
+
+    case record.table.merge.(from_id, into_id) do
+      {:ok, merged} ->
+        changes = %{
+          "from" => merged.old.name,
+          "into" => %{"id" => merged.kept.id, "name" => merged.kept.name},
+          "claim_values_moved" => merged.values_moved,
+          "claim_values_merged" => merged.values_merged,
+          "term_mappings_moved" => merged.mappings,
+          "narrower_terms_moved" => merged.narrower
+        }
+
+        succeed(state, record, from_id, :merge, changes)
+
+      {:error, message} ->
+        fail(state, record, [error.(nil, message)])
     end
   end
 

@@ -8,7 +8,8 @@ defmodule Oaks.Import.Tables do
   other records in the body (`refs`: field => target table), the fields an
   update may not change (`immutable_on_update`: renames go through the app),
   and an optional `prepare` hook that adjusts a valid changeset before it is
-  written.
+  written. One entry, `term_merges`, isn't a table: its `merge` runs on each
+  record's checked ids in place of a write.
 
   The import is the one writer that bypasses the contexts, on purpose: it
   needs every write in one transaction that keeps going after an error, so
@@ -33,17 +34,18 @@ defmodule Oaks.Import.Tables do
   alias Oaks.Taxonomy
   alias Oaks.Taxonomy.Taxon
   alias Oaks.Vocabulary
-  alias Oaks.Vocabulary.{Character, Part, Property, Term, TermMapping}
+  alias Oaks.Vocabulary.{Character, Part, Property, Term, TermMapping, TermMerge}
 
   @type action :: :create | :update
 
   @type t :: %{
-          name: String.t(),
-          schema: module(),
-          changeset: (struct(), map() -> Ecto.Changeset.t()),
-          refs: %{atom() => String.t()},
-          immutable_on_update: [atom()],
-          prepare: (Ecto.Changeset.t(), action() -> Ecto.Changeset.t()) | nil
+          required(:name) => String.t(),
+          required(:schema) => module(),
+          required(:changeset) => (struct(), map() -> Ecto.Changeset.t()),
+          required(:refs) => %{atom() => String.t()},
+          required(:immutable_on_update) => [atom()],
+          required(:prepare) => (Ecto.Changeset.t(), action() -> Ecto.Changeset.t()) | nil,
+          optional(:merge) => (integer(), integer() -> {:ok, map()} | {:error, String.t()})
         }
 
   @doc "Every importable table, in processing order."
@@ -190,6 +192,17 @@ defmodule Oaks.Import.Tables do
           :provenance
         ],
         prepare: fn changeset, _action -> Sections.validate_source(changeset) end
+      },
+      # Not a table: each record merges a near-duplicate term into another
+      # (`merge`), last, after anything else in the body.
+      %{
+        name: "term_merges",
+        schema: TermMerge,
+        changeset: &TermMerge.changeset/2,
+        refs: %{from_id: "terms", into_id: "terms"},
+        immutable_on_update: [],
+        prepare: nil,
+        merge: &Vocabulary.merge_term_rows/2
       }
     ]
   end
