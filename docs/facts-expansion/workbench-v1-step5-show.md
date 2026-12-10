@@ -37,9 +37,9 @@ From the code on `workbench-2` and a production copy (the integration worktree's
 
 **A species shows Oak Compendium's entry when its preferred source is Oak Compendium** (its Oak Compendium row has `is_preferred`). That is "switched". The entry is its sections, its conclusions and the references they cite, and it replaces Oak Compendium's `species_sources` text on the public page. A species not switched shows no Oak Compendium tab and none of its entry, whatever its sections and conclusions hold: until the switch, Jeff's entry is private, seen only in the preview (section 4). This is the species model's "switching a species to Oak Compendium is how Jeff's entry goes live", made literal.
 
-**The other sources' tabs stay**, as the intermediate page has them. A species shows its preferred source's tab first and opens on it. A switched species keeps its Oaks of the World and Sibley tabs and the Compare button. "Never a mix" holds tab by tab: no tab combines two sources (question 1).
+**The other sources' tabs stay**, as the intermediate page has them. A species shows its preferred source's tab first and opens on it. A switched species keeps its Oaks of the World and Sibley tabs and the Compare button. "Never a mix" holds tab by tab: no tab combines two sources (decision 1).
 
-**A tab for a source other than Oak Compendium shows its text as today**: its common names and `species_sources` fields. That source's claims don't show (question 2).
+**A tab for a source other than Oak Compendium shows its text as today**: its common names and `species_sources` fields. That source's claims don't show (decision 2).
 
 Everything public on a switched species is published the moment it is saved in the workbench, as the model says (no publishing system). A section half-rewritten on a switched species is on the site as it stands.
 
@@ -49,8 +49,8 @@ The tab's `:field`s in order:
 
 1. **Common names:** Oak Compendium's (the `names` rows of source 3), as today.
 2. **Its sections**, in Jeff's order (position), one `:field` each. The label is the first tag (table below), and the text is Markdown through `Oaks.Markdown` in `oc-prose`, as today's fields are. A section with blank text doesn't show. The provenance and agent-text flag never show: an agent-assembled section shows as today's text does, and stays on the workbench's problems list (the model).
-3. **Traits:** its conclusions, in vocabulary order, in one `:field` "Traits", grouped by root part (leaf, acorn, bud, twig, bark, flower, plant…, in part order). Each row is a character: its name as the workbench titles it below the root part ("upper surface: vestiture", "cup scale color"), then its values in order, each with its tags; then the certainty word unless it is sure or unset ("probable", "tentative", "unconfirmed"); then the note in serif, as plain text with its line breaks. Values read as the workbench writes them: a term's name; a measure as "(2) 3–4 (5) cm"; a hybrid's relative value as "intermediate between the parents", "beyond the parents" or "like *Q. alba*" (the parent through `<.sci_name>`). A conclusion with no values and no note doesn't show, and a group with no rows doesn't show. Traits come after the sections (question 3).
-4. **References:** what the entry's conclusions and sections cite that can be public. These are the source of each cited claim, once each, by name (`<.work_title>`, linked to its page on the site), and each cited iNat observation ("iNaturalist observation 123456", linked to iNat). A citation of material shows nothing at all: no quote, no count, no mention. A quote is material text and stays private. The model leaves "which material is ever public" open, and this step makes none public.
+3. **Traits:** its conclusions, in vocabulary order, in one `:field` "Traits", grouped by root part (leaf, acorn, bud, twig, bark, flower, plant…, in part order). Each row is a character: its name as the workbench titles it below the root part ("upper surface: vestiture", "cup scale color"), then its values in order, each with its tags; then the certainty word unless it is sure or unset ("probable", "tentative", "unconfirmed"); then the note in serif, as plain text with its line breaks. Values read as the workbench writes them: a term's name; a measure as "(2) 3–4 (5) cm"; a hybrid's relative value as "intermediate between the parents", "beyond the parents" or "like *Q. alba*" (the parent through `<.sci_name>`). A conclusion with no values and no note doesn't show, and a group with no rows doesn't show. Traits come after the sections (decision 3).
+4. **References:** what the entry's conclusions and sections cite that can be public. These are the source of each cited claim, once each, by name (Jeff's research source as "Field research", decision 6; `<.work_title>`, linked to its page on the site), and each cited iNat observation ("iNaturalist observation 123456", linked to iNat). A citation of material shows nothing at all: no quote, no count, no mention. A quote is material text and stays private. The model leaves "which material is ever public" open, and this step makes none public.
 
 The tab's icon link and its empty state are as today. A switched species with no common names, sections or traits (the four with no text) reads "No text from Oak Compendium yet.", and the page opens on the next tab with content.
 
@@ -109,7 +109,7 @@ The event is `w:switch` (`to`: `"oak_compendium"` or a source id), added to `Wri
 
 ## 6. The taxon page: sections in place of `content`, now
 
-**`TaxonomyLive` shows the taxon's sections in place of `taxa.content`**, in this pass (question 5). A taxon has no preferred source and its only text is Oak Compendium's, so there is no switch: its sections show as saved. "About this <level>" stays the `<.section_heading>`. Under it come the sections in order, in `oc-prose`; when there is more than one, each after the first is headed by its label (`<.section_heading level="h3">`). The note reads "Updated <date>", the newest section's `updated_at`. At the cut-over that reads 2026-12-09 (the load) where today's reads 2026-11-19, the one visible change: the text is identical. A taxon with no sections shows no About section, even with `content`. No such taxon exists today: all 12 with `content` have a section.
+**`TaxonomyLive` shows the taxon's sections in place of `taxa.content`**, in this pass (decision 5). A taxon has no preferred source and its only text is Oak Compendium's, so there is no switch: its sections show as saved. "About this <level>" stays the `<.section_heading>`. Under it come the sections in order, in `oc-prose`; when there is more than one, each after the first is headed by its label (`<.section_heading level="h3">`). The note reads "Updated <date>", the newest section's `updated_at`. At the cut-over that reads 2026-12-09 (the load) where today's reads 2026-11-19, the one visible change: the text is identical. A taxon with no sections shows no About section, even with `content`. No such taxon exists today: all 12 with `content` have a section.
 
 `taxa.content` then shows nowhere public. It stays editable in the workbench as the text Jeff builds sections from (editing step 2). Its panel's note changes from "as the public page shows it" to "not shown on the site: the taxon's sections are". The public API's taxon JSON (off the air) keeps `content` until the API changes with the model.
 
@@ -119,7 +119,7 @@ The event is `w:switch` (`to`: `"oak_compendium"` or a source id), added to `Wri
 
 ## 8. The cut-over: all at once
 
-**Recommended: all at once, by the rule** (question 4). The 120 species with Oak Compendium preferred are switched by definition, so at the ship their Oak Compendium tab reads from sections, conclusions and citations instead of the frozen `species_sources` text. Exactly what changes for them, from this copy:
+**Recommended: all at once, by the rule** (decision 4). The 120 species with Oak Compendium preferred are switched by definition, so at the ship their Oak Compendium tab reads from sections, conclusions and citations instead of the frozen `species_sources` text. Exactly what changes for them, from this copy:
 
 - **116 with sections:** the same text, labels, order and Markdown as today. The sections were loaded from that text, unedited, in field order, and a field-name tag takes the field's label. No visible change.
 - **4 with no text:** unchanged (the empty tab, the notice).
@@ -149,7 +149,7 @@ The event is `w:switch` (`to`: `"oak_compendium"` or a source id), added to `Wri
 
 **The process (Large):**
 
-1. **Decision page.** Impeccable (`impeccable:impeccable`) extends `design/prototype/species-today.html` with these states, on real taxa: a switched species with sections only (today's 116, read from the copy); one with traits (term, measure with tags, a hybrid's relative value, a tentative one, a note) and references (illustrative values, marked so); an empty switched species; the editor's preview with its stamp; and a taxon page with two sections. It offers options where this spec leaves room: the trait row's look, where Traits stand in the tab (question 3), and the References field. Jeff picks, and his choices are recorded here under Decided.
+1. **Decision page.** Impeccable (`impeccable:impeccable`) extends `design/prototype/species-today.html` with these states, on real taxa: a switched species with sections only (today's 116, read from the copy); one with traits (term, measure with tags, a hybrid's relative value, a tentative one, a note) and references (illustrative values, marked so); an empty switched species; the editor's preview with its stamp; and a taxon page with two sections. It offers options where this spec leaves room: the trait row's look, where Traits stand in the tab (decision 3), and the References field. Jeff picks, and his choices are recorded here under Decided.
 2. **The component** (`<.trait_rows>`), as above: its own branch from `workbench-2`, merged after Jeff's look in `/dev/components`.
 3. **The build** (sections 1–8, 10): one branch from `workbench-2`.
 4. **Checks:** Impeccable's detector clean on the changed public files; a look at 1400px and 400px on a switched species, one not switched, its preview, an empty switched species, a hybrid with relative values and a taxon page; then Impeccable's finish review (`impeccable-finish-reviewer`) against the approved prototype and DESIGN.md, and its fixes. Then `make done-checks` and the reuse review, as for any code.
@@ -215,15 +215,15 @@ Fixtures build every row. No test reads seed rows.
 
 Then `workbench-2` ships.
 
-## Open questions for Jeff
+## Decided (Jeff, 2026-12-09)
 
-1. **Other sources' tabs on a switched species.** The model says a species shows its preferred source "and only that"; the intermediate page (Phase 4, your choice) shows every source in tabs, and "preferred" only picks the first. **Recommend: keep the tabs**, the preferred one first and open; no tab mixes sources. Dropping them would take Oaks of the World's text off 109 switched species at the ship. Taxon pages decides afresh ("other sources behind a disclosure").
-2. **Another source's claims on its tab.** **Recommend: no**, not in this pass. Its claims are extracted from the very text the tab shows, and most are an agent's, unchecked. Showing research claims is Taxon pages' field marks ("claims with their sources").
-3. **Where Traits stand in Oak Compendium's tab.** **Recommend: after the sections**, grouped by part, then References; the decision page shows the alternative of each part's traits after the section of its field (leaves' traits after Leaves, through `Oaks.Workbench.Fields`' map).
-4. **The cut-over.** **Recommend: all at once** (section 8): the 120 switched species read exactly as today at the ship, and anything you write on them before then goes public with it. You read the cut-over report with the preview first. The alternative is per species, by an import that switches the 120 back first; it costs their text on the site until you switch each.
-5. **Taxon pages' sections now.** **Recommend: now** (section 6). The text is identical, it is small, and otherwise your taxon sections stay invisible until the Taxon pages phase while `content` and the sections drift apart.
-6. **The research source by name in References.** Your research source is "Jeff Clark (field research)". Phase 4 says the site never labels its own data with your name, but this is a research source like any flora, and it is already listed by that name on the public sources pages. **Recommend: show it by its name** like every source; rename it in the workbench's sources page if you'd rather it read otherwise.
-7. **A tag that keeps a section off the site** on a switched species. **Recommend: none for now.** The preview is the gate before the switch, and after it everything is published as saved, as the model has it; add one if you find you need it.
+1. **Other sources' tabs stay** on a switched species, the preferred one first and open; no tab mixes sources.
+2. **Another source's claims don't show** on its tab in this pass.
+3. **Traits stand after the sections** in Oak Compendium's tab, grouped by part, then References. The decision page still shows the interleaved alternative for comparison.
+4. **The cut-over is all at once,** by the rule: the 120 species with Oak Compendium preferred switch at the ship, after Jeff reads the cut-over report beside the preview.
+5. **Taxon pages show their sections** in place of `taxa.content` in this pass.
+6. **The research source shows under a neutral label in References:** "Field research", never Jeff's name, following Phase 4's rule that the site doesn't label its own data with his name. The label belongs to the source's kind (`jeff_research`), so it holds if the source is renamed; the public sources pages keep the source's own name until Jeff renames it.
+7. **No tag keeps a section off the site:** every section of a switched species shows.
 
 ## Not in this step
 
