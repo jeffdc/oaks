@@ -1,6 +1,6 @@
 defmodule OaksWeb.UserAuth do
   @moduledoc """
-  Login sessions for editors (item 0249), from `phx.gen.auth`.
+  Login sessions for editors, from `phx.gen.auth`.
 
   A login session is a `"session"` token (`Oaks.Accounts.UserToken`): the raw
   token is in the session cookie (encrypted, HttpOnly; see `OaksWeb.Endpoint`)

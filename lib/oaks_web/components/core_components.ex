@@ -2,11 +2,11 @@ defmodule OaksWeb.CoreComponents do
   @moduledoc """
   Provides core UI components for the Oak Compendium.
 
-  Components follow DESIGN.md: ink on paper, square corners, no shadows,
-  Archivo for the frame and Source Serif 4 for reading. Their CSS is in
-  `assets/css/system/components.css` (classes prefixed `oc-`). The content
-  components of the design system (taxonomy band, marks, section heading)
-  are in `OaksWeb.DesignComponents`.
+  Components follow the design system: ink on paper, square corners, no
+  shadows, Archivo for the frame and Source Serif 4 for reading. Their CSS
+  is in `assets/css/system/components.css` (classes prefixed `oc-`). The
+  content components of the design system (taxonomy band, marks, section
+  heading) are in `OaksWeb.DesignComponents`.
 
   References:
 
@@ -135,7 +135,7 @@ defmodule OaksWeb.CoreComponents do
   which is used to retrieve the input name, id, and values.
   Otherwise all attributes may be passed explicitly.
 
-  ## Faces (DESIGN.md, Form Fields: the Field Face Rule)
+  ## Faces (the Field Face Rule)
 
   A field takes the face of what goes in it. A prose field, where
   someone writes sentences to be read (a description, notes, a source's
@@ -372,7 +372,7 @@ defmodule OaksWeb.CoreComponents do
   title on a 2px ink rule, its meta on the title's line, a subtitle under
   them, and the page's edit menu at the right.
 
-  The row's one rule (DESIGN.md, Components, Title Row; item 7838):
+  The row's one rule:
 
     * `:meta` sits on the title's line, after the title (and a species'
       authority), on its baseline, in Archivo 600 14px ink-2 with lining
@@ -448,7 +448,7 @@ defmodule OaksWeb.CoreComponents do
 
   @doc """
   Renders an editor's actions for a page as one small disclosure, "Edit",
-  in the title row's `:actions` (item 7838). Only an editor sees it, so the
+  in the title row's `:actions`. Only an editor sees it, so the
   page gates it (`<:actions :if={@editor}>`), and a logged-out title row
   keeps no space for it.
 
@@ -464,7 +464,7 @@ defmodule OaksWeb.CoreComponents do
   focus back on it.
 
   `quiet` is the same menu for an editor's actions on one part of a page
-  (a source's data, a row in a list; item c13c): the trigger is small
+  (a source's data, a row in a list): the trigger is small
   Archivo text with the chevron, no outline, no taller than a line of
   14px text, so it never shapes the reader's layout. Give it an
   `aria_label` that names its object ("Edit Agrifoliae") when several sit
@@ -552,7 +552,7 @@ defmodule OaksWeb.CoreComponents do
 
   @doc """
   Renders a ruled table: rows on hairlines under a 2px head rule, Archivo
-  with lining tabular figures (the field-marks table in DESIGN.md).
+  with lining tabular figures, as the field-marks table is set.
 
   Column options:
 
@@ -698,7 +698,7 @@ defmodule OaksWeb.CoreComponents do
 
   @doc """
   Renders a dialog, the one every page uses for confirmations, pickers and
-  "can't" notices (item c13c): a square paper panel with a 2px ink border
+  "can't" notices: a square paper panel with a 2px ink border
   over an ink wash, centred, at most 34rem wide.
 
   Its parts, top to bottom:
@@ -825,7 +825,7 @@ defmodule OaksWeb.CoreComponents do
   page wraps its content in one `page/1`; a page never sets its own
   max-width or centring.
 
-  Which width a page takes (DESIGN.md, Layout; decision a0ac):
+  Which width a page takes:
 
     * `column` (the default): one centred 960px column. Every
       single-column page: lists, taxon pages, search, a record such as a

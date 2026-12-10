@@ -7,13 +7,12 @@ defmodule Oaks.Vocabulary do
   `characters`, `terms` and `term_mappings`.
 
   The vocabulary is seeded by import and grows from the workbench as Jeff
-  uses it (docs/facts-expansion/vocabulary-seed.md): the trait editor adds
-  terms (`add_term/3`), and a species page renames and deletes parts and
-  characters and adds a character to a part (docs/facts-expansion/
-  workbench-editing-plan.md, step 4). Parts and properties still come by
-  import, and their create functions serve the fixtures. A key never
-  changes: a rename changes a part's name or a character's label alone. A
-  near-duplicate term is merged into another (`merge_terms/3`), by import.
+  uses it: the trait editor adds terms (`add_term/3`), and a species page
+  renames and deletes parts and characters and adds a character to a part.
+  Parts and properties still come by import, and their create functions
+  serve the fixtures. A key never changes: a rename changes a part's name
+  or a character's label alone. A near-duplicate term is merged into
+  another (`merge_terms/3`), by import.
   """
 
   import Ecto.Query
@@ -234,7 +233,7 @@ defmodule Oaks.Vocabulary do
   than the merged one, at any depth, takes the merged one's place under
   its broader term, so no term ends up narrower than itself. There is no button for
   it: the workbench's term picker keeps near-duplicates from being added,
-  and the import (`term_merges`, docs/import.md) cleans up the ones made
+  and the import (`term_merges`) cleans up the ones made
   before it.
   """
   @spec merge_terms(Scope.t() | nil, integer(), integer()) ::

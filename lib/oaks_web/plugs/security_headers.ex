@@ -11,7 +11,7 @@ defmodule OaksWeb.Plugs.SecurityHeaders do
       looks for that call in the pipeline, can see it).
     * `plug OaksWeb.Plugs.SecurityHeaders, :errors` in the endpoint, before
       anything that can raise, puts them on every error response (status 400
-      and up) as it is sent (item 8be6). An error page from an unmatched
+      and up) as it is sent. An error page from an unmatched
       route, or from a request refused before the router, never passes
       through a pipeline, so it would go out without them. Error responses
       only, so the API docs' Swagger UI, which loads from a CDN, keeps

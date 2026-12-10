@@ -5,8 +5,7 @@ defmodule Oaks.Sources do
   Provides functions for querying data sources and species-source
   junction records.
 
-  Sources and a species' source rows are written in the workbench
-  (docs/facts-expansion/workbench-editing-step1.md and step3.md): each
+  Sources and a species' source rows are written in the workbench: each
   write takes the scope first and refuses without an editor's. The site's
   own two sources, Oak Compendium and Field Research (`Source.own?/1`),
   keep their kind and are never deleted. Oak Compendium's text is
@@ -445,9 +444,9 @@ defmodule Oaks.Sources do
   @doc """
   Switches a species to Oak Compendium: makes its Oak Compendium row
   preferred, which clears its other rows' flag, so the public page shows
-  Oak Compendium's entry (docs/facts-expansion/workbench-v1-step5-show.md,
-  section 5). A species with no Oak Compendium row gets one, empty (no
-  text, no URL): this is the one way to make that row outside the import.
+  Oak Compendium's entry. A species with no Oak Compendium row gets one,
+  empty (no text, no URL): this is the one way to make that row outside the
+  import.
   Returns `{:error, :not_oak_compendium}` when there is no Oak Compendium
   source.
   """

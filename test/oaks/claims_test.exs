@@ -686,7 +686,7 @@ defmodule Oaks.ClaimsTest do
   end
 
   describe "parse_measure/2" do
-    test "reads step 1's notation, the unit defaulting to the character's" do
+    test "reads the import's notation, the unit defaulting to the character's" do
       measure = Vocabulary.get_character(measure_character().id)
 
       assert {:ok, %{kind: "measure", abs_min: 2.0, min: 3.0, max: 4.0, abs_max: 5.0, unit: "cm"}} =

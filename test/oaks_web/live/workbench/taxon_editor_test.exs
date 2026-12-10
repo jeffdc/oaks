@@ -1,8 +1,7 @@
 defmodule OaksWeb.Workbench.TaxonEditorTest do
   @moduledoc """
-  A higher taxon's record and site text in the workbench
-  (docs/facts-expansion/workbench-editing-step2.md, section 6): each change
-  sent as the page sends it, then a fresh mount shows it saved.
+  A higher taxon's record and site text in the workbench: each change sent
+  as the page sends it, then a fresh mount shows it saved.
   """
   use OaksWeb.ConnCase
 
@@ -166,8 +165,7 @@ defmodule OaksWeb.Workbench.TaxonEditorTest do
       refute has_element?(view, "#taxon-content-form")
       assert has_element?(view, "#on-the-site strong", "lobed")
 
-      # The public page shows the taxon's sections, never its content
-      # (docs/facts-expansion/workbench-v1-step5-show.md, section 6).
+      # The public page shows the taxon's sections, never its content.
       {:ok, _view, html} = live(conn, "/taxonomy/" <> Enum.join(ctx.path, "/"))
       refute html =~ "lobed"
     end

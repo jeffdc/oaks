@@ -211,8 +211,7 @@ defmodule Oaks.Import.Tables do
   @spec names() :: [String.t()]
   def names, do: Enum.map(all(), & &1.name)
 
-  # Jeff's material is private (docs/facts-expansion/workbench-v1-step1.md,
-  # section 6).
+  # Jeff's material is private: no public route or API returns it.
   @private ~w(materials material_links)
 
   @doc """

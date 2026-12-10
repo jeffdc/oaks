@@ -1,4 +1,4 @@
-/* Oak Compendium: Tailwind v4 and the DESIGN.md system.
+/* Oak Compendium: Tailwind v4 and the design system.
 
    The system lives in ./system: tokens, fonts, element defaults, the
    components (oc- classes, one block per function component) and the site
@@ -30,7 +30,7 @@
 @custom-variant phx-change-loading (.phx-change-loading&, .phx-change-loading &);
 
 /* --------------------------------------------
-   Taxonomy pages (item 58ef): the title row on its 2px rule, then
+   Taxonomy pages: the title row on its 2px rule, then
    sections whose sub-taxa and species are ruled index columns, not boxes.
    The band is the component (.oc-band), in the page's bleed.
    -------------------------------------------- */
@@ -94,9 +94,9 @@
 }
 
 /* ============================================
-   Sources List Page (item fe6d)
+   Sources List Page
 
-   DESIGN.md's ruled list: each source is a row on a hairline, not a card.
+   The design system's ruled list: each source is a row on a hairline, not a card.
    The whole row is one link (a stretched anchor), so it tints paper-2 on
    hover and its focus ring goes round the row. The row bleeds 12px past
    the column on each side so its text lines up with the title row while
@@ -261,9 +261,9 @@
 }
 
 /* ============================================
-   Source Detail Page (item fe6d)
+   Source Detail Page
 
-   The source page on DESIGN.md's terms: the name on a title row over a
+   The source page on the design system's terms: the name on a title row over a
    2px rule with its type as a status tag, the bibliographic facts as a
    ruled term list, the description at the reading measure, the coverage
    as a count, and the species as a ruled list of names. The title row
@@ -463,7 +463,7 @@
   color: var(--color-ink);
 }
 
-/* Buttons wrap rather than run past the column on phones (bug 65c2). */
+/* Buttons wrap rather than run past the column on phones. */
 .settings-button-group {
   display: flex;
   flex-wrap: wrap;
@@ -648,7 +648,7 @@
   font-weight: 700;
 }
 
-/* A scope is an outlined stamp, like DESIGN.md's status tag. */
+/* A scope is an outlined stamp, like the status tag. */
 .settings-token-scope {
   display: inline-block;
   margin-left: var(--spacing-s2);
@@ -875,7 +875,7 @@
 }
 
 /* ============================================
-   Search Results (item 58ef; item 5148)
+   Search Results
 
    The title row is the shared header: Results for the query, the counts
    as its meta. Each kind of result is a section heading over a ruled
@@ -992,9 +992,8 @@
 
 /* ==========================================================================
    Source Comparison Page, Species List and Species Form
-   (item c49c)
 
-   The comparison is DESIGN.md's comparison voice: a 140px trait column
+   The comparison is the design system's comparison voice: a 140px trait column
    and one column per source, rows on hairlines under a 2px head rule,
    one labelled block per trait on phones. The species list is ruled rows
    of italic names.
@@ -1002,7 +1001,7 @@
 
 /* --- Comparison ----------------------------------------------------------- */
 
-/* Source picker: DESIGN.md's option buttons. Pressed is ink with a small
+/* Source picker: the design system's option buttons. Pressed is ink with a small
    ochre tick, as in the ID tool's trait controls. */
 .source-picker {
   display: flex;
@@ -1228,7 +1227,7 @@ a.comparison-source-name:hover {
   margin-bottom: 0;
 }
 
-/* The magnifier sits in the field, above its white ground (bug a590). */
+/* The magnifier sits in the field, above its white ground. */
 .species-search {
   position: relative;
 }

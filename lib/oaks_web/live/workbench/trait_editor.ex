@@ -1,9 +1,8 @@
 defmodule OaksWeb.Workbench.TraitEditor do
   @moduledoc """
-  The trait editor (wireframe frame A; docs/facts-expansion/
-  workbench-v1-step2.md, sections 0 and 3): its components, and the
-  handlers of the writing events it and the context panel send, which
-  `OaksWeb.Workbench.Writes` calls after its scope check.
+  The trait editor: its components, and the handlers of the writing events it
+  and the context panel send, which `OaksWeb.Workbench.Writes` calls after its
+  scope check.
 
   Every event names its target in its params (`target`: `claim:<id>` or
   `character:<key>`; or a claim, value, tag or citation id), and each

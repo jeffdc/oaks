@@ -1,11 +1,9 @@
 defmodule OaksWeb.Workbench.TaxonEditor do
   @moduledoc """
-  A higher taxon's record in the workbench (docs/facts-expansion/
-  workbench-editing-step2.md, section 1): the taxon block at the top of its
-  page, its site text (`content`) under "On the site", the new taxon form
-  on the workbench index and on a taxon page, and the handlers of their
-  writing events, which `OaksWeb.Workbench.Writes` calls after its scope
-  check.
+  A higher taxon's record in the workbench: the taxon block at the top of its
+  page, its site text (`content`) under "On the site", the new taxon form on
+  the workbench index and on a taxon page, and the handlers of their writing
+  events, which `OaksWeb.Workbench.Writes` calls after its scope check.
 
   The name and parent save together with a button, since both change the
   taxon's path; the rank shows but can't change, and the parent is one of
@@ -344,11 +342,10 @@ defmodule OaksWeb.Workbench.TaxonEditor do
   @doc """
   The taxon's site text (`content`), folded below the sections: rendered,
   with "edit" opening its Markdown in a textarea, saved with a button
-  (not shown on the site: the taxon's sections are; docs/facts-expansion/
-  workbench-v1-step5-show.md, section 6). From the textarea, "add the
-  selection to the overview" adds the selected passage to the taxon's
-  overview section, made if missing: the
-  `WorkbenchKeys` hook sends it with the text, which is saved first.
+  (not shown on the site: the taxon's sections are). From the textarea,
+  "add the selection to the overview" adds the selected passage to the
+  taxon's overview section, made if missing: the `WorkbenchKeys` hook
+  sends it with the text, which is saved first.
   """
   attr :taxon, :map, required: true
   attr :editing, :boolean, required: true

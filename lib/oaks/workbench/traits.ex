@@ -1,11 +1,10 @@
 defmodule Oaks.Workbench.Traits do
   @moduledoc """
-  The trait editor's read model (wireframe frame A;
-  docs/facts-expansion/workbench-v1-step2.md, section 3): for a species'
-  character, Oak Compendium's conclusion with its values and tags, the
-  property's terms, a hybrid's parents and their conclusions, the
-  conclusion's citations as chips, and Jeff's view over time. It reads the
-  loaded workspace (`Oaks.Workbench.species_workspace/1`, kept fresh by
+  The trait editor's read model: for a species' character, Oak
+  Compendium's conclusion with its values and tags, the property's terms,
+  a hybrid's parents and their conclusions, the conclusion's citations as
+  chips, and Jeff's view over time. It reads the loaded workspace
+  (`Oaks.Workbench.species_workspace/1`, kept fresh by
   `Oaks.Workbench.reload/2`), adding only the property's terms and the
   parents' conclusions.
   """

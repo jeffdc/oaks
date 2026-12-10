@@ -1,6 +1,6 @@
 defmodule OaksWeb.DevComponentsLive do
   @moduledoc """
-  A gallery of the DESIGN.md components (item 21b7), for building and
+  A gallery of the design system's components, for building and
   reviewing them in the running app: every component in
   `OaksWeb.DesignComponents` and the restyled ones in
   `OaksWeb.CoreComponents`, with real content from the taxon page

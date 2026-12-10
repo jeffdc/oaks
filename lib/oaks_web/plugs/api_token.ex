@@ -1,8 +1,8 @@
 defmodule OaksWeb.Plugs.ApiToken do
   @moduledoc """
   Authenticates the private API (`/api/private/v1`) with an agent token
-  (`Oaks.Accounts.ApiToken`, item fbd0) sent as `Authorization: Bearer
-  <token>`, and assigns it as `:current_api_token`, with its user.
+  (`Oaks.Accounts.ApiToken`) sent as `Authorization: Bearer <token>`, and
+  assigns it as `:current_api_token`, with its user.
 
   Answers, as JSON `{"error": ...}`:
 

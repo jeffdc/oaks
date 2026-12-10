@@ -30,7 +30,7 @@ import topbar from "../vendor/topbar"
 // Info notices dismiss themselves, on LiveView and controller pages alike.
 startFlashTimers()
 
-// The API key login is gone (item 0249): drop what it left in this browser.
+// The API key login is gone: drop what it left in this browser.
 for (const key of ["oak:api_key", "oak:session_timestamp", "oak:session_timeout_hours", "oak:settings_notice"]) {
   localStorage.removeItem(key)
 }

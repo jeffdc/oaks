@@ -1,19 +1,17 @@
 defmodule OaksWeb.Workbench.TaxonLive do
   @moduledoc """
-  `/workbench/taxa` (the genus) and `/workbench/taxa/*path`: a higher
-  taxon's workspace (wireframe frame D). Its main column is the writing
-  view (`OaksWeb.Workbench.Writing`; docs/facts-expansion/
-  workbench-v1-step2.md, section 4): Oak Compendium's sections on the taxon
+  `/workbench/taxa` (the genus) and `/workbench/taxa/*path`: a higher taxon's
+  workspace. Its main column is the writing view
+  (`OaksWeb.Workbench.Writing`): Oak Compendium's sections on the taxon
   (`?s=<id>` opens one), with the taxon's record folded above it and the
-  site's text (`content`, still what the site shows) folded below as "on
-  the site", both edited there (`OaksWeb.Workbench.TaxonEditor`;
-  docs/facts-expansion/workbench-editing-step2.md). Higher taxa get
-  sections only: no traits and no fact sheet. Beside it, the sections
-  list, the pinboard, and the member taxa ("+ New member taxon") and the
-  species placed in it, each opening its workspace; below it, Jeff's
-  material linked to the taxon itself, with the Shell's filters (`?m=<key>`
-  finds one item), each citable into the open section or added to the
-  taxon's one section, its overview.
+  site's text (`content`, still what the site shows) folded below as "on the
+  site", both edited there (`OaksWeb.Workbench.TaxonEditor`). Higher taxa get
+  sections only: no traits and no fact sheet. Beside it, the sections list,
+  the pinboard, and the member taxa ("+ New member taxon") and the species
+  placed in it, each opening its workspace; below it, Jeff's material linked
+  to the taxon itself, with the Shell's filters (`?m=<key>` finds one item),
+  each citable into the open section or added to the taxon's one section, its
+  overview.
 
   Writing events (`w:`) pass `OaksWeb.Workbench.Writes`, which calls
   `refresh/2` after each write and broadcasts it on the taxon's topic. A

@@ -1,9 +1,8 @@
 defmodule Oaks.Repo.Migrations.CreateImages do
   use Ecto.Migration
 
-  # Species photos imported from iNaturalist (docs/species-photos-plan.md,
-  # Phase 3), the attempts that store their files, and the cleanups that
-  # remove files no longer wanted. See Oaks.Images.
+  # Species photos imported from iNaturalist, the attempts that store their
+  # files, and the cleanups that remove files no longer wanted. See Oaks.Images.
   #
   # The tables are raw SQL for their column check constraints, which add/3
   # no longer takes (ecto_sql 3.15). The SQL is what add/3 generated, so a

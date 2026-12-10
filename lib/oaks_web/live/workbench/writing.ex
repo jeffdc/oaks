@@ -1,21 +1,18 @@
 defmodule OaksWeb.Workbench.Writing do
   @moduledoc """
-  The writing view (wireframe frame F; docs/facts-expansion/
-  workbench-v1-step2.md, section 4): a mode of a species' workspace
-  (`?v=write`) and the main column of a taxon's, for Oak Compendium's
-  sections. Its components, the handlers of the sections' writing events,
-  which `OaksWeb.Workbench.Writes` calls after its scope check, and, as an
-  `on_mount` hook, the view's own events (`wb:`), which write nothing:
+  The writing view: a mode of a species' workspace (`?v=write`) and the main
+  column of a taxon's, for Oak Compendium's sections. Its components, the
+  handlers of the sections' writing events, which `OaksWeb.Workbench.Writes`
+  calls after its scope check, and, as an `on_mount` hook, the view's own
+  events (`wb:`), which write nothing:
 
     * the cite picker (`"wb:cite_picker"`, `"wb:cite_query"`), into the
       open section or the trait editor's conclusion, whichever is open;
     * the fact sheet's rows opened in place (`"wb:sheet_toggle"`), its
-      filter (`"wb:sheet_filter"`), mine or all sources
-      (`"wb:sheet_which"`), and the open section's kind's traits or all
-      traits (`"wb:sheet_view"`; docs/facts-expansion/
-      section-kinds-plan.md, "The trait list, filtered by kind"). Narrowed
-      to a kind, its rows show open and fold (`:sheet_folded`); with all
-      traits, they show folded and open (`:sheet_open`). Opening another
+      filter (`"wb:sheet_filter"`), mine or all sources (`"wb:sheet_which"`),
+      and the open section's kind's traits or all traits (`"wb:sheet_view"`).
+      Narrowed to a kind, its rows show open and fold (`:sheet_folded`); with
+      all traits, they show folded and open (`:sheet_open`). Opening another
       section narrows it to that one's kind again, its rows all open;
     * the pinboard: the `WorkbenchKeys` hook keeps the pins in the
       browser's `localStorage` and sends them as `"wb:pins"`; they are
@@ -441,10 +438,9 @@ defmodule OaksWeb.Workbench.Writing do
   # -- Components --
 
   @doc """
-  The sections list (frame F, 1), in the kinds' order: each section's label
-  (its kind's), first line, the agent-text flag and its citation count, and
-  "+ add" with the kinds the subject has none of yet. The open one is
-  marked.
+  The sections list, in the kinds' order: each section's label (its kind's),
+  first line, the agent-text flag and its citation count, and "+ add" with the
+  kinds the subject has none of yet. The open one is marked.
   """
   attr :sections, :list, required: true
   attr :addable, :list, required: true, doc: "the kinds a new section can be"
@@ -495,11 +491,11 @@ defmodule OaksWeb.Workbench.Writing do
   end
 
   @doc """
-  The open section's editor (frame F, 2): its kind, provenance, the agent
-  flag with "reworked" and "mark as agent text", a plain textarea (`@`
-  opens the cite picker), the saved state, its references as chips, and
-  Delete with an inline confirm; the preview of the saved text beside it on
-  wide screens, below on narrow ones. Its root carries `data-cite-target`.
+  The open section's editor: its kind, provenance, the agent flag with
+  "reworked" and "mark as agent text", a plain textarea (`@` opens the cite
+  picker), the saved state, its references as chips, and Delete with an inline
+  confirm; the preview of the saved text beside it on wide screens, below on
+  narrow ones. Its root carries `data-cite-target`.
   """
   attr :editor, :map, required: true
   attr :save_error, :map, required: true
@@ -677,11 +673,11 @@ defmodule OaksWeb.Workbench.Writing do
   end
 
   @doc """
-  The fact sheet (frame F, 4; `Oaks.Workbench.Writing.fact_sheet/2`): a
-  row per character with any claim, Oak Compendium's conclusion first and
-  the sources' values where it has none, filtered, each opening in place to
-  its certainty, note, citations, sources' claims and words, and material,
-  with cite, open in the trait editor and pin.
+  The fact sheet (`Oaks.Workbench.Writing.fact_sheet/2`): a row per character
+  with any claim, Oak Compendium's conclusion first and the sources' values
+  where it has none, filtered, each opening in place to its certainty, note,
+  citations, sources' claims and words, and material, with cite, open in the
+  trait editor and pin.
 
   With a section open whose kind narrows it (`sheet_kind/1`), it shows that
   kind's traits, those with nothing yet too, each open unless folded, and
@@ -980,8 +976,8 @@ defmodule OaksWeb.Workbench.Writing do
   end
 
   @doc """
-  The pinboard (frame F, 6): what this browser has pinned for this species
-  or taxon, each with cite (a claim or material) and unpin.
+  The pinboard: what this browser has pinned for this species or taxon, each
+  with cite (a claim or material) and unpin.
   """
   attr :pins, :list, required: true
 

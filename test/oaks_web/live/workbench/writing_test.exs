@@ -1,8 +1,7 @@
 defmodule OaksWeb.Workbench.WritingTest do
   @moduledoc """
-  The writing view (docs/facts-expansion/workbench-v1-step2.md, sections 4,
-  5 and 7): each change sent as the page sends it, then a fresh mount shows
-  it saved; the preview is sanitized; a second tab's save is refused; the
+  The writing view: each change sent as the page sends it, then a fresh
+  mount shows it saved; the preview is sanitized; a second tab's save is refused; the
   fact sheet, the pinboard and the keys; a taxon's sections.
   """
   use OaksWeb.ConnCase

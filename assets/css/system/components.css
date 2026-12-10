@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Oak Compendium design system: components (DESIGN.md, design/prototype/oc.css)
+   Oak Compendium design system: components (design/prototype/oc.css)
 
    One block per function component in OaksWeb.CoreComponents and
    OaksWeb.DesignComponents, and the prose block. Classes carry the oc-
@@ -306,7 +306,7 @@
 
   /* IUCN Red List status (DesignComponents.iucn_status): the stamp filled
      with the Red List's own category colour, the one categorical colour
-     code DESIGN.md allows (decision 5604). The ink outline stays, so the
+     code the design system allows. The ink outline stays, so the
      pale fills (VU, NT, DD, NE) still read as a stamp on paper; the code
      is ink on the light fills and paper on the dark ones, AA or better on
      every one. EX is ink rather than pure black; NE is the plain stamp. */
@@ -324,8 +324,8 @@
      Buttons (CoreComponents.button, DesignComponents.compare_button):
      square, 1.5px ink outline. Primary is the ochre fill and inverts to
      ink on hover; ghost is the outline alone; danger is the ink plate for
-     a dialog's destructive action (item c13c), easing to ink-2 on hover.
-     DESIGN.md has no warning colour: weight and the label carry it.
+     a dialog's destructive action, easing to ink-2 on hover. The
+     system has no warning colour: weight and the label carry it.
      --------------------------------------------------------------------- */
   .oc-btn {
     display: inline-flex;
@@ -378,7 +378,7 @@
   .oc-btn.phx-click-loading { cursor: progress; }
 
   /* ---------------------------------------------------------------------
-     Title row (CoreComponents.header): the one title row (item 7838). The
+     Title row (CoreComponents.header): the one title row. The
      title line holds the title and, after it on its baseline, the meta
      (kind word, counts, byline, stamps), which wraps under the title only
      when the line has no room; the subtitle goes under the line. The
@@ -462,7 +462,7 @@
     transform: rotate(-135deg);
     margin-top: 3px;
   }
-  /* The quiet menu (item c13c), for an editor's actions on part of a
+  /* The quiet menu, for an editor's actions on part of a
      page: small Archivo text and the chevron, no outline, held to the
      line it sits on so it never makes a row taller. */
   .oc-edit-menu-trigger {
@@ -671,7 +671,7 @@
   }
 
   /* ---------------------------------------------------------------------
-     Modal (CoreComponents.modal): every dialog (item c13c). A square
+     Modal (CoreComponents.modal): every dialog. A square
      paper panel, 2px ink border, over an ink wash, centred; the title on
      a 2px rule, the body in the reading serif, consequences as notes in
      the frame face, the actions on a hairline with the one close button
@@ -828,7 +828,7 @@
   /* ---------------------------------------------------------------------
      Inputs (CoreComponents.input): the one sanctioned box. White field,
      1.5px border at 40% ink that goes full ink on focus and when invalid.
-     The Field Face Rule (DESIGN.md, Form Fields): one-line fields are
+     The Field Face Rule: one-line fields are
      Archivo; a textarea is a prose field and takes the serif.
      --------------------------------------------------------------------- */
   .oc-field { margin-bottom: var(--spacing-s4); }
@@ -1487,7 +1487,7 @@
   /* ---------------------------------------------------------------------
      Prose (.oc-prose): rendered markdown and long passages (articles,
      taxon write-ups, source text, the about and privacy pages, previews).
-     DESIGN.md reading text: Source Serif 4 at 17px with oldstyle figures,
+     The reading text: Source Serif 4 at 17px with oldstyle figures,
      held to the 720px reading measure; headings in the serif, then the
      reader's uppercase Archivo subheads; pencil links.
      --------------------------------------------------------------------- */
@@ -1607,7 +1607,7 @@
     color: var(--color-ink);
     margin: var(--spacing-s5) 0 var(--spacing-s2);
   }
-  /* h5 and h6 take h4's voice: the ladder stops there (bug 17bc). */
+  /* h5 and h6 take h4's voice: the ladder stops there. */
   .oc-prose h4,
   .oc-prose h5,
   .oc-prose h6 {
@@ -1857,7 +1857,7 @@
   }
 
   /* ---------------------------------------------------------------------
-     The species page's parts (docs/species-photos-plan.md, Phase 7):
+     The species page's parts:
      photo_columns, source_tabs, ruled_rows and hybrid_rows, comma_list,
      not_covered_notice and cite_line (DesignComponents), and the title
      row's common name (CoreComponents.header).

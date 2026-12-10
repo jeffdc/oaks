@@ -1,10 +1,8 @@
 defmodule OaksWeb.Workbench.SourceTextEditor do
   @moduledoc """
-  Each source's site text in the workbench (docs/facts-expansion/
-  workbench-editing-step1.md, section 1): the Source text entry, its
-  species' source rows in the source order, and the handlers of their
-  writing events, which `OaksWeb.Workbench.Writes` calls after its scope
-  check.
+  Each source's site text in the workbench: the Source text entry, its
+  species' source rows in the source order, and the handlers of their writing
+  events, which `OaksWeb.Workbench.Writes` calls after its scope check.
 
   A row's ten text fields and its URL save as they change, one field at a
   time, so two tabs on different fields don't overwrite each other; its
@@ -16,11 +14,10 @@ defmodule OaksWeb.Workbench.SourceTextEditor do
   text shows read-only, and it is neither added nor deleted here.
 
   The header's "On the site" line (`on_site/1`) switches a species to Oak
-  Compendium and back (docs/facts-expansion/workbench-v1-step5-show.md,
-  section 5), after an inline confirm (`switch_confirm/2`): `w:switch`
-  with `to`, `"oak_compendium"` (`Oaks.Sources.prefer_oak_compendium/2`,
-  which makes the row when there is none) or a source's id, whose row it
-  makes preferred.
+  Compendium and back, after an inline confirm (`switch_confirm/2`):
+  `w:switch` with `to`, `"oak_compendium"`
+  (`Oaks.Sources.prefer_oak_compendium/2`, which makes the row when there is
+  none) or a source's id, whose row it makes preferred.
   """
 
   use OaksWeb, :html

@@ -1,6 +1,6 @@
 defmodule Oaks.Vocabulary.TermMerge do
   @moduledoc """
-  A term merge as an import names it (`term_merges`, docs/import.md): the
+  A term merge as an import names it (`term_merges`): the
   near-duplicate term (`from_id`), merged into and replaced by another of
   the same property (`into_id`) by `Oaks.Vocabulary.merge_term_rows/2`. Not
   a table: nothing is stored but the merge's effect.

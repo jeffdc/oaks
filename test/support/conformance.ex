@@ -1,7 +1,7 @@
 defmodule OaksWeb.Conformance do
   @moduledoc """
   Page code that builds its own version of something the component library
-  covers (docs/COMPONENTS.md), as a ratchet held to
+  covers, as a ratchet held to
   `test/support/conformance_baseline.json` by `Oaks.GuardrailsTest`.
 
   Scans every .ex and .heex file under lib/oaks_web, line by line. Elixir `#`
@@ -39,7 +39,8 @@ defmodule OaksWeb.Conformance do
 
   The workbench (lib/oaks_web/live/workbench/, Jeff's editor-only tool) is
   exempt from every rule: it follows neither the library nor the public
-  design system (docs/COMPONENTS.md; Jeff, 2026-12-02).
+  design system: it is Jeff's own tool, function over form (Jeff,
+  2026-12-02).
 
   The rules came from `scripts/check-ui`, which this replaced. A new or raised
   baseline entry needs Jeff's approval.

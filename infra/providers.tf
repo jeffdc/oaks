@@ -9,7 +9,7 @@ terraform {
   }
 
   # The state bucket was made by hand (versioned, encrypted, public access
-  # blocked); see README.md. use_lockfile locks state with an S3 object.
+  # blocked). use_lockfile locks state with an S3 object.
   backend "s3" {
     bucket       = "oaks-terraform-state"
     key          = "infra/terraform.tfstate"

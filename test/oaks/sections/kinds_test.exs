@@ -6,8 +6,8 @@ defmodule Oaks.Sections.KindsTest do
 
   doctest Kinds
 
-  # The vocabulary's root parts (docs/facts-expansion/section-kinds-plan.md,
-  # "Decided"): plant's characters go one by one, the others whole.
+  # The vocabulary's root parts: plant's characters go one by one, the
+  # others whole.
   @root_parts ~w(plant bark branch twig bud leaf flower acorn trunk)
 
   test "the list, in order: the species' kinds, then the taxa's" do

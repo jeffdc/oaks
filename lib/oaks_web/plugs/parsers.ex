@@ -1,7 +1,7 @@
 defmodule OaksWeb.Plugs.Parsers do
   @moduledoc """
-  `Plug.Parsers`, with the APIs' error shape for the requests it refuses
-  (items 254e and 2d52). Takes `Plug.Parsers`' options.
+  `Plug.Parsers`, with the APIs' error shape for the requests it refuses.
+  Takes `Plug.Parsers`' options.
 
   `Plug.Parsers` runs in the endpoint, before the router, and raises for a
   request it can't take: a body that isn't valid JSON (400), a body over its

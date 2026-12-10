@@ -4,8 +4,9 @@ defmodule OaksWeb.Plugs.PublicApi do
   request so tests can turn it off.
 
   While it is off, the API answers 410 with the same `{"error": ...}` shape
-  its controllers use: the public API is off the air while the Facts
-  expansion lands (Jeff, 2026-11-27; [decisions.md](../../../docs/architecture/decisions.md)).
+  its controllers use: the public API is off the air while the facts model
+  changes, so nothing has to hold its JSON still meanwhile (Jeff,
+  2026-11-27).
   `OaksWeb.Router`'s `:api` pipeline and `OaksWeb.Plugs.ApiHost` both answer
   with `offline/1`.
   """

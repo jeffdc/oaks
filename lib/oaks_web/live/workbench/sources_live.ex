@@ -1,11 +1,10 @@
 defmodule OaksWeb.Workbench.SourcesLive do
   @moduledoc """
-  `/workbench/sources`: every source, edited here
-  (docs/facts-expansion/workbench-editing-step3.md). The list on the left
-  shows each source's kind and what uses it, the site's own two marked;
-  ↓/↑ and j/k move through it. `?src=<id>` opens a source in the main
-  column (`OaksWeb.Workbench.SourceEditor.record/1`), `?new=1` the new
-  source form; Esc goes back to the list.
+  `/workbench/sources`: every source, edited here. The list on the left shows
+  each source's kind and what uses it, the site's own two marked; ↓/↑ and j/k
+  move through it. `?src=<id>` opens a source in the main column
+  (`OaksWeb.Workbench.SourceEditor.record/1`), `?new=1` the new source form;
+  Esc goes back to the list.
 
   Writing events (`w:`) pass `OaksWeb.Workbench.Writes`, which calls
   `refresh/2` after each write and broadcasts it on the sources' topic, so

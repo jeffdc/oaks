@@ -1,7 +1,7 @@
 """Reading a production copy of the site's database, read-only.
 
 The tool never writes to a database: everything it changes goes through the
-import (docs/import.md). Each real run restores a fresh copy first and passes
+import. Each real run restores a fresh copy first and passes
 its path.
 """
 import os
@@ -24,7 +24,8 @@ def columns(con, table):
 
 def read_vocabulary(con):
     """Parts, properties, characters, terms and term mappings, keyed by
-    their natural keys (docs/import.md) so the snapshot reads without ids."""
+    their natural keys, as the import names rows, so the snapshot reads
+    without ids."""
     parts = {r["id"]: dict(r) for r in con.execute("select id, key, name, parent_id, position from parts")}
     properties = {
         r["id"]: dict(r)
@@ -73,8 +74,8 @@ def read_sources(con):
 
 def read_claims(con, species_names=None):
     """Every trait claim, with its values and tags, on the given species
-    (all when None). made_by and checked_at come along when the database has
-    them (the checked mark, docs/facts-expansion/source-extraction-plan.md)."""
+    (all when None). made_by and checked_at (the checked mark) come along
+    when the database has them."""
     have = columns(con, "claims")
     extra = [c for c in ("made_by", "checked_at") if c in have]
     select = ", ".join(f"c.{c}" for c in extra)

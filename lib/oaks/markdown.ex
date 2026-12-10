@@ -9,7 +9,7 @@ defmodule Oaks.Markdown do
   so sanitizing here is what keeps stored content from running script.
 
   Inline styles go so that stored content can't set its own colours, sizes
-  or fonts against DESIGN.md (item 65d4): MDEx's default allowlist keeps
+  or fonts against the site's design system: MDEx's default allowlist keeps
   `style` on a few tags (`code`, `div`, `pre`, `span`), and it is taken off
   every tag here.
   """

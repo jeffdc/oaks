@@ -1,10 +1,9 @@
 defmodule OaksWeb.Workbench.SourceEditor do
   @moduledoc """
-  A source in the workbench (docs/facts-expansion/workbench-editing-step3.md):
-  the selected source's fields on the sources page
-  (`OaksWeb.Workbench.SourcesLive`), the new source form, and the handlers
-  of their writing events, which `OaksWeb.Workbench.Writes` calls after its
-  scope check.
+  A source in the workbench: the selected source's fields on the sources page
+  (`OaksWeb.Workbench.SourcesLive`), the new source form, and the handlers of
+  their writing events, which `OaksWeb.Workbench.Writes` calls after its scope
+  check.
 
   Each field saves on its own, text as it changes and a select at once,
   so two tabs on different fields don't overwrite each other; the same

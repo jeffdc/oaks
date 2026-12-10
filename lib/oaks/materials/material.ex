@@ -1,17 +1,17 @@
 defmodule Oaks.Materials.Material do
   @moduledoc """
   A text of Jeff's, as written: an iNat comment or identification remark,
-  a manuscript paragraph, a review note, or (from step 2) a workbench note.
+  a manuscript paragraph, a review note, or a workbench note.
   Material is private: only the workbench shows it.
 
   `text` is stored exactly as sent, untrimmed, and never changes once
-  stored, since step 2's citations quote spans of it by offset. Everything
+  stored, since citations quote spans of it by offset. Everything
   else about where it came from is as written too: `jeff_id_as_written`
   and `community_id_as_written` are the iNat taxa at the time, not links.
 
   A set-aside item says who set it aside (`set_aside_by`: `jeff`, or a
   `rule` such as the 2026-11 keyword filter), set exactly when `set_aside`
-  is. `triage_state` is `new` (the inbox's, step 4), `unreviewed` (Jeff
+  is. `triage_state` is `new` (the inbox's), `unreviewed` (Jeff
   never looked at it: shown in a species' material, never in the inbox) or
   `triaged`. A duplicate points at its group's original
   (`duplicate_of_id`), never at another duplicate: that is

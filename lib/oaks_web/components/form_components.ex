@@ -4,7 +4,7 @@ defmodule OaksWeb.FormComponents do
 
   Provides a tabbed markdown editor (Write/Preview) and a tag input,
   both used across taxon and article forms. They are styled as the
-  DESIGN.md input field (`oc-md`, `oc-tags` in
+  design system's input field (`oc-md`, `oc-tags` in
   assets/css/system/components.css).
   """
 

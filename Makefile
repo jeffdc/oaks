@@ -9,7 +9,7 @@
 # Start Phoenix dev server on :4444 (auto-installs deps on first run).
 # make dev BRANCH=<name> [PORT=<port>] runs it for a branch checked out in
 # another worktree instead (scripts/dev-branch), e.g.
-# make dev BRANCH=6b12-site-shell PORT=4460.
+# make dev BRANCH=site-shell PORT=4460.
 ifeq ($(strip $(BRANCH)),)
 dev: setup
 	PORT=$(or $(PORT),4444) mix phx.server
@@ -36,7 +36,7 @@ setup:
 HEARTWOOD := $(if $(HEARTWOOD_PATH),$(HEARTWOOD_PATH)/guardrails,deps/heartwood_guardrails/guardrails)
 
 # Install the git hooks (dev/githooks/): the commit gate, which needs a
-# passing reuse review (AGENTS.md, Before you commit), and the push guard (no
+# passing reuse review, and the push guard (no
 # force pushes, no pushes to main)
 hooks:
 	@test -x $(HEARTWOOD)/hooks/install || { echo "$(HEARTWOOD) is missing: run mix deps.get"; exit 1; }
@@ -81,7 +81,7 @@ lint:
 precommit:
 	mix precommit
 
-# The hard checks to pass before handing work over (AGENTS.md).
+# The hard checks to pass before handing work over.
 # Rebuilds this checkout's test database first: a worktree has its own, and
 # `mix test` only migrates its per-run copy of it (no seeds).
 # The UI rules (OaksWeb.Conformance) and the other guardrails run in mix test.

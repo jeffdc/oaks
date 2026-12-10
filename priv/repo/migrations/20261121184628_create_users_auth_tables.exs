@@ -1,7 +1,7 @@
 defmodule Oaks.Repo.Migrations.CreateUsersAuthTables do
   use Ecto.Migration
 
-  # Login for editors (item 0249): users with a password and a TOTP second
+  # Login for editors: users with a password and a TOTP second
   # factor, their hashed session and setup tokens, and hashed single-use
   # recovery codes. See Oaks.Accounts.
   def change do

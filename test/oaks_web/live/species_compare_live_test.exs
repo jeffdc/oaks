@@ -135,7 +135,7 @@ defmodule OaksWeb.SpeciesCompareLiveTest do
     end
   end
 
-  describe "Oak Compendium (docs/facts-expansion/workbench-v1-step5-show.md, section 7)" do
+  describe "Oak Compendium" do
     setup do
       oc = oak_compendium_fixture()
       other = source_fixture()

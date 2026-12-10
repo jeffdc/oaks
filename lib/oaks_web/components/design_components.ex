@@ -1,6 +1,6 @@
 defmodule OaksWeb.DesignComponents do
   @moduledoc """
-  Content components of the DESIGN.md system: scientific names, the
+  Content components of the design system: scientific names, the
   taxonomy band, section headings, source marks, standing marks, the
   status tag (and its IUCN Red List variant), the Compare button, the
   other-sources disclosure of the field-marks table, and the centred
@@ -154,7 +154,7 @@ defmodule OaksWeb.DesignComponents do
 
   @doc """
   Renders a scientific name, the one way names are set anywhere on the
-  site (DESIGN.md, the Botanical Italic Rule). Pages never set a name, or
+  site (the Botanical Italic Rule). Pages never set a name, or
   its size, any other way.
 
   The name is italic in the serif: the genus at weight 400 and the
@@ -595,8 +595,10 @@ defmodule OaksWeb.DesignComponents do
   @doc """
   Renders an IUCN Red List status: a `status_tag/1` filled with the
   category's conventional Red List colour, the one categorical colour code
-  DESIGN.md allows (decision 5604). The code always shows with the colour;
-  the category is spelled out in the title and for screen readers.
+  the design system allows: code and colour read at a glance, where the
+  colourless stamp made the codes too hard to tell apart. The code always
+  shows with the colour; the category is spelled out in the title and for
+  screen readers.
 
   With `prefix={false}` (a list row) "IUCN" is read by screen readers but
   not shown. A code that isn't a Red List category renders as the plain
@@ -1185,7 +1187,7 @@ defmodule OaksWeb.DesignComponents do
   end
 
   # -- Photo editing (the species page's Add photos and Manage photos
-  # dialogs; docs/species-photos-plan.md, Phase 5) --
+  # dialogs) --
 
   @doc """
   Renders a grid of photos to pick from, three to a row, each a
@@ -1466,7 +1468,7 @@ defmodule OaksWeb.DesignComponents do
     """
   end
 
-  # -- Species photos (docs/species-photos-plan.md, Phase 6) --
+  # -- Species photos --
 
   @doc """
   Renders a species' photos in the photo viewer
@@ -1518,7 +1520,7 @@ defmodule OaksWeb.DesignComponents do
 
   defp viewer_photo(_image), do: []
 
-  # -- The species page (docs/species-photos-plan.md, Phase 7) --
+  # -- The species page --
 
   @doc """
   Sets a taxon's photos beside its text, in the page's frame: the photos
@@ -1786,7 +1788,7 @@ defmodule OaksWeb.DesignComponents do
   end
 
   @doc """
-  Renders the not-covered notice (DESIGN.md): on a taxon the Oak
+  Renders the not-covered notice: on a taxon the Oak
   Compendium doesn't cover yet, under the title row, a paragraph between
   two 2px ink rules opening with the bold statement that it has no account
   of this oak yet; the inner block follows it. It adds to the page and
@@ -1815,7 +1817,7 @@ defmodule OaksWeb.DesignComponents do
   @doc """
   Renders the cite-this-page line: "Cite" in the section label's voice,
   then the citation in the serif, standing on a 2px rule. The site names
-  itself, never a person (Phase 4 decisions).
+  itself, never a person.
 
   ## Examples
 
@@ -1836,8 +1838,8 @@ defmodule OaksWeb.DesignComponents do
   end
 
   @doc """
-  Renders Oak Compendium's conclusions for one part of the plant (DESIGN.md,
-  Ruled Lists: the distinguishing-trait row, in its plain first form): the
+  Renders Oak Compendium's conclusions for one part of the plant (the
+  distinguishing-trait row of the ruled lists, in its plain first form): the
   part's label in the subhead voice, then one row per character on
   hairlines, a 132px trait name beside its values. A row's inner block is
   its values, each a `trait_value/1`, in the frame face with lining

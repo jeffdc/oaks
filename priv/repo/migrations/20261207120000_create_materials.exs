@@ -1,16 +1,15 @@
 defmodule Oaks.Repo.Migrations.CreateMaterials do
   @moduledoc """
-  Creates Jeff's material (Workbench v1, step 1, PR 3;
-  docs/facts-expansion/workbench-v1-step1.md, section 2), owned by
-  `Oaks.Materials`. Material is private: only the workbench shows it.
+  Creates Jeff's material, owned by `Oaks.Materials`. Material is private:
+  only the workbench shows it.
 
   - `materials`: a text of Jeff's (an iNat comment or identification
     remark, a manuscript paragraph, a review note) as written, with where
     and when it was written and his ID at the time. `text` is stored exactly
-    as sent and never changes, since step 2's citations quote spans of it by
+    as sent and never changes, since citations quote spans of it by
     offset; that is the changeset's rule. A set-aside item says who set it
     aside (`set_aside_by`, Jeff or a rule), set exactly when `set_aside`
-    is. `triage_state` is `new` (what the inbox shows, step 4),
+    is. `triage_state` is `new` (what the inbox shows),
     `unreviewed` (never looked at: shown in a species' material, never in
     the inbox) or `triaged`. A duplicate points at its group's original
     (`duplicate_of_id`, one level: `Oaks.Materials`' check, since a CHECK

@@ -149,7 +149,7 @@ defmodule OaksWeb.TaxonomyLiveTest do
     end
   end
 
-  describe "the taxon's sections (docs/facts-expansion/workbench-v1-step5-show.md, section 6)" do
+  describe "the taxon's sections" do
     test "its overview shows in place of its content, under no label of its own", ctx do
       %{conn: conn, q: q, section_q: section} = ctx
 

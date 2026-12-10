@@ -1,7 +1,7 @@
 defmodule OaksWeb.DevLoginController do
   @moduledoc """
-  One-click login for local development (item 4ab9): logs in as
-  `dev@localhost`, creating that user if needed, with no password or code.
+  One-click login for local development: logs in as `dev@localhost`, creating
+  that user if needed, with no password or code.
 
   Its route exists only when `config :oaks, dev_routes: true` (dev and test),
   checked when the router is compiled, so a production release has no route

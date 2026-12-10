@@ -1,8 +1,7 @@
 defmodule OaksWeb.SpeciesDetailLive do
   @moduledoc """
   LiveView for a species' page: the species page for today's data
-  (docs/species-photos-plan.md, Phase 4 decisions; design/prototype/
-  species-today.html).
+  (design/prototype/species-today.html).
 
   The taxonomy band with the siblings menu; the title row with the first
   common name in the shown tabs and, for a hybrid, its parents; the
@@ -12,13 +11,12 @@ defmodule OaksWeb.SpeciesDetailLive do
   its synonyms, subspecies and varieties, hybrids, external links, the
   shown tabs' sources and the cite line, each only when it has data.
 
-  What shows is `Oaks.Entries.for_species/2`'s (docs/facts-expansion/
-  workbench-v1-step5-show.md): a species switched to Oak Compendium opens
-  on Oak Compendium's entry, its sections, Traits and References, and one
-  not switched shows no Oak Compendium tab. An editor previews the page as
-  it will read once switched with `?preview=1`, under a dashed Preview
-  stamp; logged out the parameter is ignored. The tab clicks and the
-  common name's mark keep it.
+  What shows is `Oaks.Entries.for_species/2`'s: a species switched to Oak
+  Compendium opens on Oak Compendium's entry, its sections, Traits and
+  References, and one not switched shows no Oak Compendium tab. An editor
+  previews the page as it will read once switched with `?preview=1`, under
+  a dashed Preview stamp; logged out the parameter is ignored. The tab
+  clicks and the common name's mark keep it.
 
   A synonym's address redirects to its species; an unknown name raises
   `OaksWeb.NotFoundError`, a real 404 (the not-found page).
@@ -27,8 +25,7 @@ defmodule OaksWeb.SpeciesDetailLive do
   (`OaksWeb.SpeciesPhotos.AddPhotos` and `OaksWeb.SpeciesPhotos.ManagePhotos`),
   opened from the Edit menu; while a page is open to an editor it follows
   the species' photo changes (`Oaks.Images.subscribe/1`). Everything else
-  is edited in the workbench, which the Edit menu opens
-  (docs/facts-expansion/workbench-editing-step1.md).
+  is edited in the workbench, which the Edit menu opens.
   """
 
   use OaksWeb, :live_view

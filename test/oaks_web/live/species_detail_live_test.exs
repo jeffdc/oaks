@@ -1,8 +1,7 @@
 defmodule OaksWeb.SpeciesDetailLiveTest do
   @moduledoc """
   Tests for the SpeciesDetailLive LiveView: the species page for today's
-  data (docs/species-photos-plan.md, Phase 4 decisions and Phase 7), and
-  the page regression checks of the plan's acceptance table.
+  data, and its regression checks.
   """
   use OaksWeb.ConnCase
 
@@ -328,7 +327,7 @@ defmodule OaksWeb.SpeciesDetailLiveTest do
     end
   end
 
-  describe "Oak Compendium, switched or not (docs/facts-expansion/workbench-v1-step5-show.md)" do
+  describe "Oak Compendium, switched or not" do
     setup do
       ootw = source_fixture(name: "Oaks of the World #{System.unique_integer([:positive])}")
       %{oc: oak_compendium_fixture(), ootw2: ootw}

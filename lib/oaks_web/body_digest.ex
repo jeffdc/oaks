@@ -3,7 +3,7 @@ defmodule OaksWeb.BodyDigest do
   A `Plug.Parsers` body reader that hashes the raw body of an import request
   (`POST /api/private/v1/import`) as it is read, and puts the SHA-256 in
   `conn.private[:body_sha256]`. The import's dry-run token is bound to that
-  hash: the exact bytes, before JSON decoding (decision 62ae).
+  hash: the exact bytes, before JSON decoding.
 
   Other requests are read as usual, without hashing.
   """

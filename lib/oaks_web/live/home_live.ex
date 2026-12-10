@@ -1,7 +1,7 @@
 defmodule OaksWeb.HomeLive do
   @moduledoc """
-  The home page, set as a book's title page (item 1900, the Bookplate
-  sketch Jeff picked): the masthead's ink continues into the title page
+  The home page, set as a book's title page (the Bookplate sketch Jeff
+  picked): the masthead's ink continues into the title page
   with the big search hanging across its ochre edge and the counts below
   it, then the contents of the site, an oak at random and the sources.
 

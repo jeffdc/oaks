@@ -2,8 +2,8 @@ defmodule OaksWeb.ErrorHTML do
   @moduledoc """
   This module is invoked by your endpoint in case of errors on HTML requests.
 
-  See config/config.exs. The 403, 404 and 500 pages are DESIGN.md pages in
-  the site shell (`error_page/1`): the layout's masthead and footer
+  See config/config.exs. The 403, 404 and 500 pages are design-system pages
+  in the site shell (`error_page/1`): the layout's masthead and footer
   (`Layouts.site_header/1`, `Layouts.site_footer/1`) around a `page/1` at
   the reading measure, holding an `error_notice/1` or, for the 404,
   `not_found/1`.

@@ -1,7 +1,6 @@
 defmodule OaksWeb.Workbench.WritesTest do
   @moduledoc """
-  W1 for the workbench's writing gate (docs/facts-expansion/
-  workbench-v1-step2.md, section 7): every writing event, forged with no
+  W1 for the workbench's writing gate: every writing event, forged with no
   editor's scope, is refused and changes nothing; no `w:` event is handled
   outside `Writes.events/0`; and the keys' list names the editors' and the
   writing view's keys.

@@ -1,7 +1,8 @@
 defmodule OaksWeb.ImportDryRunToken do
   @moduledoc """
-  The token a dry run of an import returns and its apply must carry
-  (decision 62ae).
+  The token a dry run of an import returns and its apply must carry, so
+  the server enforces the dry run: an apply without a matching token is
+  refused, and an agent can't apply a body other than the one it checked.
 
   It is a stateless `Phoenix.Token`, valid for 24 hours, that binds:
 

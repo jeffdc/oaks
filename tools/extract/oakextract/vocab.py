@@ -18,7 +18,7 @@ def norm(text):
 
 def tag(text):
     """A value tag as the import stores it: trimmed, inner spaces collapsed,
-    lowercased (docs/import.md, value_tags)."""
+    lowercased."""
     return re.sub(r"\s+", " ", text.strip()).lower()
 
 

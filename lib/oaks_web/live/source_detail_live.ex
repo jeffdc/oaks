@@ -5,9 +5,9 @@ defmodule OaksWeb.SourceDetailLive do
   Shows source metadata (type, author, year, URL, ISBN) with description
   and notes, a coverage count, and a list of species associated with the source.
   The year is the authored date's. An id that names no source raises
-  `OaksWeb.NotFoundError`, a real 404. Sources are edited in the workbench
-  (docs/facts-expansion/workbench-editing-step3.md): an editor's Edit menu
-  has only Open in workbench, at this source.
+  `OaksWeb.NotFoundError`, a real 404. Sources are edited in the
+  workbench: an editor's Edit menu has only Open in workbench, at this
+  source.
   """
 
   use OaksWeb, :live_view

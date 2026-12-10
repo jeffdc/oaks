@@ -1,10 +1,9 @@
 defmodule OaksWeb.Workbench.VocabularyEditor do
   @moduledoc """
-  Parts and characters in the workbench (docs/facts-expansion/
-  workbench-editing-plan.md, step 4): the folded "The part" and "The
-  character" blocks at the top of a species page's part and character
-  views, and the handlers of their writing events, which
-  `OaksWeb.Workbench.Writes` calls after its scope check.
+  Parts and characters in the workbench: the folded "The part" and "The
+  character" blocks at the top of a species page's part and character views,
+  and the handlers of their writing events, which `OaksWeb.Workbench.Writes`
+  calls after its scope check.
 
   A part's name and a character's label save with a button; their keys
   never change. A new character takes a property, a label, a key (which

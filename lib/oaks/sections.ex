@@ -2,9 +2,7 @@ defmodule Oaks.Sections do
   @moduledoc """
   Oak Compendium's prose: sections about a species or higher taxon,
   Markdown, each of a fixed kind (`Oaks.Sections.Kinds`), which labels it
-  and orders it, one per kind. It owns `sections`
-  (docs/facts-expansion/workbench-v1-step2.md, sections 0 and 1;
-  docs/facts-expansion/section-kinds-plan.md).
+  and orders it, one per kind. It owns `sections`.
 
   Sections are Oak Compendium's only: prose is Jeff's. A new section's
   source is Oak Compendium, found by its kind, never by id, and every write
@@ -15,8 +13,7 @@ defmodule Oaks.Sections do
 
   The public pages show sections through `Oaks.Entries`: a switched
   species' in place of Oak Compendium's `species_sources` text, and a
-  taxon's in place of `taxa.content` (docs/facts-expansion/
-  workbench-v1-step5-show.md). This module never calls `Oaks.Citations`,
+  taxon's in place of `taxa.content`. This module never calls `Oaks.Citations`,
   which reads it; a section's citations go with it by the table's cascade.
   """
 

@@ -22,15 +22,13 @@ defmodule Oaks.Workbench do
   `Oaks.Workbench.Traits`'.
 
   Sources' descriptions are read in place from `species_sources`, each
-  field shown whole and verbatim where `Oaks.Workbench.Fields` places it
-  (docs/facts-expansion/workbench-v1-step1.md, section 4). Jeff's material
-  is private: this module and `OaksWeb.Workbench.*` are the only callers of
-  `Oaks.Materials` (section 6). Sources' claims are grouped by value, so
-  that many sources saying the same thing don't swamp the panel, with
-  Jeff's own sources first (section 5). Nothing here writes: the
-  workbench's writes are `Oaks.Workbench.Editing`'s and the contexts'
-  (docs/facts-expansion/workbench-v1-step2.md), and `reload/2` refreshes
-  what they change.
+  field shown whole and verbatim where `Oaks.Workbench.Fields` places it.
+  Jeff's material is private: this module and `OaksWeb.Workbench.*` are
+  the only callers of `Oaks.Materials`. Sources' claims are grouped by
+  value, so that many sources saying the same thing don't swamp the panel,
+  with Jeff's own sources first. Nothing here writes: the workbench's
+  writes are `Oaks.Workbench.Editing`'s and the contexts', and `reload/2`
+  refreshes what they change.
   """
 
   alias Oaks.Citations

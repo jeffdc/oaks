@@ -28,7 +28,7 @@ defmodule OaksWeb.Router do
     plug OpenApiSpex.Plug.PutApiSpec, module: OaksWeb.ApiSpec
   end
 
-  # The private API, for agents with a token (item fbd0). No CORS: callers
+  # The private API, for agents with a token. No CORS: callers
   # aren't browsers.
   pipeline :private_api do
     plug :accepts, ["json"]
@@ -42,7 +42,7 @@ defmodule OaksWeb.Router do
   scope "/", OaksWeb do
     pipe_through :browser
 
-    # The species index was /list until item 3248.
+    # The species index used to be /list.
     get "/list", RedirectController, :species_list
 
     live_session :default,
@@ -72,10 +72,9 @@ defmodule OaksWeb.Router do
     end
   end
 
-  # The workbench: Jeff's editor-only research tool (docs/facts-expansion/
-  # workbench-v1-plan.md). Its own live session, with its plain layout and no
-  # analytics hook, so his daily use doesn't count as page views. The taxa
-  # routes come before /:species.
+  # The workbench: Jeff's editor-only research tool. Its own live session,
+  # with its plain layout and no analytics hook, so his daily use doesn't
+  # count as page views. The taxa routes come before /:species.
   scope "/workbench", OaksWeb.Workbench do
     pipe_through [:browser, :require_authenticated_user]
 
@@ -148,7 +147,7 @@ defmodule OaksWeb.Router do
 
       post "/log-in", DevLoginController, :create
 
-      # The DESIGN.md component gallery (OaksWeb.DevComponentsLive, item 21b7).
+      # The design system's component gallery (OaksWeb.DevComponentsLive).
       live "/components", DevComponentsLive
     end
   end

@@ -1,6 +1,6 @@
 defmodule Oaks.Accounts.ApiToken do
   @moduledoc """
-  A token an editor issues to an agent for the private API (item fbd0).
+  A token an editor issues to an agent for the private API.
 
   A token is `oak_` and 32 random bytes, URL-safe base64. The prefix makes a
   leaked token easy to spot. Only its SHA-256 hash is stored, so the token is

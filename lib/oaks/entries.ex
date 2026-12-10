@@ -1,11 +1,10 @@
 defmodule Oaks.Entries do
   @moduledoc """
   The public entry of a species or higher taxon: what its page shows from
-  its sources (docs/facts-expansion/workbench-v1-step5-show.md, sections 1
-  to 3, 6 and 7). It owns no tables, like `Oaks.Search`: it reads
-  `Species`, `Sources`, `Sections`, `Claims`, `Vocabulary` and `Citations`
-  through their public functions, and never `Oaks.Materials` or
-  `Oaks.Workbench`, so nothing private reaches a public page through it.
+  its sources. It owns no tables, like `Oaks.Search`: it reads `Species`,
+  `Sources`, `Sections`, `Claims`, `Vocabulary` and `Citations` through
+  their public functions, and never `Oaks.Materials` or `Oaks.Workbench`,
+  so nothing private reaches a public page through it.
 
   A species shows Oak Compendium's entry when it is switched: its Oak
   Compendium row is preferred (`switched?/1`). The entry, its sections, its

@@ -1,9 +1,8 @@
 defmodule Oaks.Workbench.Writing do
   @moduledoc """
-  The writing view's read models (wireframe frame F;
-  docs/facts-expansion/workbench-v1-step2.md, section 4): a species' or
-  taxon's sections as a list and the open one's editor, the species' fact
-  sheet, and the pinboard's pins. Everything is read from the loaded
+  The writing view's read models: a species' or taxon's sections as a
+  list and the open one's editor, the species' fact sheet, and the
+  pinboard's pins. Everything is read from the loaded
   workspace (`Oaks.Workbench.species_workspace/1` or `taxon_workspace/1`,
   kept fresh by `Oaks.Workbench.reload/2`); nothing new is fetched.
   """
@@ -233,9 +232,8 @@ defmodule Oaks.Workbench.Writing do
   @doc """
   The text a claim inserts into a section's text at the cursor: the
   trait's name (its character's label, which names its part) and the value
-  the fact sheet shows for the claim, on one line (docs/facts-expansion/
-  section-kinds-plan.md, "Insert at the cursor"); nil for a conclusion with
-  no value yet.
+  the fact sheet shows for the claim, on one line; nil for a conclusion
+  with no value yet.
 
       iex> Oaks.Workbench.Writing.insert_text("leaf length", %{
       ...>   claim: %{values: [%{}], value_as_written: nil},
@@ -281,8 +279,7 @@ defmodule Oaks.Workbench.Writing do
   end
 
   @doc """
-  A draft from traits for a section of kind `key` (docs/facts-expansion/
-  section-kinds-plan.md, "Draft from traits"): one line per Oak
+  A draft from traits for a section of kind `key`: one line per Oak
   Compendium conclusion with a value on the kind's traits, in the
   navigator's order (`draft_line/1`), each with the claim it cites. Only
   conclusions, never sources' claims; none for a kind with no traits of

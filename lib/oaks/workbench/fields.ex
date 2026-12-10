@@ -2,8 +2,7 @@ defmodule Oaks.Workbench.Fields do
   @moduledoc """
   The one map from the old site fields (`species_sources`' text columns,
   and the fields Jeff's 2026-11 sorting put material under) to where they
-  show in the workbench (docs/facts-expansion/workbench-v1-step1.md,
-  section 4). A field shows whole and verbatim at its place:
+  show in the workbench. A field shows whole and verbatim at its place:
 
     * a part (`leaves` at the part `leaf`), and at every part and character
       under it;

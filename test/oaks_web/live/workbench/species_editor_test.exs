@@ -1,8 +1,7 @@
 defmodule OaksWeb.Workbench.SpeciesEditorTest do
   @moduledoc """
-  The species record and each source's site text in the workbench
-  (docs/facts-expansion/workbench-editing-step1.md, section 8): each change
-  sent as the page sends it, then a fresh mount shows it saved.
+  The species record and each source's site text in the workbench: each
+  change sent as the page sends it, then a fresh mount shows it saved.
   """
   use OaksWeb.ConnCase
 
@@ -362,7 +361,7 @@ defmodule OaksWeb.Workbench.SpeciesEditorTest do
     end
   end
 
-  describe "the switch (docs/facts-expansion/workbench-v1-step5-show.md, section 5)" do
+  describe "the switch" do
     setup ctx do
       oc = oak_compendium_fixture()
       section_fixture(species_id: ctx.hybrid.id, text: "Our leaves.")

@@ -1,8 +1,7 @@
 defmodule OaksWeb.Workbench.TraitEditorTest do
   @moduledoc """
-  The trait editor and the context panel's writing (docs/facts-expansion/
-  workbench-v1-step2.md, sections 0, 3 and 7): each change sent as the page
-  sends it, then a fresh mount shows it saved.
+  The trait editor and the context panel's writing: each change sent as
+  the page sends it, then a fresh mount shows it saved.
   """
   use OaksWeb.ConnCase
 
@@ -676,7 +675,9 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
       gone = claim_value_fixture(claim_id: claim.id, kind: "term", term_id: ctx.hairy.id)
       {:ok, view, _html} = open(ctx, "leaf.vestiture")
 
-      view |> element(~s|[data-value="#{gone.id}"] button[phx-click="w:value_remove"]|) |> render_click()
+      view
+      |> element(~s|[data-value="#{gone.id}"] button[phx-click="w:value_remove"]|)
+      |> render_click()
 
       refute has_element?(view, "#saved-state", "not saved")
       assert %{values: [%{id: id}]} = Claims.get_claim(claim.id)

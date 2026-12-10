@@ -18,8 +18,7 @@ defmodule Oaks.Images do
   Changes to a species' photos are broadcast on its topic (`subscribe/1`),
   so an editor's open page sees imports finish.
 
-  Ported in part from gallformers' `Gallformers.Images`
-  (docs/species-photos-plan.md, Phase 3).
+  Ported in part from gallformers' `Gallformers.Images`.
   """
 
   import Ecto.Query

@@ -1,7 +1,6 @@
 defmodule Oaks.EntriesTest do
   @moduledoc """
-  The public entry of a species and a taxon (docs/facts-expansion/
-  workbench-v1-step5-show.md, sections 1 to 3, 6 and 7, and 11).
+  The public entry of a species and a taxon.
   """
   use Oaks.DataCase
 

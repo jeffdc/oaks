@@ -1,8 +1,8 @@
 defmodule OaksWeb.Workbench.Components do
   @moduledoc """
   The workbench's own few components. The workbench is exempt from the
-  component library and the public design system (AGENTS.md, "The
-  workbench is the exception"): these are plain, as in the wireframes.
+  component library and the public design system, since it is Jeff's own
+  tool, function over form: these are plain.
   """
 
   use OaksWeb, :html
@@ -40,8 +40,7 @@ defmodule OaksWeb.Workbench.Components do
 
   @doc """
   A source's name as the workbench labels it: Oak Compendium's site text
-  is marked as a draft (docs/facts-expansion/workbench-v1-step1.md,
-  section 4).
+  is marked as a draft, since its sections replace it.
   """
   @spec source_label(%{kind: String.t() | nil, name: String.t()}) :: String.t()
   def source_label(%{kind: "oak_compendium", name: name}), do: name <> " (site text, draft)"
@@ -663,9 +662,8 @@ defmodule OaksWeb.Workbench.Components do
   attr :item, :map, required: true
   attr :subject, :atom, required: true, doc: "`:species` or `:taxon`: whose kinds to offer"
 
-  # "add to section ▸ <kind>" (docs/facts-expansion/section-kinds-plan.md,
-  # "From material"): the subject's kinds, the one its places suggest
-  # first chosen (`Workbench.Writing.material_kind/1`).
+  # "add to section ▸ <kind>": the subject's kinds, the one its places
+  # suggest first chosen (`Workbench.Writing.material_kind/1`).
   defp add_to_section(assigns) do
     kinds = Kinds.for_subject(assigns.subject)
     suggested = Workbench.Writing.material_kind(assigns.item)

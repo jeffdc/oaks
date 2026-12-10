@@ -1,8 +1,7 @@
 defmodule OaksWeb.Workbench.SourceEditorTest do
   @moduledoc """
-  The sources page in the workbench (docs/facts-expansion/
-  workbench-editing-step3.md, section 9): each change sent as the page
-  sends it, then a fresh mount shows it saved.
+  The sources page in the workbench: each change sent as the page sends
+  it, then a fresh mount shows it saved.
   """
   use OaksWeb.ConnCase
 

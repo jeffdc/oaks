@@ -2,8 +2,8 @@ defmodule Oaks.EditorScopeTest do
   @moduledoc """
   Every context write the workbench makes takes the scope first and
   refuses without an editor's (`Oaks.Accounts.Scope.editor?/1`), changing
-  nothing: W1's context half (docs/facts-expansion/workbench-v1-step2.md,
-  section 7). The LiveView gate's half comes with it in PR 2.
+  nothing: W1's context half. The LiveView gate's half is
+  `OaksWeb.Workbench.WritesTest`.
   """
   use Oaks.DataCase
 
