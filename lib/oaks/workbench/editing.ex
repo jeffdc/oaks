@@ -1,7 +1,8 @@
 defmodule Oaks.Workbench.Editing do
   @moduledoc """
   The workbench's writes that span contexts, each in one transaction:
-  citing into a conclusion or section, using a source's claim, extracting a
+  citing into a conclusion or section, saving a section's text with the
+  citations of what was inserted into it, using a source's claim, extracting a
   source's words into its claim, deleting a claim with the citations to
   it, and adding a material item's text or a passage of a taxon's site
   text to a section.
@@ -94,32 +95,61 @@ defmodule Oaks.Workbench.Editing do
          do: Repo.transact(fn -> cite_into(scope, target, cited) end)
   end
 
-  @doc """
-  A draft from traits into a section, in one transaction: the section
-  cites each of `claim_ids` (once: a claim it cites already isn't cited
-  again) and is flagged agent text, since the drafted words aren't
-  Jeff's. The text itself goes in at the browser's cursor and saves as
-  typing.
+  @typedoc """
+  Text the workbench put into a section's field (a claim's trait and
+  value, or a line of a draft from traits) that the section cites once
+  the text is saved: the claim, the text, and whether it came from a
+  draft.
   """
-  @spec draft_section(Scope.t() | nil, integer(), [integer()]) ::
-          {:ok, Section.t()} | {:error, Citations.write_error() | Sections.write_error()}
-  def draft_section(scope, section_id, claim_ids) do
+  @type inserted :: %{claim_id: integer(), text: String.t(), draft: boolean()}
+
+  @doc """
+  Saves a section's text as typed (`Sections.update_text/4`, under the
+  same lock) and, in the same transaction, cites what the saved text holds
+  of `inserted`: the section cites each held one's claim (once: a claim it
+  cites already isn't cited again) and, when any came from a draft, is
+  flagged agent text, since the drafted words aren't Jeff's. Text inserted
+  but never saved (deleted first, a save refused, the tab closed) cites
+  nothing. Returns the section and the held ones; the rest may come in a
+  later save.
+  """
+  @spec save_section_text(Scope.t() | nil, integer(), String.t(), integer(), [inserted()]) ::
+          {:ok, {Section.t(), [inserted()]}}
+          | {:error, :stale | Citations.write_error() | Sections.write_error()}
+  def save_section_text(scope, section_id, text, lock_version, inserted) do
     with :ok <- Scope.require_editor(scope),
-         do: Repo.transact(fn -> draft_into(scope, section_id, claim_ids) end)
+         do:
+           Repo.transact(fn ->
+             save_and_cite(scope, section_id, text, lock_version, inserted)
+           end)
   end
 
-  defp draft_into(scope, section_id, claim_ids) do
-    claim_ids
+  defp save_and_cite(scope, section_id, text, lock_version, inserted) do
+    with {:ok, saved} <- Sections.update_text(scope, section_id, text, lock_version) do
+      held = Enum.filter(inserted, &String.contains?(saved.text, &1.text))
+
+      with :ok <- cite_claims(scope, section_id, held),
+           {:ok, section} <- flag_drafted(scope, saved, held),
+           do: {:ok, {section, held}}
+    end
+  end
+
+  defp cite_claims(scope, section_id, held) do
+    held
+    |> Enum.map(& &1.claim_id)
+    |> Enum.uniq()
     |> Enum.reduce_while(:ok, fn id, :ok ->
       case cite_into(scope, {:section, section_id}, {:claim, id}) do
         {:ok, _citation} -> {:cont, :ok}
         error -> {:halt, error}
       end
     end)
-    |> case do
-      :ok -> Sections.set_agent_text(scope, section_id, true)
-      error -> error
-    end
+  end
+
+  defp flag_drafted(scope, saved, held) do
+    if Enum.any?(held, & &1.draft),
+      do: Sections.set_agent_text(scope, saved.id, true),
+      else: {:ok, saved}
   end
 
   defp cite_into(scope, target, cited) do

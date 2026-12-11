@@ -115,7 +115,9 @@ defmodule Oaks.EditorScopeTest do
       &Editing.use_claim(&1, ctx.species.id, ctx.character.id, ctx.source_claim.id),
       &Editing.delete_claim(&1, ctx.source_claim.id),
       &Editing.section_from_material(&1, {:species, ctx.species.id}, ctx.material.id, "bark"),
-      &Editing.draft_section(&1, ctx.section.id, [ctx.conclusion.id]),
+      &Editing.save_section_text(&1, ctx.section.id, "Shape lobed.", 1, [
+        %{claim_id: ctx.conclusion.id, text: "Shape lobed.", draft: true}
+      ]),
       &Species.create_species(&1, %{scientific_name: "new#{System.unique_integer([:positive])}"}),
       &Species.update_species(&1, ctx.species, %{author: "changed"}),
       &Species.delete_species(&1, ctx.species),

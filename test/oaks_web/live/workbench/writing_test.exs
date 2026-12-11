@@ -595,19 +595,27 @@ defmodule OaksWeb.Workbench.WritingTest do
         Citations.list_for(%{claims: [], sections: [section.id]})
         |> Map.get({:section, section.id}, [])
 
-    test "sends the trait and value to the text's caret, and the section cites it once", ctx do
+    test "sends the trait and value to the text's caret; once saved, the section cites it once",
+         ctx do
       {:ok, view, _html} = write(ctx)
       insert = ~s|[data-sheet-details="leaf.shape"] [data-insert="#{ctx.flora_claim.id}"]|
 
       view |> element(insert) |> render_click()
       assert_push_event(view, "section:insert", %{section: id, text: "shape obovate"})
       assert id == ctx.section.id
+
+      # Nothing is cited until the text is saved.
+      assert section_cites(ctx.section) == []
+      assert has_element?(view, "#section-editor", "cites: 0")
+
+      text_form(view, ctx.section, "Leaves *obovate*.\nshape obovate")
       assert [%{cited_claim_id: cited}] = section_cites(ctx.section)
       assert cited == ctx.flora_claim.id
       assert has_element?(view, "#section-editor", "cites: 1")
 
       view |> element(insert) |> render_click()
       assert_push_event(view, "section:insert", %{text: "shape obovate"})
+      text_form(view, ctx.section, "Leaves *obovate*.\nshape obovate\nshape obovate")
       assert [_] = section_cites(ctx.section)
 
       # Oak Compendium's conclusion too; the text's hook is there to take it.
@@ -616,8 +624,82 @@ defmodule OaksWeb.Workbench.WritingTest do
       |> render_click()
 
       assert_push_event(view, "section:insert", %{text: "vestiture hairy"})
+      assert [_] = section_cites(ctx.section)
+      text_form(view, ctx.section, "Leaves *obovate*, vestiture hairy.\nshape obovate")
       assert [_, _] = section_cites(ctx.section)
       assert has_element?(view, ~s|#section-editor textarea[phx-hook="SectionText"]|)
+    end
+
+    test "a save without the inserted text cites nothing, and a later one with it does", ctx do
+      {:ok, view, _html} = write(ctx)
+
+      render_click(view, "w:section_insert", %{
+        "section" => ctx.section.id,
+        "claim" => ctx.conclusion.id
+      })
+
+      assert_push_event(view, "section:insert", %{text: "vestiture hairy"})
+
+      # A save on its way before the text went in, or the text deleted first.
+      text_form(view, ctx.section, "Leaves *obovate*, still typing.")
+      assert section_cites(ctx.section) == []
+
+      # Still pending: the next save holding it cites it.
+      text_form(view, ctx.section, "Leaves *obovate*, vestiture hairy.")
+      assert [%{cited_claim_id: cited}] = section_cites(ctx.section)
+      assert cited == ctx.conclusion.id
+    end
+
+    test "a save refused as stale cites nothing, and loading the saved text ends the insert",
+         ctx do
+      {:ok, first, _html} = write(ctx)
+      {:ok, second, _html} = write(ctx)
+
+      render_click(second, "w:section_insert", %{
+        "section" => ctx.section.id,
+        "claim" => ctx.conclusion.id
+      })
+
+      assert_push_event(second, "section:insert", %{text: "vestiture hairy"})
+
+      text_form(first, ctx.section, "From the first tab.")
+      text_form(second, ctx.section, "From the second tab: vestiture hairy.")
+      assert has_element?(second, "#section-saved-state", "another tab")
+      assert section_cites(ctx.section) == []
+
+      second |> element("#section-saved-state button", "Load the saved text") |> render_click()
+      text_form(second, ctx.section, "From the second tab, after loading: vestiture hairy.")
+
+      assert %{text: "From the second tab, after loading: vestiture hairy."} =
+               Sections.get_section(ctx.section.id)
+
+      assert section_cites(ctx.section) == []
+    end
+
+    test "opening another section ends what was inserted into the last one", ctx do
+      bark = section_fixture(species_id: ctx.species.id, kind: "bark")
+      {:ok, view, _html} = write(ctx)
+
+      render_click(view, "w:section_insert", %{
+        "section" => ctx.section.id,
+        "claim" => ctx.conclusion.id
+      })
+
+      assert_push_event(view, "section:insert", %{text: "vestiture hairy"})
+
+      render_patch(
+        view,
+        Workbench.species_path(ctx.species.scientific_name, nil, write: true, section: bark.id)
+      )
+
+      # A save of the last section's text still on its way, holding the insert.
+      render_hook(view, "w:section_text", %{
+        "section" => ctx.section.id,
+        "text" => "Leaves, vestiture hairy."
+      })
+
+      assert %{text: "Leaves, vestiture hairy."} = Sections.get_section(ctx.section.id)
+      assert section_cites(ctx.section) == []
     end
 
     test "a row's own line inserts its conclusion, or unfolds its sources to pick one", ctx do
@@ -625,6 +707,7 @@ defmodule OaksWeb.Workbench.WritingTest do
 
       view |> element(~s|button[data-row-insert="leaf.vestiture"]|) |> render_click()
       assert_push_event(view, "section:insert", %{text: "vestiture hairy"})
+      text_form(view, ctx.section, "vestiture hairy")
       assert [_] = section_cites(ctx.section)
 
       # Only sources' claims: open, its details offer each; folded, the
@@ -670,7 +753,15 @@ defmodule OaksWeb.Workbench.WritingTest do
   end
 
   describe "a draft from traits" do
-    test "puts the kind's conclusions at the caret, cites each once, flags agent text", ctx do
+    defp cited(section) do
+      Citations.list_for(%{claims: [], sections: [section.id]})
+      |> Map.get({:section, section.id}, [])
+      |> Enum.map(& &1.cited_claim_id)
+      |> Enum.sort()
+    end
+
+    test "puts the kind's conclusions at the caret; once saved, cites each once, flags agent text",
+         ctx do
       shape = Oaks.Vocabulary.get_character_by_key("leaf.shape")
       conclusion = conclusion_fixture(species_id: ctx.species.id, character_id: shape.id)
       obovate = term_fixture(property_id: shape.property_id, name: "obovate")
@@ -686,20 +777,40 @@ defmodule OaksWeb.Workbench.WritingTest do
       # The navigator's order is the read model's to test; here, the lines.
       assert text |> String.split("\n") |> Enum.sort() == ["Shape obovate.", "Vestiture hairy."]
 
-      cited = fn ->
-        Citations.list_for(%{claims: [], sections: [ctx.section.id]})
-        |> Map.get({:section, ctx.section.id}, [])
-        |> Enum.map(& &1.cited_claim_id)
-        |> Enum.sort()
-      end
+      # Nothing is cited or flagged until the text is saved.
+      assert cited(ctx.section) == []
+      refute Sections.get_section(ctx.section.id).agent_text
 
-      assert cited.() == Enum.sort([conclusion.id, ctx.conclusion.id])
+      text_form(view, ctx.section, "Leaves *obovate*.\n" <> text)
+      assert cited(ctx.section) == Enum.sort([conclusion.id, ctx.conclusion.id])
       assert Sections.get_section(ctx.section.id).agent_text
       assert has_element?(view, "#sections-list", "agent ⚠")
 
       view |> element("#section-draft button") |> render_click()
       assert_push_event(view, "section:insert", %{text: ^text})
-      assert cited.() == Enum.sort([conclusion.id, ctx.conclusion.id])
+      text_form(view, ctx.section, "Leaves *obovate*.\n" <> text <> "\n" <> text)
+      assert cited(ctx.section) == Enum.sort([conclusion.id, ctx.conclusion.id])
+    end
+
+    test "a draft deleted before its save cites nothing and flags nothing; a line kept is cited",
+         ctx do
+      shape = Oaks.Vocabulary.get_character_by_key("leaf.shape")
+      conclusion = conclusion_fixture(species_id: ctx.species.id, character_id: shape.id)
+      obovate = term_fixture(property_id: shape.property_id, name: "obovate")
+      claim_value_fixture(claim_id: conclusion.id, kind: "term", term_id: obovate.id)
+
+      {:ok, view, _html} = write(ctx)
+      view |> element("#section-draft button", "draft from traits") |> render_click()
+      assert_push_event(view, "section:insert", %{})
+
+      text_form(view, ctx.section, "Leaves *obovate*, rewritten by hand.")
+      assert cited(ctx.section) == []
+      refute Sections.get_section(ctx.section.id).agent_text
+
+      # One line kept: its conclusion is cited, and the section is agent text.
+      text_form(view, ctx.section, "Leaves *obovate*.\nVestiture hairy.")
+      assert cited(ctx.section) == [ctx.conclusion.id]
+      assert Sections.get_section(ctx.section.id).agent_text
     end
 
     test "with no conclusions on the kind's traits, there is nothing to draft", ctx do

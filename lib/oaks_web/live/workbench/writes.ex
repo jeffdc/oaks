@@ -159,7 +159,8 @@ defmodule OaksWeb.Workbench.Writes do
       {handler, changed} ->
         case handler.handle_write(event, params, socket) do
           {:ok, socket} -> {:ok, socket, changed}
-          # It wrote nothing (an offer to add a new term or tag): nothing to reload.
+          # It wrote nothing (an offer to add a new term or tag, or text sent
+          # to a section's field, cited once saved): nothing to reload.
           {:noop, socket} -> {:ok, socket, nil}
           error -> error
         end

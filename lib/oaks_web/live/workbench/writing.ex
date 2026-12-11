@@ -23,11 +23,15 @@ defmodule OaksWeb.Workbench.Writing do
       tab was refused (`"wb:section_reload"`).
 
   A value from the fact sheet inserts into the open section's text at the
-  cursor (`"w:section_insert"`, a write: the section cites the claim): the
-  text goes to the browser as `"section:insert"`, where the textarea's
-  `SectionText` hook puts it in and saves it as typing. A draft from
-  traits (`"w:section_draft"`) goes in the same way, its conclusions cited
-  and the section flagged agent text.
+  cursor (`"w:section_insert"`): the text goes to the browser as
+  `"section:insert"`, where the textarea's `SectionText` hook puts it in
+  and saves it as typing. A draft from traits (`"w:section_draft"`) goes
+  in the same way, a line per conclusion. Neither writes yet: the text,
+  built here, waits in `:section_pending` until a save of the section's
+  text holds it, and that save cites its claim and, for a draft's line,
+  flags the section agent text (`Oaks.Workbench.Editing.save_section_text/5`).
+  Text never saved cites nothing: the pending ones end when another
+  section opens or the saved text is loaded into the field again.
 
   A section's text saves on change, debounced like the trait editor's
   fields, under an optimistic lock (`Oaks.Sections.update_text/4`). The
@@ -62,6 +66,7 @@ defmodule OaksWeb.Workbench.Writing do
        section_editor: nil,
        section_locks: %{},
        section_generation: 0,
+       section_pending: [],
        section_addable: [],
        sheet: nil,
        sheet_open: MapSet.new(),
@@ -106,7 +111,8 @@ defmodule OaksWeb.Workbench.Writing do
   end
 
   # Another section opened: the fact sheet narrows to its kind, rows open,
-  # and a refused save of the last one's text is over, its field gone.
+  # and a refused save of the last one's text is over, its field gone, as
+  # is what was inserted into it and not yet saved.
   defp reset_sheet_view(socket, editor) do
     if section_of(socket.assigns.section_editor) == section_of(editor),
       do: socket,
@@ -114,7 +120,8 @@ defmodule OaksWeb.Workbench.Writing do
         Phoenix.Component.assign(socket,
           sheet_all: false,
           sheet_folded: MapSet.new(),
-          save_error: Map.delete(socket.assigns.save_error, :stale)
+          save_error: Map.delete(socket.assigns.save_error, :stale),
+          section_pending: []
         )
   end
 
@@ -229,7 +236,7 @@ defmodule OaksWeb.Workbench.Writing do
            &Map.put(&1, section.id, section.lock_version)
          )
          |> Phoenix.Component.update(:section_generation, &(&1 + 1))
-         |> Phoenix.Component.assign(:save_error, %{})}
+         |> Phoenix.Component.assign(save_error: %{}, section_pending: [])}
 
       _ ->
         {:halt, socket}
@@ -272,17 +279,26 @@ defmodule OaksWeb.Workbench.Writing do
     end
   end
 
+  # A save of the text also cites what it holds of the text inserted into
+  # it (`:section_pending`), whose claims are still this species'; what it
+  # doesn't hold stays pending, since a save already on its way when the
+  # text went in doesn't hold it yet.
   def handle_write("w:section_text", %{"section" => id, "text" => text}, socket) do
     with {:ok, section} <- section_here(socket, id) do
       lock = Map.get(socket.assigns.section_locks, section.id, section.lock_version)
+      pending = Enum.filter(socket.assigns.section_pending, &still_here?(socket, &1))
 
-      case Sections.update_text(scope(socket), section.id, text, lock) do
-        {:ok, saved} ->
+      inserted =
+        for entry <- pending, entry.section == section.id, do: Map.delete(entry, :section)
+
+      case Editing.save_section_text(scope(socket), section.id, text, lock, inserted) do
+        {:ok, {saved, held}} ->
           {:ok,
-           Phoenix.Component.update(
-             socket,
-             :section_locks,
-             &Map.put(&1, saved.id, saved.lock_version)
+           socket
+           |> Phoenix.Component.update(:section_locks, &Map.put(&1, saved.id, saved.lock_version))
+           |> Phoenix.Component.assign(
+             :section_pending,
+             Enum.reject(pending, &(&1.section == saved.id and Map.delete(&1, :section) in held))
            )}
 
         {:error, :stale} ->
@@ -322,36 +338,34 @@ defmodule OaksWeb.Workbench.Writing do
   end
 
   # A claim's trait and value into the section's text at the cursor: the
-  # section cites the claim (once), and the text goes to the browser, whose
-  # `SectionText` hook inserts it and saves it as typing.
+  # text goes to the browser, whose `SectionText` hook inserts it and saves
+  # it as typing, and the section cites the claim once a save holds it.
   def handle_write("w:section_insert", %{"section" => id, "claim" => claim}, socket) do
     with :ok <- kept_text_saved(socket),
          {:ok, section} <- section_here(socket, id),
-         {:ok, {:claim, claim_id} = cited} <-
+         {:ok, {:claim, claim_id}} <-
            Writes.cited(socket, %{"cited" => "claim:#{Params.int(claim)}"}),
-         text when is_binary(text) <- View.insert_text_for(socket.assigns.workspace, claim_id),
-         {:ok, _citation} <-
-           socket |> scope() |> Editing.cite({:section, section.id}, cited) |> Writes.errors() do
-      {:ok, push_event(socket, "section:insert", %{section: section.id, text: text})}
+         text when is_binary(text) <- View.insert_text_for(socket.assigns.workspace, claim_id) do
+      {:noop, insert(socket, section, [%{claim_id: claim_id, text: text, draft: false}])}
     else
       nil -> {:error, :cite, "says nothing yet to insert"}
       error -> error
     end
   end
 
-  # A draft from traits at the cursor, by the same way as an insert: the
-  # section cites each line's conclusion (once) and is flagged agent text.
+  # A draft from traits at the cursor, by the same way as an insert: once
+  # saved, the section cites each line's conclusion and is flagged agent
+  # text.
   def handle_write("w:section_draft", %{"section" => id}, socket) do
     with :ok <- kept_text_saved(socket),
          {:ok, section} <- section_here(socket, id),
-         [_ | _] = lines <- View.draft(socket.assigns.workspace, section.kind),
-         {:ok, _section} <-
-           socket
-           |> scope()
-           |> Editing.draft_section(section.id, Enum.map(lines, & &1.claim_id))
-           |> Writes.errors() do
-      text = Enum.map_join(lines, "\n", & &1.line)
-      {:ok, push_event(socket, "section:insert", %{section: section.id, text: text})}
+         [_ | _] = lines <- View.draft(socket.assigns.workspace, section.kind) do
+      {:noop,
+       insert(
+         socket,
+         section,
+         Enum.map(lines, &%{claim_id: &1.claim_id, text: &1.line, draft: true})
+       )}
     else
       [] -> {:error, :draft, "no conclusions to draft from yet"}
       error -> error
@@ -389,6 +403,21 @@ defmodule OaksWeb.Workbench.Writing do
     end
   end
 
+  # Text to the section's field, a line each, and pending until a save holds it.
+  defp insert(socket, section, inserted) do
+    pending = Enum.map(inserted, &Map.put(&1, :section, section.id))
+    text = Enum.map_join(inserted, "\n", & &1.text)
+
+    socket
+    |> Phoenix.Component.update(:section_pending, &Enum.uniq(&1 ++ pending))
+    |> push_event("section:insert", %{section: section.id, text: text})
+  end
+
+  # A pending insert's claim is still this species' (another tab may have
+  # deleted it since).
+  defp still_here?(socket, entry),
+    do: match?({:ok, _}, Writes.cited(socket, %{"cited" => "claim:#{entry.claim_id}"}))
+
   defp done(socket, {:ok, _}), do: {:ok, socket}
   defp done(_socket, error), do: Writes.errors(error)
 
@@ -415,7 +444,8 @@ defmodule OaksWeb.Workbench.Writing do
 
   @doc """
   Opens a section this tab has just added text to, with the saved text in
-  its field and its saved version as the one this tab saves against.
+  its field and its saved version as the one this tab saves against; text
+  inserted into the field and not yet saved is gone, and cites nothing.
   """
   @spec open_saved(Phoenix.LiveView.Socket.t(), Oaks.Sections.Section.t()) ::
           Phoenix.LiveView.Socket.t()
@@ -423,6 +453,7 @@ defmodule OaksWeb.Workbench.Writing do
     socket
     |> Phoenix.Component.update(:section_locks, &Map.put(&1, section.id, section.lock_version))
     |> Phoenix.Component.update(:section_generation, &(&1 + 1))
+    |> Phoenix.Component.assign(:section_pending, [])
     |> open(section.id)
   end
 
