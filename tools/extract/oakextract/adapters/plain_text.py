@@ -1,5 +1,5 @@
 """Adapter (c): plain text with a simple per-species header format, for a
-book or a PDF Jeff pastes or exports. The format (README, "Plain text"):
+book or a PDF Jeff pastes or exports. The format:
 
     ---
     source: 4

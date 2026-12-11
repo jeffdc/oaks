@@ -1,8 +1,7 @@
 defmodule OaksWeb.Workbench.TaxonEditorTest do
   @moduledoc """
-  A higher taxon's record and site text in the workbench
-  (docs/facts-expansion/workbench-editing-step2.md, section 6): each change
-  sent as the page sends it, then a fresh mount shows it saved.
+  A higher taxon's record and site text in the workbench: each change sent
+  as the page sends it, then a fresh mount shows it saved.
   """
   use OaksWeb.ConnCase
 
@@ -166,8 +165,7 @@ defmodule OaksWeb.Workbench.TaxonEditorTest do
       refute has_element?(view, "#taxon-content-form")
       assert has_element?(view, "#on-the-site strong", "lobed")
 
-      # The public page shows the taxon's sections, never its content
-      # (docs/facts-expansion/workbench-v1-step5-show.md, section 6).
+      # The public page shows the taxon's sections, never its content.
       {:ok, _view, html} = live(conn, "/taxonomy/" <> Enum.join(ctx.path, "/"))
       refute html =~ "lobed"
     end
@@ -235,6 +233,24 @@ defmodule OaksWeb.Workbench.TaxonEditorTest do
 
       assert id == overview.id
       assert has_element?(view, "#section-editor textarea", "Bark scaly.")
+    end
+
+    test "while the overview's save is refused as stale, the passage isn't added",
+         %{conn: conn} = ctx do
+      overview = section_fixture(taxon_id: ctx.subsection.id, text: "Typed.")
+      {:ok, first, _html} = open(conn, ctx.path)
+      {:ok, second, _html} = open(conn, ctx.path)
+
+      for {view, text} <- [{first, "From the first tab."}, {second, "From the second tab."}] do
+        view
+        |> form("#section-text-form", %{"text" => text})
+        |> render_change(%{"section" => overview.id})
+      end
+
+      render_hook(second, "w:section_from_content", %{"passage" => "Leaves lobed."})
+
+      assert has_element?(second, "#section-saved-state", "load the saved text before adding")
+      assert %{text: "From the first tab.", agent_text: false} = Sections.get_section(overview.id)
     end
 
     test "a passage not in the text is refused, and nothing changes", %{conn: conn} = ctx do

@@ -1,21 +1,18 @@
 defmodule OaksWeb.Workbench.Writing do
   @moduledoc """
-  The writing view (wireframe frame F; docs/facts-expansion/
-  workbench-v1-step2.md, section 4): a mode of a species' workspace
-  (`?v=write`) and the main column of a taxon's, for Oak Compendium's
-  sections. Its components, the handlers of the sections' writing events,
-  which `OaksWeb.Workbench.Writes` calls after its scope check, and, as an
-  `on_mount` hook, the view's own events (`wb:`), which write nothing:
+  The writing view: a mode of a species' workspace (`?v=write`) and the main
+  column of a taxon's, for Oak Compendium's sections. Its components, the
+  handlers of the sections' writing events, which `OaksWeb.Workbench.Writes`
+  calls after its scope check, and, as an `on_mount` hook, the view's own
+  events (`wb:`), which write nothing:
 
     * the cite picker (`"wb:cite_picker"`, `"wb:cite_query"`), into the
       open section or the trait editor's conclusion, whichever is open;
     * the fact sheet's rows opened in place (`"wb:sheet_toggle"`), its
-      filter (`"wb:sheet_filter"`), mine or all sources
-      (`"wb:sheet_which"`), and the open section's kind's traits or all
-      traits (`"wb:sheet_view"`; docs/facts-expansion/
-      section-kinds-plan.md, "The trait list, filtered by kind"). Narrowed
-      to a kind, its rows show open and fold (`:sheet_folded`); with all
-      traits, they show folded and open (`:sheet_open`). Opening another
+      filter (`"wb:sheet_filter"`), mine or all sources (`"wb:sheet_which"`),
+      and the open section's kind's traits or all traits (`"wb:sheet_view"`).
+      Narrowed to a kind, its rows show open and fold (`:sheet_folded`); with
+      all traits, they show folded and open (`:sheet_open`). Opening another
       section narrows it to that one's kind again, its rows all open;
     * the pinboard: the `WorkbenchKeys` hook keeps the pins in the
       browser's `localStorage` and sends them as `"wb:pins"`; they are
@@ -108,11 +105,17 @@ defmodule OaksWeb.Workbench.Writing do
     |> remember_lock(editor)
   end
 
-  # Another section opened: the fact sheet narrows to its kind, rows open.
+  # Another section opened: the fact sheet narrows to its kind, rows open,
+  # and a refused save of the last one's text is over, its field gone.
   defp reset_sheet_view(socket, editor) do
     if section_of(socket.assigns.section_editor) == section_of(editor),
       do: socket,
-      else: Phoenix.Component.assign(socket, sheet_all: false, sheet_folded: MapSet.new())
+      else:
+        Phoenix.Component.assign(socket,
+          sheet_all: false,
+          sheet_folded: MapSet.new(),
+          save_error: Map.delete(socket.assigns.save_error, :stale)
+        )
   end
 
   defp section_of(%{section: section}), do: section.id
@@ -306,7 +309,9 @@ defmodule OaksWeb.Workbench.Writing do
   end
 
   def handle_write("w:section_from_material", %{"material" => id, "kind" => kind}, socket) do
-    with {:ok, {:material, material_id}} <- Writes.cited(socket, %{"cited" => "material:#{id}"}),
+    with :ok <- kept_text_saved(socket),
+         {:ok, {:material, material_id}} <-
+           Writes.cited(socket, %{"cited" => "material:#{Params.int(id)}"}),
          {:ok, section} <-
            socket
            |> scope()
@@ -320,8 +325,10 @@ defmodule OaksWeb.Workbench.Writing do
   # section cites the claim (once), and the text goes to the browser, whose
   # `SectionText` hook inserts it and saves it as typing.
   def handle_write("w:section_insert", %{"section" => id, "claim" => claim}, socket) do
-    with {:ok, section} <- section_here(socket, id),
-         {:ok, {:claim, claim_id} = cited} <- Writes.cited(socket, %{"cited" => "claim:#{claim}"}),
+    with :ok <- kept_text_saved(socket),
+         {:ok, section} <- section_here(socket, id),
+         {:ok, {:claim, claim_id} = cited} <-
+           Writes.cited(socket, %{"cited" => "claim:#{Params.int(claim)}"}),
          text when is_binary(text) <- View.insert_text_for(socket.assigns.workspace, claim_id),
          {:ok, _citation} <-
            socket |> scope() |> Editing.cite({:section, section.id}, cited) |> Writes.errors() do
@@ -335,7 +342,8 @@ defmodule OaksWeb.Workbench.Writing do
   # A draft from traits at the cursor, by the same way as an insert: the
   # section cites each line's conclusion (once) and is flagged agent text.
   def handle_write("w:section_draft", %{"section" => id}, socket) do
-    with {:ok, section} <- section_here(socket, id),
+    with :ok <- kept_text_saved(socket),
+         {:ok, section} <- section_here(socket, id),
          [_ | _] = lines <- View.draft(socket.assigns.workspace, section.kind),
          {:ok, _section} <-
            socket
@@ -362,7 +370,7 @@ defmodule OaksWeb.Workbench.Writing do
     with {:ok, section} <- section_here(socket, id) do
       socket.assigns.workspace.section_citations
       |> Map.get(section.id, [])
-      |> Enum.find(&(to_string(&1.id) == to_string(citation)))
+      |> Enum.find(&(&1.id == Params.int(citation)))
       |> case do
         nil -> {:error, :cite, "isn't a citation of this section"}
         found -> done(socket, Citations.delete_citation(scope(socket), found.id))
@@ -372,8 +380,10 @@ defmodule OaksWeb.Workbench.Writing do
 
   def handle_write(_event, _params, _socket), do: {:error, :event, "the event is missing a field"}
 
+  # The page's section with the id an event names; anything else a client
+  # sends, a map or a list too, is none.
   defp section_here(socket, id) do
-    case Enum.find(socket.assigns.workspace.sections, &(to_string(&1.id) == to_string(id))) do
+    case Enum.find(socket.assigns.workspace.sections, &(&1.id == Params.int(id))) do
       nil -> {:error, :section, "isn't a section here"}
       section -> {:ok, section}
     end
@@ -387,6 +397,21 @@ defmodule OaksWeb.Workbench.Writing do
 
   # Opens a section (nil: the first) in the page's writing view.
   defp open(socket, section_id), do: push_patch(socket, to: section_path(socket, section_id))
+
+  @doc """
+  Whether text can go into a section now: not while a save was refused
+  because another tab saved first, since the field keeps this tab's text
+  until Jeff loads the saved text, and anything added now would be lost
+  with it or saved over.
+  """
+  @spec kept_text_saved(Phoenix.LiveView.Socket.t()) :: :ok | {:error, :stale, String.t()}
+  def kept_text_saved(socket) do
+    if socket.assigns.save_error[:stale],
+      do:
+        {:error, :stale,
+         "load the saved text before adding to a section: your text is kept in the field"},
+      else: :ok
+  end
 
   @doc """
   Opens a section this tab has just added text to, with the saved text in
@@ -413,10 +438,9 @@ defmodule OaksWeb.Workbench.Writing do
   # -- Components --
 
   @doc """
-  The sections list (frame F, 1), in the kinds' order: each section's label
-  (its kind's), first line, the agent-text flag and its citation count, and
-  "+ add" with the kinds the subject has none of yet. The open one is
-  marked.
+  The sections list, in the kinds' order: each section's label (its kind's),
+  first line, the agent-text flag and its citation count, and "+ add" with the
+  kinds the subject has none of yet. The open one is marked.
   """
   attr :sections, :list, required: true
   attr :addable, :list, required: true, doc: "the kinds a new section can be"
@@ -467,11 +491,11 @@ defmodule OaksWeb.Workbench.Writing do
   end
 
   @doc """
-  The open section's editor (frame F, 2): its kind, provenance, the agent
-  flag with "reworked" and "mark as agent text", a plain textarea (`@`
-  opens the cite picker), the saved state, its references as chips, and
-  Delete with an inline confirm; the preview of the saved text beside it on
-  wide screens, below on narrow ones. Its root carries `data-cite-target`.
+  The open section's editor: its kind, provenance, the agent flag with
+  "reworked" and "mark as agent text", a plain textarea (`@` opens the cite
+  picker), the saved state, its references as chips, and Delete with an inline
+  confirm; the preview of the saved text beside it on wide screens, below on
+  narrow ones. Its root carries `data-cite-target`.
   """
   attr :editor, :map, required: true
   attr :save_error, :map, required: true
@@ -521,6 +545,7 @@ defmodule OaksWeb.Workbench.Writing do
           <textarea
             id={"section-text-#{@section.id}-#{@generation}"}
             name="text"
+            phx-update="ignore"
             phx-hook="SectionText"
             data-section={@section.id}
             rows="18"
@@ -552,7 +577,7 @@ defmodule OaksWeb.Workbench.Writing do
             <OaksWeb.Workbench.Layouts.kbd>@</OaksWeb.Workbench.Layouts.kbd>
             cites a trait, source or material item into the section (not into the text);
             <OaksWeb.Workbench.Layouts.kbd>Esc</OaksWeb.Workbench.Layouts.kbd>
-            leaves the text. Nothing here is on the site until step 5: site-text sections still show their 2026-11 text there.
+            leaves the text. It shows on the public page once the species is switched to Oak Compendium.
           </p>
         </form>
         <div>
@@ -648,11 +673,11 @@ defmodule OaksWeb.Workbench.Writing do
   end
 
   @doc """
-  The fact sheet (frame F, 4; `Oaks.Workbench.Writing.fact_sheet/2`): a
-  row per character with any claim, Oak Compendium's conclusion first and
-  the sources' values where it has none, filtered, each opening in place to
-  its certainty, note, citations, sources' claims and words, and material,
-  with cite, open in the trait editor and pin.
+  The fact sheet (`Oaks.Workbench.Writing.fact_sheet/2`): a row per character
+  with any claim, Oak Compendium's conclusion first and the sources' values
+  where it has none, filtered, each opening in place to its certainty, note,
+  citations, sources' claims and words, and material, with cite, open in the
+  trait editor and pin.
 
   With a section open whose kind narrows it (`sheet_kind/1`), it shows that
   kind's traits, those with nothing yet too, each open unless folded, and
@@ -693,7 +718,7 @@ defmodule OaksWeb.Workbench.Writing do
           {@title} · <Components.sci name={@workspace.species.scientific_name} />
         </span>
         <span class="normal-case tracking-normal">
-          <.switch
+          <Components.switch
             event="wb:sheet_which"
             name="which"
             choices={[mine: "mine", all: "all sources"]}
@@ -702,7 +727,7 @@ defmodule OaksWeb.Workbench.Writing do
         </span>
       </h4>
       <p :if={@kind} id="fact-sheet-view" class="mb-1 text-xs text-ink-3">
-        <.switch
+        <Components.switch
           event="wb:sheet_view"
           name="view"
           choices={[kind: "#{@kind.label} traits", all: "all traits"]}
@@ -786,26 +811,6 @@ defmodule OaksWeb.Workbench.Writing do
         {@sheet.empty} characters have nothing yet.
       </p>
     </section>
-    """
-  end
-
-  attr :event, :string, required: true
-  attr :name, :string, required: true, doc: "the event's value's name"
-  attr :choices, :list, required: true, doc: "`{value, label}`s"
-  attr :on, :atom, required: true, doc: "the value that is on"
-
-  # Two or more choices, one on, as "a / b".
-  defp switch(assigns) do
-    ~H"""
-    <%= for {{value, label}, i} <- Enum.with_index(@choices) do %>
-      <span :if={i > 0}> / </span><button
-        type="button"
-        phx-click={@event}
-        {%{"phx-value-#{@name}" => value}}
-        aria-pressed={to_string(@on == value)}
-        class="aria-pressed:font-semibold aria-pressed:text-ink"
-      >{label}</button>
-    <% end %>
     """
   end
 
@@ -971,8 +976,8 @@ defmodule OaksWeb.Workbench.Writing do
   end
 
   @doc """
-  The pinboard (frame F, 6): what this browser has pinned for this species
-  or taxon, each with cite (a claim or material) and unpin.
+  The pinboard: what this browser has pinned for this species or taxon, each
+  with cite (a claim or material) and unpin.
   """
   attr :pins, :list, required: true
 

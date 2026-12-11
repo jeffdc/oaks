@@ -553,7 +553,7 @@ defmodule Oaks.SpeciesTest do
     species
   end
 
-  # -- The data display contract (docs/species-photos-plan.md, Phase 4) --
+  # -- The data display contract --
 
   # A source row as get_species_full/1 preloads it, without the database;
   # `kind:` is its source's.

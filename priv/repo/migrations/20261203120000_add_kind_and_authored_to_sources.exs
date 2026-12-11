@@ -1,7 +1,6 @@
 defmodule Oaks.Repo.Migrations.AddKindAndAuthoredToSources do
   @moduledoc """
-  Gives `sources` a kind and an authored partial date (Workbench v1, step 1,
-  PR 1; docs/facts-expansion/workbench-v1-step1.md).
+  Gives `sources` a kind and an authored partial date.
 
   - `kind`: what sort of work the source is. Nullable in the table, since
     SQLite can't add a NOT NULL column without a default and `sources` can't

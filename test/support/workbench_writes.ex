@@ -1,7 +1,6 @@
 defmodule OaksWeb.WorkbenchWrites do
   @moduledoc """
-  Forged writing events for workbench pages (W1;
-  docs/facts-expansion/workbench-v1-step2.md, sections 1 and 7).
+  Forged writing events for workbench pages (W1).
 
   A workbench page can't be mounted logged out, so a forged event can't be
   sent through a view: `forge/3` calls the writing gate

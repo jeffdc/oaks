@@ -32,7 +32,7 @@ defmodule Oaks.Sources.SourceTest do
       end
     end
 
-    test "at most one source is Jeff's research, and one Oak Compendium" do
+    test "at most one source is Field Research, and one Oak Compendium" do
       assert {:ok, _} = Sources.create_source(scope(), attrs(kind: "jeff_research"))
       assert {:error, changeset} = Sources.create_source(scope(), attrs(kind: "jeff_research"))
       assert %{kind: ["there is already a source of this kind"]} = errors_on(changeset)

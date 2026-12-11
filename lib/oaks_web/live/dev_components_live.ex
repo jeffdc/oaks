@@ -1,6 +1,6 @@
 defmodule OaksWeb.DevComponentsLive do
   @moduledoc """
-  A gallery of the DESIGN.md components (item 21b7), for building and
+  A gallery of the design system's components, for building and
   reviewing them in the running app: every component in
   `OaksWeb.DesignComponents` and the restyled ones in
   `OaksWeb.CoreComponents`, with real content from the taxon page
@@ -790,7 +790,7 @@ defmodule OaksWeb.DevComponentsLive do
           </.section_heading>
           <p class="max-w-[68ch]">
             Oak Compendium's conclusions on a switched species' page, in its tab's Traits field
-            after the sections (workbench v1, step 5): one group per part, in part order; a trait's
+            after the sections: one group per part, in part order; a trait's
             values in the frame face, each with its tags; the certainty word when it isn't sure;
             the note in the serif. The values here are illustrative.
           </p>

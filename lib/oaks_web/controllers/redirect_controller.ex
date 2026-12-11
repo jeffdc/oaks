@@ -3,7 +3,7 @@ defmodule OaksWeb.RedirectController do
   Permanent redirects from old paths to their new homes, keeping the query
   string so bookmarked searches and filters still work.
 
-  * `/list` → `/species` (the species index moved there in item 3248).
+  * `/list` → `/species` (the species index moved there).
   """
 
   use OaksWeb, :controller

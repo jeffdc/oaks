@@ -21,9 +21,9 @@ defmodule Oaks.Workbench.TraitsTest do
 
   defp row(ws, key), do: Enum.find(ws.outline, &(&1.key == key))
 
-  test "the view over time: Jeff's research claims by stated date, his material by date, oldest first, undated last",
+  test "the view over time: Field Research claims by stated date, his material by date, oldest first, undated last",
        ctx do
-    research = source_fixture(name: "Jeff's research", kind: "jeff_research")
+    research = source_fixture(name: "Field Research", kind: "jeff_research")
     book = source_fixture(name: "A book", kind: "book")
 
     for {date, precision} <- [{nil, nil}, {~D[2024-01-01], :year}] do

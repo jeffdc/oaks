@@ -1,8 +1,8 @@
 defmodule Oaks.Repo.Migrations.CreateApiTokens do
   use Ecto.Migration
 
-  # Agent tokens for the private API (item fbd0): issued and revoked by an
-  # editor on the settings page, each with scopes and an expiry. See
+  # Agent tokens for the private API: issued and revoked by an editor on the
+  # settings page, each with scopes and an expiry. See
   # Oaks.Accounts.ApiToken.
   def change do
     create table(:api_tokens) do

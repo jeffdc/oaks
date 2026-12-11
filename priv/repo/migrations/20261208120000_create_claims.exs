@@ -1,8 +1,6 @@
 defmodule Oaks.Repo.Migrations.CreateClaims do
   @moduledoc """
-  Creates claims (Workbench v1, step 1, PR 4;
-  docs/facts-expansion/workbench-v1-step1.md, section 2), owned by
-  `Oaks.Claims`.
+  Creates claims, owned by `Oaks.Claims`.
 
   - `claims`: what one source says about one species: a trait (a
     character's value), a range or a status. `value_as_written` is the

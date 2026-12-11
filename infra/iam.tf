@@ -2,7 +2,7 @@
 #
 # Its access key is NOT managed here, so its secret never enters tofu state:
 # create it with `aws iam create-access-key` and put it straight into Fly
-# secrets (README.md). The bucket lifecycle, not this user, removes old
+# secrets. The bucket lifecycle, not this user, removes old
 # versions, so it needs no s3:DeleteObjectVersion.
 
 resource "aws_iam_user" "images_upload" {

@@ -30,7 +30,7 @@ import topbar from "../vendor/topbar"
 // Info notices dismiss themselves, on LiveView and controller pages alike.
 startFlashTimers()
 
-// The API key login is gone (item 0249): drop what it left in this browser.
+// The API key login is gone: drop what it left in this browser.
 for (const key of ["oak:api_key", "oak:session_timestamp", "oak:session_timeout_hours", "oak:settings_notice"]) {
   localStorage.removeItem(key)
 }
@@ -147,17 +147,31 @@ const Hooks = {
   },
   // A section's text in the workbench's writing view: an insert from the
   // trait list (section:insert, naming this section in data-section) goes
-  // in at the caret, or over the selection, and the caret ends after it.
-  // The field keeps the focus, and the input event saves it as typing
-  // does (phx-change, debounced), under the same lock.
+  // in at the caret, or over the selection, and the caret ends after it; a
+  // field that hasn't had the focus yet has no caret, so it goes at the
+  // end, on a line of its own. The field keeps the focus, the insert can
+  // be undone, and the input event saves it as typing does (phx-change,
+  // debounced), under the same lock.
   SectionText: {
     mounted() {
+      this.focused = false
+      this.el.addEventListener("focus", () => { this.focused = true })
       this.handleEvent("section:insert", ({section, text}) => {
         if (this.el.dataset.section !== String(section)) return
-        const {selectionStart, selectionEnd} = this.el
-        this.el.focus()
-        this.el.setRangeText(text, selectionStart, selectionEnd, "end")
-        this.el.dispatchEvent(new Event("input", {bubbles: true}))
+        const el = this.el
+        let {selectionStart: start, selectionEnd: end} = el
+        if (!this.focused) {
+          start = end = el.value.length
+          if (el.value !== "" && !el.value.endsWith("\n")) text = "\n" + text
+        }
+        el.focus()
+        el.setSelectionRange(start, end)
+        // execCommand keeps the insert in the field's undo history (and
+        // sends the input event); where it isn't there, setRangeText.
+        if (!document.execCommand("insertText", false, text)) {
+          el.setRangeText(text, start, end, "end")
+          el.dispatchEvent(new Event("input", {bubbles: true}))
+        }
       })
     }
   },
@@ -419,7 +433,8 @@ const Hooks = {
         if (e.isComposing) return
         if (e.key === "ArrowDown" || e.key === "ArrowUp") {
           e.preventDefault()
-          push("wb:pick_move", {by: e.key === "ArrowDown" ? 1 : -1})
+          // With what is typed: the server drops a move made before it shows that.
+          push("wb:pick_move", {by: e.key === "ArrowDown" ? 1 : -1, query: this.input.value})
         } else if (e.key === "Escape") {
           push("wb:pick_close", {})
         } else if (e.key === "," && "commaPicks" in this.input.dataset) {
@@ -427,17 +442,20 @@ const Hooks = {
           this.input.form.requestSubmit()
         }
       })
-      this.input.addEventListener("blur", () => push("wb:pick_close", {}))
-      // An option keeps the input focused, so picking it doesn't close it first.
+      this.input.addEventListener("blur", () => push("wb:pick_close", {blur: true}))
+      this.input.addEventListener("focus", () => push("wb:pick_focus", {}))
+      // An option keeps the input focused, so picking it doesn't close it
+      // first; its click (phx-click) sends the option itself.
       this.el.addEventListener("mousedown", (e) => {
         if (e.target.closest("[role=option]")) e.preventDefault()
       })
-      this.el.addEventListener("click", (e) => {
-        const option = e.target.closest("[role=option]")
-        if (!option) return
-        push("wb:pick_move", {to: option.dataset.index})
-        this.input.form.requestSubmit()
+      // After a pick, the input empties: the page can't patch a focused input.
+      this.handleEvent("picker:clear", ({id}) => {
+        if (id === this.input.id) this.input.value = ""
       })
+    },
+    updated() {
+      this.el.querySelector("[role=option][aria-selected=true]")?.scrollIntoView({block: "nearest"})
     }
   },
   SearchSync: {

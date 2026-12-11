@@ -1,15 +1,14 @@
 defmodule OaksWeb.Workbench.Writes do
   @moduledoc """
-  The one gate every writing event in the workbench passes
-  (docs/facts-expansion/workbench-v1-step2.md, section 2), as an
-  `on_mount` hook beside `OaksWeb.Workbench.Shell` on the pages that write.
+  The one gate every writing event in the workbench passes, as an `on_mount`
+  hook beside `OaksWeb.Workbench.Shell` on the pages that write.
 
   Every writing event is named `w:<name>`, and `events/0` is the one list
   of them. The gate re-checks `socket.assigns[:current_scope]` (W1) and
   halts with a flash when it isn't an editor's, halts on a `w:` event not
   in the list, and dispatches the rest: the sections' events, and a
   citation into or out of a section (its `target` is `section:<id>`), to
-  `OaksWeb.Workbench.Writing`; the species record's to
+  `OaksWeb.Workbench.Writing`, on a species or taxon page only; the species record's to
   `OaksWeb.Workbench.SpeciesEditor` and its sources' text to
   `OaksWeb.Workbench.SourceTextEditor`, on a species page only, as are the
   trait editor's, to `OaksWeb.Workbench.TraitEditor`; a taxon's record and
@@ -61,24 +60,21 @@ defmodule OaksWeb.Workbench.Writes do
   @section_events ~w(w:section_add w:section_text w:section_agent w:section_delete
                      w:section_from_material w:section_insert w:section_draft)
 
-  # The species record and its sources' text (docs/facts-expansion/
-  # workbench-editing-step1.md); a new species is made from the index.
+  # The species record and its sources' text; a new species is made from
+  # the index.
   @record_events ~w(w:species_name w:species_field w:synonyms w:links w:species_delete)
   @text_events ~w(w:text w:common_names w:text_add w:text_delete w:switch)
 
-  # A taxon's record and site text (docs/facts-expansion/
-  # workbench-editing-step2.md); a passage of the text added to the
+  # A taxon's record and site text; a passage of the text added to the
   # overview changes the sections.
   @taxon_events ~w(w:taxon_place w:taxon_field w:taxon_links w:taxon_content w:taxon_delete)
   @taxon_section_events ~w(w:section_from_content)
 
-  # Parts and characters, from a species page's part or character view
-  # (docs/facts-expansion/workbench-editing-plan.md, step 4).
+  # Parts and characters, from a species page's part or character view.
   @vocabulary_events ~w(w:part_name w:part_delete w:character_add w:character_label
                         w:character_delete)
 
-  # The sources (docs/facts-expansion/workbench-editing-step3.md): a new
-  # source is the sources page's own, which shows it.
+  # The sources: a new source is the sources page's own, which shows it.
   @source_events ~w(w:source_field w:source_create w:source_delete)
 
   # New species and taxa, which have no page yet.
@@ -161,8 +157,12 @@ defmodule OaksWeb.Workbench.Writes do
   defp dispatch(event, params, socket) do
     case route(event, params, socket) do
       {handler, changed} ->
-        with {:ok, socket} <- handler.handle_write(event, params, socket),
-             do: {:ok, socket, changed}
+        case handler.handle_write(event, params, socket) do
+          {:ok, socket} -> {:ok, socket, changed}
+          # It wrote nothing (an offer to add a new term or tag): nothing to reload.
+          {:noop, socket} -> {:ok, socket, nil}
+          error -> error
+        end
 
       nil ->
         {:error, :event, "isn't a writing event of this page"}
@@ -180,10 +180,14 @@ defmodule OaksWeb.Workbench.Writes do
 
     cond do
       Map.has_key?(@create_events, event) -> {@create_events[event], nil}
-      event in @section_events or section_target?(params) -> {Writing, :sections}
+      event in @section_events or section_target?(params) -> section_route(page)
       true -> page_route(page, event)
     end
   end
+
+  # Only a species page and a taxon page have sections.
+  defp section_route(page) when page in [:species, :taxon], do: {Writing, :sections}
+  defp section_route(_page), do: nil
 
   defp page_route(:taxon, event), do: taxon_route(event)
   defp page_route(:species, event), do: species_route(event)

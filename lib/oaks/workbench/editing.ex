@@ -1,8 +1,7 @@
 defmodule Oaks.Workbench.Editing do
   @moduledoc """
-  The workbench's writes that span contexts, each in one transaction
-  (docs/facts-expansion/workbench-v1-step2.md, sections 0 and 2): citing
-  into a conclusion or section, using a source's claim, extracting a
+  The workbench's writes that span contexts, each in one transaction:
+  citing into a conclusion or section, using a source's claim, extracting a
   source's words into its claim, deleting a claim with the citations to
   it, and adding a material item's text or a passage of a taxon's site
   text to a section.
@@ -96,10 +95,9 @@ defmodule Oaks.Workbench.Editing do
   end
 
   @doc """
-  A draft from traits into a section (docs/facts-expansion/
-  section-kinds-plan.md, "Draft from traits"), in one transaction: the
-  section cites each of `claim_ids` (once: a claim it cites already isn't
-  cited again) and is flagged agent text, since the drafted words aren't
+  A draft from traits into a section, in one transaction: the section
+  cites each of `claim_ids` (once: a claim it cites already isn't cited
+  again) and is flagged agent text, since the drafted words aren't
   Jeff's. The text itself goes in at the browser's cursor and saves as
   typing.
   """
@@ -232,10 +230,9 @@ defmodule Oaks.Workbench.Editing do
 
   @doc """
   Extracts a source's words (selected in its description, `species_sources`)
-  into its claim on a species' character (docs/facts-expansion/
-  workbench-v1-step2.md, section 0): a new claim with those words, or,
-  when the source already has one there, the words added to its own after
-  a semicolon. Its values are then chosen on the claim. Oak Compendium's
+  into its claim on a species' character: a new claim with those words,
+  or, when the source already has one there, the words added to its own
+  after a semicolon. Its values are then chosen on the claim. Oak Compendium's
   text isn't extracted: its claims are conclusions.
   """
   @spec extract(Scope.t() | nil, integer(), integer(), integer(), String.t()) ::
@@ -288,8 +285,7 @@ defmodule Oaks.Workbench.Editing do
 
   @doc """
   Adds a material item's text to `subject`'s Oak Compendium section of
-  `kind` (docs/facts-expansion/section-kinds-plan.md, "From material"):
-  at its end, after a blank line, or as a new section of that kind with
+  `kind`: at its end, after a blank line, or as a new section of that kind with
   provenance `from_material` when the subject has none. The section cites
   the item whole, unless it already does.
   """
@@ -333,10 +329,9 @@ defmodule Oaks.Workbench.Editing do
 
   @doc """
   Adds a passage of a taxon's site text (`content`), verbatim but for the
-  whitespace around it, to the taxon's `overview` section
-  (docs/facts-expansion/workbench-editing-step2.md, section 1;
-  section-kinds-plan.md): at its end, after a blank line, or as the
-  overview with provenance `site_text_2026_11` when the taxon has none.
+  whitespace around it, to the taxon's `overview` section: at its end,
+  after a blank line, or as the overview with provenance
+  `site_text_2026_11` when the taxon has none.
   Either way the section is flagged as agent text, as the 2026-11 load's
   sections are, since it now holds site text. The passage must be
   in the saved text; `content:` in `opts` saves the text first, in the same

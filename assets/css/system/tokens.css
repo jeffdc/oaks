@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Oak Compendium design system: tokens (DESIGN.md frontmatter)
+   Oak Compendium design system: tokens
 
    Exposed as Tailwind theme variables, so each one is both a CSS custom
    property (var(--color-ink)) and a utility (text-ink, bg-paper,

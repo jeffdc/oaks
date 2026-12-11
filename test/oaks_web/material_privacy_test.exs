@@ -1,14 +1,14 @@
 defmodule OaksWeb.MaterialPrivacyTest do
   @moduledoc """
   Jeff's material never reaches a public route, the public API or the
-  private API (docs/facts-expansion/workbench-v1-step1.md, section 6).
+  private API.
 
   The walk builds a world from fixtures with one material whose every
   text column (text, URL, location, Jeff's and the community's IDs, key)
   carries a unique marker, linked about a species, a
   taxon and a character, and a passage of it holding the marker cited by an
-  Oak Compendium conclusion and section (step 2: a citation's quote is
-  material text), then requests every GET route in the router,
+  Oak Compendium conclusion and section (a citation's quote is material
+  text), then requests every GET route in the router,
   logged out and logged in (and with an agent token on the private API),
   its parameters filled from that world, with a word of the text as `q` on
   search routes. The marker is never in a request, so a page that echoes
@@ -20,8 +20,8 @@ defmodule OaksWeb.MaterialPrivacyTest do
   with a parameter the walk can't fill fails, so a new route is never
   skipped silently.
 
-  The world's species is switched to Oak Compendium (docs/facts-expansion/
-  workbench-v1-step5-show.md, section 10), so its page renders the entry:
+  The world's species is switched to Oak Compendium, so its page renders
+  the entry:
   the section and conclusion also cite another source's claim and an
   observation, and its taxon has a section citing the passage too. A
   positive control proves the walk reached the entry, and a second species,

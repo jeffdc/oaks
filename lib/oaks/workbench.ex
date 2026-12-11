@@ -22,15 +22,13 @@ defmodule Oaks.Workbench do
   `Oaks.Workbench.Traits`'.
 
   Sources' descriptions are read in place from `species_sources`, each
-  field shown whole and verbatim where `Oaks.Workbench.Fields` places it
-  (docs/facts-expansion/workbench-v1-step1.md, section 4). Jeff's material
-  is private: this module and `OaksWeb.Workbench.*` are the only callers of
-  `Oaks.Materials` (section 6). Sources' claims are grouped by value, so
-  that many sources saying the same thing don't swamp the panel, with
-  Jeff's own sources first (section 5). Nothing here writes: the
-  workbench's writes are `Oaks.Workbench.Editing`'s and the contexts'
-  (docs/facts-expansion/workbench-v1-step2.md), and `reload/2` refreshes
-  what they change.
+  field shown whole and verbatim where `Oaks.Workbench.Fields` places it.
+  Jeff's material is private: this module and `OaksWeb.Workbench.*` are
+  the only callers of `Oaks.Materials`. Sources' claims are grouped by
+  value, so that many sources saying the same thing don't swamp the panel,
+  with Jeff's own sources first. Nothing here writes: the workbench's
+  writes are `Oaks.Workbench.Editing`'s and the contexts', and `reload/2`
+  refreshes what they change.
   """
 
   alias Oaks.Citations
@@ -1232,15 +1230,11 @@ defmodule Oaks.Workbench do
         species: about.species,
         taxon: about.taxon && about.taxon.taxon,
         path: about.taxon && about.taxon.path,
-        label: section_label(section),
+        label: Kinds.label(section.kind),
         text: section.text
       }
     end
   end
-
-  @doc "A section's label: its kind's (`Kinds.label/1`)."
-  @spec section_label(Oaks.Sections.Section.t()) :: String.t()
-  def section_label(section), do: Kinds.label(section.kind)
 
   # The species and taxa a scope covers, as material and section searches
   # take them: everything, a species, or a taxon with its taxa and their

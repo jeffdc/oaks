@@ -1,7 +1,6 @@
 defmodule Oaks.Repo.Migrations.CreateVocabulary do
   @moduledoc """
-  Creates the vocabulary that trait claims are written in (Workbench v1,
-  step 1, PR 1; docs/facts-expansion/workbench-v1-step1.md), owned by
+  Creates the vocabulary that trait claims are written in, owned by
   `Oaks.Vocabulary`:
 
   - `parts`: places on the plant, a tree (leaf › lower surface). Unique by

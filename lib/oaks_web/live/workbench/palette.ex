@@ -1,15 +1,13 @@
 defmodule OaksWeb.Workbench.Palette do
   @moduledoc """
-  The palette (wireframe frame E): one query across go to (taxa, species,
-  the scoped species' parts and characters, and sources, each opening on
-  the sources page), Oak Compendium's sections
-  (each opens in its writing view), sources say (claims' values as written
-  and description fields), Jeff's material and commands (the scoped
-  species' external references), each group showing its first 8 and its
-  total. A material
-  goes to where it lives, found by its key; one linked to nothing shows in
-  a dialog. `Oaks.Workbench.lookup/2`
-  does the query; this adds each item's address (`to`) and the commands.
+  The palette: one query across go to (taxa, species, the scoped species'
+  parts and characters, and sources, each opening on the sources page), Oak
+  Compendium's sections (each opens in its writing view), sources say (claims'
+  values as written and description fields), Jeff's material and commands (the
+  scoped species' external references), each group showing its first 8 and its
+  total. A material goes to where it lives, found by its key; one linked to
+  nothing shows in a dialog. `Oaks.Workbench.lookup/2` does the query; this
+  adds each item's address (`to`) and the commands.
 
   The `WorkbenchKeys` hook drives it from its field: ↓ and ↑ move
   (`"down"`, `"up"`), Enter goes (`"choose"`), Shift+Enter peeks

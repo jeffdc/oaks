@@ -1,11 +1,10 @@
 defmodule Oaks.Entries do
   @moduledoc """
   The public entry of a species or higher taxon: what its page shows from
-  its sources (docs/facts-expansion/workbench-v1-step5-show.md, sections 1
-  to 3, 6 and 7). It owns no tables, like `Oaks.Search`: it reads
-  `Species`, `Sources`, `Sections`, `Claims`, `Vocabulary` and `Citations`
-  through their public functions, and never `Oaks.Materials` or
-  `Oaks.Workbench`, so nothing private reaches a public page through it.
+  its sources. It owns no tables, like `Oaks.Search`: it reads `Species`,
+  `Sources`, `Sections`, `Claims`, `Vocabulary` and `Citations` through
+  their public functions, and never `Oaks.Materials` or `Oaks.Workbench`,
+  so nothing private reaches a public page through it.
 
   A species shows Oak Compendium's entry when it is switched: its Oak
   Compendium row is preferred (`switched?/1`). The entry, its sections, its
@@ -255,19 +254,7 @@ defmodule Oaks.Entries do
   defp shown_sections(subject),
     do: subject |> Sections.list_for() |> Enum.filter(&present?(&1.text))
 
-  defp section_view(section), do: %{label: section_label(section), text: section.text}
-
-  @doc """
-  A section's label on the site: its kind's (`Kinds.label/1`).
-
-      iex> Oaks.Entries.section_label(%{kind: "hardiness_habitat"})
-      "Hardiness and habitat"
-
-      iex> Oaks.Entries.section_label(%{kind: "notes"})
-      "Notes"
-  """
-  @spec section_label(%{kind: String.t()}) :: String.t()
-  def section_label(%{kind: kind}), do: Kinds.label(kind)
+  defp section_view(section), do: %{label: Kinds.label(section.kind), text: section.text}
 
   # Conclusions in vocabulary order, grouped by root part in the parts'
   # order: a part's own characters, then its child parts', each by
@@ -388,9 +375,19 @@ defmodule Oaks.Entries do
     }
   end
 
-  defp capitalize(""), do: ""
+  @doc """
+  The text with its first letter capitalized and the rest as it is.
 
-  defp capitalize(text) do
+      iex> Oaks.Entries.capitalize("leaf length 10–20 cm")
+      "Leaf length 10–20 cm"
+
+      iex> Oaks.Entries.capitalize("")
+      ""
+  """
+  @spec capitalize(String.t()) :: String.t()
+  def capitalize(""), do: ""
+
+  def capitalize(text) do
     {first, rest} = String.split_at(text, 1)
     String.upcase(first) <> rest
   end

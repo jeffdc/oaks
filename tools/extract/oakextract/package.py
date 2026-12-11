@@ -1,7 +1,7 @@
 """Step 6: a batch's claims package (claims-<batch>.json), its review sheet
 (review-<batch>.md) and its ledger lines.
 
-The rules (docs/facts-expansion/source-extraction-plan.md):
+The rules:
 
 - One claim per source, species and character: several statements on one
   character become several values of one claim (terms; a claim holds one

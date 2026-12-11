@@ -4,5 +4,5 @@
 # first, as its failing test, and deletes the old module in the same change;
 # then the entry goes.
 #
-#   %{retire: OaksWeb.OldThing, replaced_by: OaksWeb.NewThing, why: "docs/plan.md, phase 2"}
+#   %{retire: OaksWeb.OldThing, replaced_by: OaksWeb.NewThing, why: "one editing surface"}
 []

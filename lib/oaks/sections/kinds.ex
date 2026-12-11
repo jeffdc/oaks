@@ -1,9 +1,8 @@
 defmodule Oaks.Sections.Kinds do
   @moduledoc """
-  The one list of section kinds (docs/facts-expansion/section-kinds-plan.md,
-  "The kinds"), in order: what a section is about, which labels it and
-  orders it among its subject's, one section per kind. A new kind, or a
-  change to a kind's traits, is a code change.
+  The one list of section kinds, in order: what a section is about, which
+  labels it and orders it among its subject's, one section per kind. A new
+  kind, or a change to a kind's traits, is a code change.
 
   Each kind has a key (stored in `sections.kind`), a label, a subject
   (`:species` or `:taxon`) and its traits: root part keys (`"leaf"`), whose

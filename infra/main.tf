@@ -1,5 +1,5 @@
 # Oaks infrastructure on AWS. Resources made by hand before OpenTofu managed
-# them were brought in with `tofu import` (README.md). Fly is not managed here:
+# them were brought in with `tofu import`. Fly is not managed here:
 # the app is configured by fly.toml and its secrets by `fly secrets`.
 #
 # The V1 app (oak-compendium-api) is NOT managed here; do not modify it.

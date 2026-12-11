@@ -1,8 +1,7 @@
 defmodule Oaks.Repo.Migrations.GiveSectionsKinds do
   @moduledoc """
-  Gives every section a fixed kind and drops tags and positions (section
-  kinds, step 1; docs/facts-expansion/section-kinds-plan.md, "The data"),
-  in `Oaks.Sections`' tables.
+  Gives every section a fixed kind and drops tags and positions, in
+  `Oaks.Sections`' tables.
 
   - `sections.kind`: one of the kinds in `Oaks.Sections.Kinds`, set from
     the section's one tag, with `miscellaneous` becoming `notes`. SQLite

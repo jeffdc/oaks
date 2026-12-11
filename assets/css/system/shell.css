@@ -1,6 +1,6 @@
 /* ==========================================================================
-   Oak Compendium design system: the site shell (DESIGN.md Layout and
-   Navigation; design/prototype/oc.css .mast, .nav, .search, footer.site)
+   Oak Compendium design system: the site shell (layout and
+   navigation; design/prototype/oc.css .mast, .nav, .search, footer.site)
 
    The skip link, the ink masthead (OaksWeb.Layouts.site_header), the page
    frame and the site footer (OaksWeb.Layouts.site_footer). Same layer and
@@ -100,8 +100,8 @@
   }
 
   /* Editor marks: the Editor menu (a nav-voiced disclosure holding the
-     editor's tools) and the editor's name in ochre (DESIGN.md, Authoring
-     Editor: "The masthead marks Editor and the editor's name"). */
+     editor's tools) and the editor's name in ochre: the masthead marks Editor and the
+     editor's name. */
   .oc-mast-editor {
     align-self: stretch;
     display: flex;

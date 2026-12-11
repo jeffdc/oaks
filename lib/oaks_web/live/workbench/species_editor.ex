@@ -1,10 +1,8 @@
 defmodule OaksWeb.Workbench.SpeciesEditor do
   @moduledoc """
-  The species record in the workbench (docs/facts-expansion/
-  workbench-editing-step1.md, section 1): the Names & status entry's
-  editor, the new species form on the workbench index, and the handlers of
-  their writing events, which `OaksWeb.Workbench.Writes` calls after its
-  scope check.
+  The species record in the workbench: the Names & status entry's editor, the
+  new species form on the workbench index, and the handlers of their writing
+  events, which `OaksWeb.Workbench.Writes` calls after its scope check.
 
   The fields that change together save with a button: the name with the
   hybrid flag and the parents (a rename keeps the old name as a synonym),

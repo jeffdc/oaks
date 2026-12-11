@@ -7,13 +7,12 @@ defmodule Oaks.Vocabulary do
   `characters`, `terms` and `term_mappings`.
 
   The vocabulary is seeded by import and grows from the workbench as Jeff
-  uses it (docs/facts-expansion/vocabulary-seed.md): the trait editor adds
-  terms (`add_term/3`), and a species page renames and deletes parts and
-  characters and adds a character to a part (docs/facts-expansion/
-  workbench-editing-plan.md, step 4). Parts and properties still come by
-  import, and their create functions serve the fixtures. A key never
-  changes: a rename changes a part's name or a character's label alone. A
-  near-duplicate term is merged into another (`merge_terms/3`), by import.
+  uses it: the trait editor adds terms (`add_term/3`), and a species page
+  renames and deletes parts and characters and adds a character to a part.
+  Parts and properties still come by import, and their create functions
+  serve the fixtures. A key never changes: a rename changes a part's name
+  or a character's label alone. A near-duplicate term is merged into
+  another (`merge_terms/3`), by import.
   """
 
   import Ecto.Query
@@ -182,9 +181,9 @@ defmodule Oaks.Vocabulary do
 
   @doc """
   Adds a term to a property, after its others, from the workbench: it is
-  then offered on every character of that property. A name equal to an
-  existing term's, ignoring case and surrounding spaces, returns that term
-  instead of a near-duplicate.
+  then offered on every character of that property. A name the same as an
+  existing term's (`same_name?/2`) returns that term instead of a
+  near-duplicate.
   """
   @spec add_term(Scope.t() | nil, integer(), String.t()) ::
           {:ok, Term.t()} | {:error, :unauthorized | Ecto.Changeset.t()}
@@ -195,9 +194,8 @@ defmodule Oaks.Vocabulary do
 
   defp find_or_add_term(property_id, name) do
     terms = list_terms(property_id)
-    wanted = name |> to_string() |> String.trim() |> String.downcase()
 
-    case Enum.find(terms, &(String.downcase(&1.name) == wanted)) do
+    case Enum.find(terms, &same_name?(&1, name)) do
       nil ->
         position = terms |> Enum.map(& &1.position) |> Enum.max(fn -> -1 end)
         create_term(%{property_id: property_id, name: name, position: position + 1})
@@ -210,8 +208,9 @@ defmodule Oaks.Vocabulary do
   @typedoc """
   What a term merge did: the term merged and deleted, the one kept, how
   many claim values moved to it and how many were folded into one their
-  claim already had, and how many wordings and narrower terms now point
-  at it.
+  claim already had, how many wordings and narrower terms now point at it,
+  whether the merged term's name became a wording of it, and whether it
+  took the merged term's definition.
   """
   @type merge :: %{
           old: Term.t(),
@@ -219,16 +218,22 @@ defmodule Oaks.Vocabulary do
           values_moved: non_neg_integer(),
           values_merged: non_neg_integer(),
           mappings: non_neg_integer(),
-          narrower: non_neg_integer()
+          narrower: non_neg_integer(),
+          wording_added: boolean(),
+          definition_taken: boolean()
         }
 
   @doc """
   Merges a near-duplicate term into another of the same property, in one
   transaction: its claim values move to the kept term
   (`Oaks.Claims.retarget_term/2`), as do the wordings mapped to it and the
-  terms narrower than it, and then it is deleted. There is no button for
+  terms narrower than it, its name becomes a wording of the kept term
+  (unless the property already maps that wording), the kept term takes its
+  definition if it has none, and then it is deleted. A kept term narrower
+  than the merged one, at any depth, takes the merged one's place under
+  its broader term, so no term ends up narrower than itself. There is no button for
   it: the workbench's term picker keeps near-duplicates from being added,
-  and the import (`term_merges`, docs/import.md) cleans up the ones made
+  and the import (`term_merges`) cleans up the ones made
   before it.
   """
   @spec merge_terms(Scope.t() | nil, integer(), integer()) ::
@@ -238,10 +243,10 @@ defmodule Oaks.Vocabulary do
          do: Repo.transact(fn -> merge_term_rows(old_id, kept_id) end)
   end
 
-  @doc """
-  `merge_terms/3`'s merge, in the caller's transaction: the import runs it
-  in its own, which goes on past an error to report every record's.
-  """
+  # `merge_terms/3`'s merge, in the caller's transaction, with no scope:
+  # only for the import, which runs it in its own transaction (going on past
+  # an error to report every record's) behind its agent token (W1).
+  @doc false
   @spec merge_term_rows(integer(), integer()) :: {:ok, merge()} | {:error, String.t()}
   def merge_term_rows(old_id, kept_id) do
     old = get_term(old_id)
@@ -273,10 +278,19 @@ defmodule Oaks.Vocabulary do
         set: [term_id: kept.id]
       )
 
-    # The kept term may itself be narrower than the old one: it then has none.
-    Repo.update_all(from(t in Term, where: t.id == ^kept.id and t.broader_id == ^old.id),
-      set: [broader_id: nil]
-    )
+    # The kept term may itself be narrower than the old one, at any depth:
+    # it then takes the old one's place, before the old one's narrower
+    # terms move under it.
+    kept_changes =
+      [
+        if(narrower_than?(kept, old.id), do: {:broader_id, old.broader_id}),
+        if(blank?(kept.definition) and not blank?(old.definition),
+          do: {:definition, old.definition}
+        )
+      ]
+      |> Enum.reject(&is_nil/1)
+
+    kept = kept |> Ecto.Changeset.change(kept_changes) |> Repo.update!()
 
     {narrower, _} =
       Repo.update_all(from(t in Term, where: t.broader_id == ^old.id), set: [broader_id: kept.id])
@@ -289,8 +303,49 @@ defmodule Oaks.Vocabulary do
       values_moved: values.moved,
       values_merged: values.merged,
       mappings: mappings,
-      narrower: narrower
+      narrower: narrower,
+      wording_added: add_wording(kept, old.name),
+      definition_taken: Keyword.has_key?(kept_changes, :definition)
     }
+  end
+
+  # Whether a term is narrower than another, through its broader terms.
+  defp narrower_than?(term, ancestor_id, seen \\ [])
+  defp narrower_than?(nil, _ancestor_id, _seen), do: false
+  defp narrower_than?(%Term{broader_id: nil}, _ancestor_id, _seen), do: false
+  defp narrower_than?(%Term{broader_id: id}, id, _seen), do: true
+
+  defp narrower_than?(%Term{broader_id: id}, ancestor_id, seen) do
+    if id in seen,
+      do: false,
+      else: narrower_than?(get_term(id), ancestor_id, [id | seen])
+  end
+
+  defp blank?(text), do: is_nil(text) or String.trim(text) == ""
+
+  # A merged term's name, as a wording of the term it was merged into, so a
+  # source that uses it still maps; unless the property maps it already.
+  defp add_wording(kept, wording) do
+    taken =
+      Repo.exists?(
+        from(m in TermMapping,
+          where:
+            m.property_id == ^kept.property_id and
+              fragment("lower(?)", m.wording) == ^String.downcase(wording)
+        )
+      )
+
+    unless taken do
+      %TermMapping{}
+      |> TermMapping.changeset(%{
+        property_id: kept.property_id,
+        wording: wording,
+        term_id: kept.id
+      })
+      |> Repo.insert!()
+    end
+
+    not taken
   end
 
   @doc """

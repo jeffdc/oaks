@@ -7,14 +7,13 @@ defmodule OaksWeb.TaxonomyLive do
   taxonomy band, species counts, and species lists at each level. A path
   that names no taxon raises `OaksWeb.NotFoundError`, a real 404.
 
-  Taxa are edited in the workbench (docs/facts-expansion/
-  workbench-editing-step2.md): an editor's Edit menu here has only Open in
-  workbench.
+  Taxa are edited in the workbench: an editor's Edit menu here has only
+  Open in workbench.
 
   A taxon's About section shows its Oak Compendium sections
-  (`Oaks.Entries.for_taxon/1`; docs/facts-expansion/workbench-v1-step5-show.md,
-  section 6), each after the first headed by its label, and when the newest
-  was saved; a taxon with none has no About section. `taxa.content` shows
+  (`Oaks.Entries.for_taxon/1`), each after the first headed by its label,
+  and when the newest was saved; a taxon with none has no About section.
+  `taxa.content` shows
   nowhere public: it is the workbench's.
   """
 

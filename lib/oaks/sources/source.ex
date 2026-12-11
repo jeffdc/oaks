@@ -6,7 +6,7 @@ defmodule Oaks.Sources.Source do
   that provides information about oak species.
 
   `kind` says what sort of work it is (`kinds/0`); at most one source is
-  Oak Compendium and one is Jeff's research. A source's authored date is a
+  Oak Compendium and one is Field Research. A source's authored date is a
   partial date (`Oaks.PartialDate`): `authored_date` is the first day of the
   period and `authored_precision` how much of it is known. Forms set both
   through the virtual `authored` (`"1897"`, `"1897-05"`, `"1897-05-14"`); an
@@ -22,7 +22,7 @@ defmodule Oaks.Sources.Source do
 
   @required_fields [:source_type, :name, :kind]
 
-  @kinds ~w(book flora paper website database inaturalist dataset jeff_research oak_compendium legacy)
+  @kinds ~w(book flora paper website database inaturalist dataset jeff_research oak_compendium)
 
   # The site's own sources, each one of its kind and found by it.
   @own_kinds ~w(oak_compendium jeff_research)
@@ -35,9 +35,8 @@ defmodule Oaks.Sources.Source do
     "database" => "Database",
     "inaturalist" => "iNaturalist",
     "dataset" => "Dataset",
-    "jeff_research" => "Jeff's research",
-    "oak_compendium" => "Oak Compendium",
-    "legacy" => "Legacy"
+    "jeff_research" => "Field Research",
+    "oak_compendium" => "Oak Compendium"
   }
 
   @type t :: %__MODULE__{}
@@ -68,7 +67,7 @@ defmodule Oaks.Sources.Source do
   def kinds, do: @kinds
 
   @doc """
-  A kind's label ("Jeff's research"); a kind not in `kinds/0` is its own.
+  A kind's label ("Field Research"); a kind not in `kinds/0` is its own.
 
       iex> Oaks.Sources.Source.kind_label("inaturalist")
       "iNaturalist"

@@ -7,11 +7,10 @@ defmodule Oaks.Materials do
   Material is private. Only the workbench (`Oaks.Workbench` and
   `OaksWeb.Workbench.*`) calls this module: no public page, search, stats
   or API reads it, which `test/oaks_web/material_privacy_test.exs` proves
-  by walking every route (docs/facts-expansion/workbench-v1-step1.md,
-  section 6).
+  by walking every route.
 
-  Material arrives by import (`workbench-material-1`) in step 1; the
-  create functions serve the fixtures until the workbench writes it.
+  Material arrives by import (`workbench-material-1`); the create functions
+  serve the fixtures until the workbench writes it.
   """
 
   import Ecto.Query

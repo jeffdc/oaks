@@ -2,8 +2,8 @@ defmodule Oaks.EditorScopeTest do
   @moduledoc """
   Every context write the workbench makes takes the scope first and
   refuses without an editor's (`Oaks.Accounts.Scope.editor?/1`), changing
-  nothing: W1's context half (docs/facts-expansion/workbench-v1-step2.md,
-  section 7). The LiveView gate's half comes with it in PR 2.
+  nothing: W1's context half. The LiveView gate's half is
+  `OaksWeb.Workbench.WritesTest`.
   """
   use Oaks.DataCase
 
@@ -65,6 +65,7 @@ defmodule Oaks.EditorScopeTest do
       source: source,
       species_source: species_source,
       taxon: taxon,
+      kept_term: term_fixture(property_id: character.property_id),
       part: part_fixture(),
       unused_character: character_fixture(),
       unused_source: source_fixture()
@@ -93,6 +94,7 @@ defmodule Oaks.EditorScopeTest do
       &Claims.uncheck_claim(&1, ctx.source_claim.id),
       &Claims.check_source_claims(&1, ctx.species.id, ctx.source_claim.source_id),
       &Vocabulary.add_term(&1, ctx.character.property_id, "new term"),
+      &Vocabulary.merge_terms(&1, ctx.term.id, ctx.kept_term.id),
       &Vocabulary.rename_part(&1, ctx.part, "renamed"),
       &Vocabulary.delete_part(&1, ctx.part),
       &Vocabulary.add_character(&1, ctx.part, %{
@@ -113,6 +115,7 @@ defmodule Oaks.EditorScopeTest do
       &Editing.use_claim(&1, ctx.species.id, ctx.character.id, ctx.source_claim.id),
       &Editing.delete_claim(&1, ctx.source_claim.id),
       &Editing.section_from_material(&1, {:species, ctx.species.id}, ctx.material.id, "bark"),
+      &Editing.draft_section(&1, ctx.section.id, [ctx.conclusion.id]),
       &Species.create_species(&1, %{scientific_name: "new#{System.unique_integer([:positive])}"}),
       &Species.update_species(&1, ctx.species, %{author: "changed"}),
       &Species.delete_species(&1, ctx.species),
@@ -145,7 +148,9 @@ defmodule Oaks.EditorScopeTest do
     end
 
     assert counts() == before
-    assert Sections.get_section(ctx.section.id).text == ctx.section.text
+    assert %{text: text, agent_text: false} = Sections.get_section(ctx.section.id)
+    assert text == ctx.section.text
+    assert Repo.get!(ClaimValue, ctx.value.id).term_id == ctx.term.id
     assert Claims.get_claim(ctx.source_claim.id).checked_at == ctx.source_claim.checked_at
 
     assert %{leaves: "Leaves.", is_preferred: false} =

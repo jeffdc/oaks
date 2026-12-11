@@ -6,8 +6,8 @@ defmodule Oaks.Sections.KindsTest do
 
   doctest Kinds
 
-  # The vocabulary's root parts (docs/facts-expansion/section-kinds-plan.md,
-  # "Decided"): plant's characters go one by one, the others whole.
+  # The vocabulary's root parts: plant's characters go one by one, the
+  # others whole.
   @root_parts ~w(plant bark branch twig bud leaf flower acorn trunk)
 
   test "the list, in order: the species' kinds, then the taxa's" do
@@ -76,6 +76,20 @@ defmodule Oaks.Sections.KindsTest do
 
     assert Kinds.for_field(:twigs) == "twigs"
     assert Kinds.for_field(:overview) == nil
+  end
+
+  # Kinds.for_field/1 goes by the field's name; the workbench places the
+  # field's text by Fields' own list. They must agree on where it belongs.
+  test "an old site field's kind is the kind of the trait or entry the workbench shows it at" do
+    for field <- Fields.fields() do
+      shown_at =
+        case Fields.place(field) do
+          {:entry, key} -> key
+          {_trait, key} -> Kinds.for_trait(key)
+        end
+
+      assert Kinds.for_field(field) == shown_at, inspect(field)
+    end
   end
 
   defp kinds_of(key),

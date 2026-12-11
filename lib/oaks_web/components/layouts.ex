@@ -12,16 +12,16 @@ defmodule OaksWeb.Layouts do
     `use OaksWeb, :live_view`; the login and settings controllers set it
     with `put_layout`.
 
-  The shell follows DESIGN.md (Layout, Navigation) and the masthead and
-  footer of `design/prototype/oc.css`. Its CSS is
+  The shell follows the design system's layout and navigation and the
+  masthead and footer of `design/prototype/oc.css`. Its CSS is
   `assets/css/system/shell.css`.
   """
   use OaksWeb, :html
 
   embed_templates "layouts/*"
 
-  # The main nav, in DESIGN.md order. Identify joins it when the ID tool
-  # has a page (item 3248).
+  # The main nav, in the design system's order. Identify joins it when the
+  # ID tool has a page.
   @nav [
     {"Species", "/species"},
     {"Taxonomy", "/taxonomy"},

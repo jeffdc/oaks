@@ -4,8 +4,8 @@ defmodule OaksWeb.SourcesLive do
 
   Displays sources in a card list with name, type, description,
   and species count. Each source links to its detail page. Sources are
-  edited in the workbench (docs/facts-expansion/workbench-editing-step3.md):
-  an editor's Edit menu has only Open in workbench.
+  edited in the workbench: an editor's Edit menu has only Open in
+  workbench.
   """
 
   use OaksWeb, :live_view

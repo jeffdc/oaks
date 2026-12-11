@@ -8,10 +8,9 @@ defmodule OaksWeb.SpeciesCompareLive do
   `OaksWeb.NotFoundError`, a real 404.
 
   It offers the sources the species page shows, in its order
-  (`Oaks.Entries.for_species/2`; docs/facts-expansion/
-  workbench-v1-step5-show.md, section 7): Oak Compendium only on a
-  switched species, its column filled from its sections tagged with each
-  field's name (`Oaks.Entries.oak_compendium_fields/1`).
+  (`Oaks.Entries.for_species/2`): Oak Compendium only on a switched
+  species, its column filled from its sections of the kind each
+  field became (`Oaks.Entries.oak_compendium_fields/1`).
   """
 
   use OaksWeb, :live_view

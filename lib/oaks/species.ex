@@ -8,9 +8,8 @@ defmodule Oaks.Species do
   hybrid, at its two parents (`parent1_id`, `parent2_id`). The ranks above
   its taxon come from walking `taxa.parent_id`.
 
-  Species are written in the workbench
-  (docs/facts-expansion/workbench-editing-step1.md): each write takes the
-  scope first and refuses without an editor's.
+  Species are written in the workbench: each write takes the scope first
+  and refuses without an editor's.
   """
 
   import Ecto.Query
@@ -298,7 +297,7 @@ defmodule Oaks.Species do
     end
   end
 
-  # -- Source text: the data display contract (docs/species-photos-plan.md, Phase 4) --
+  # -- Source text: the data display contract --
 
   @doc """
   Returns a species' source rows in the source order: the row marked

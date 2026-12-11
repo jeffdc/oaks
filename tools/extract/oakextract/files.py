@@ -1,7 +1,7 @@
 """Reading and writing a run's files.
 
 A run is a folder outside git (compendium-notes/extractions/<run>/) holding
-run.json and the files each step writes. See the README's "Files" section.
+run.json and the files each step writes.
 """
 import datetime
 import glob
@@ -32,7 +32,7 @@ def read_json(path):
 
 
 def write_json(path, data):
-    """Writes JSON once, as the bytes the import is sent (docs/import.md)."""
+    """Writes JSON once, as the bytes the import is sent."""
     tmp = f"{path}.tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)

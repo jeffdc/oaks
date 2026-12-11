@@ -3,11 +3,9 @@ defmodule Oaks.Claims do
   What sources say about species, claim by claim: a trait's value as the
   source wrote it, its parsed values (a term, a measure, or a value
   relative to a hybrid's parents) and their tags. It owns `claims`,
-  `claim_values` and `value_tags` (docs/facts-expansion/workbench-v1-step1.md,
-  section 2).
+  `claim_values` and `value_tags`.
 
-  Claims arrive by import (`workbench-sheet-1`) and from the workbench
-  (step 2; docs/facts-expansion/workbench-v1-step2.md, sections 0 and 2).
+  Claims arrive by import (`workbench-sheet-1`) and from the workbench.
   Every source is facts: a source's claims are created, edited and deleted
   here (`create_claim/2`, `update_claim/3`), and Oak Compendium's are
   Jeff's conclusions (`ensure_conclusion/3`), with values and no wording.
@@ -23,14 +21,13 @@ defmodule Oaks.Claims do
   claim's values or tags touches the claim (`touch/1`), whose `updated_at`
   is then when it was last saved.
 
-  A claim says who made it and whether Jeff has checked it
-  (docs/facts-expansion/source-extraction-plan.md, "In the app: the
-  checked mark"). The extraction tool's claims arrive by import, made by
-  code or an agent and unchecked. Claims made here are Jeff's and checked
-  when made, and an edit checks a claim: `update_claim/3` and every value
-  or tag write, through `touch/1`. Otherwise Jeff checks a claim, or all of
-  a source's on a species, by hand (`check_claim/2`,
-  `check_source_claims/3`), and undoes a check with `uncheck_claim/2`.
+  A claim says who made it and whether Jeff has checked it. The extraction
+  tool's claims arrive by import, made by code or an agent and unchecked.
+  Claims made here are Jeff's and checked when made, and an edit checks a
+  claim: `update_claim/3` and every value or tag write, through `touch/1`.
+  Otherwise Jeff checks a claim, or all of a source's on a species, by hand
+  (`check_claim/2`, `check_source_claims/3`), and undoes a check with
+  `uncheck_claim/2`.
 
   A claim is deleted only through `Oaks.Workbench.Editing.delete_claim/2`,
   which removes the citations to it first: this module never calls
@@ -430,14 +427,15 @@ defmodule Oaks.Claims do
 
   # -- Writing values and tags --
 
-  @doc """
-  Moves every value of term `old_id` to term `kept_id`, for a merge of the
-  two (`Oaks.Vocabulary.merge_terms/3`), in the caller's transaction. A
-  claim that already holds the kept term keeps that value, which takes the
-  other's tags, and loses the other. The claims aren't touched: what they
-  say hasn't changed, so neither has whether Jeff checked them. Returns how
-  many values moved, and how many were folded into one their claim had.
-  """
+  # Moves every value of term `old_id` to term `kept_id`, for a merge of the
+  # two (`Oaks.Vocabulary.merge_terms/3`), in the caller's transaction. A
+  # claim that already holds the kept term keeps that value, which takes the
+  # other's tags, and loses the other. The claims aren't touched: what they
+  # say hasn't changed, so neither has whether Jeff checked them. Returns how
+  # many values moved, and how many were folded into one their claim had.
+  # It takes no scope: only Vocabulary's merge calls it, for the import
+  # (W1) and `merge_terms/3`, which checks the scope first.
+  @doc false
   @spec retarget_term(integer(), integer()) :: %{
           moved: non_neg_integer(),
           merged: non_neg_integer()
@@ -865,7 +863,7 @@ defmodule Oaks.Claims do
               )
 
   @doc """
-  Reads a measure in step 1's notation for `character` (its property
+  Reads a measure in the import's notation for `character` (its property
   preloaded): `(abs min) min–max (abs max) unit`, `min` alone (min = max),
   or `to max unit`, with a hyphen, en dash or em dash and decimals with a
   point ("(2)3–4(5)", "9", "to 5 cm"). The unit defaults to the

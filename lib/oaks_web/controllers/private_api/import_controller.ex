@@ -1,11 +1,9 @@
 defmodule OaksWeb.PrivateAPI.ImportController do
   @moduledoc """
   `POST /api/private/v1/import`: bulk changes for agents with a
-  `packages:submit` token (item f8f5). `Oaks.Import` does the work;
-  `docs/import.md` is the producer's guide. A body that names a private
-  table (Jeff's material, `Oaks.Import.Tables.private/0`) also needs
-  `materials:read`: a token that may load material is one trusted to see
-  it.
+  `packages:submit` token. `Oaks.Import` does the work. A body that names a
+  private table (Jeff's material, `Oaks.Import.Tables.private/0`) also needs
+  `materials:read`: a token that may load material is one trusted to see it.
 
   Every import is two requests with the same body bytes:
 

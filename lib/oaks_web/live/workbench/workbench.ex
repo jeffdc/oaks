@@ -7,12 +7,10 @@ defmodule OaksWeb.Workbench do
 
   A species page's selection lives in its URL (`?c=<character key>`,
   `?p=<part key>`, `?e=<entry>`), so reload and back work and the palette
-  can link anywhere (docs/facts-expansion/workbench-v1-step1.md, section
-  5). `?m=<key>` on a species' material entry or a taxon's page finds one
-  material by its key. The writing view is `?v=write` on a species page,
-  with the selection kept so `w` returns to it, and the open section is
-  `?s=<id>` on a species or taxon page (docs/facts-expansion/
-  workbench-v1-step2.md, section 4).
+  can link anywhere. `?m=<key>` on a species' material entry or a taxon's
+  page finds one material by its key. The writing view is `?v=write` on a
+  species page, with the selection kept so `w` returns to it, and the open
+  section is `?s=<id>` on a species or taxon page.
   """
 
   use OaksWeb, :verified_routes
@@ -136,11 +134,10 @@ defmodule OaksWeb.Workbench do
 
   # -- External references --
 
-  # Jeff, 2026-12-02 (docs/facts-expansion/workbench-v1-step1.md, section
-  # 5), in his order. A pattern's {epithet} is the stored name, its words
-  # percent-encoded and joined by the separator the site uses for a space.
-  # :usda and :feis are the species' stored links; :oaks_of_the_world is
-  # its Oaks of the World row's URL.
+  # Jeff, 2026-12-02, in his order. A pattern's {epithet} is the stored name,
+  # its words percent-encoded and joined by the separator the site uses for a
+  # space. :usda and :feis are the species' stored links; :oaks_of_the_world
+  # is its Oaks of the World row's URL.
   @references [
     {"iNaturalist", :main, "https://www.inaturalist.org/taxa/Quercus-{epithet}", "-"},
     {"POWO", :main, "https://powo.science.kew.org/results?q=Quercus%20{epithet}", "%20"},

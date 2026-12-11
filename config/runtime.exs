@@ -45,7 +45,7 @@ if config_env() == :prod do
 end
 
 # Species photo storage (Oaks.Storage.Images). The oaks-images-upload user's
-# keys (infra/README.md), set with:
+# keys, set with:
 #   fly secrets set IMAGES_AWS_ACCESS_KEY_ID=... IMAGES_AWS_SECRET_ACCESS_KEY=... --app oaks
 # - prod: if they are missing, log a loud warning: the site still serves
 #   photos (from the CDN), but importing and removing them fail.

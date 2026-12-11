@@ -1,7 +1,7 @@
 defmodule Oaks.Claims.Claim do
   @moduledoc """
   What one source says about one species: a `trait` (a character's value),
-  a `range` or a `status` (step 1 loads only traits). A trait names its
+  a `range` or a `status` (only traits are used so far). A trait names its
   character, and only a trait does.
 
   A source's claim (`changeset/2`) carries the source's words,
@@ -33,13 +33,11 @@ defmodule Oaks.Claims.Claim do
   @kinds ~w(trait range status)
 
   # Who made a claim: Jeff (typed in the workbench, or transcribed by him),
-  # the extraction tool's code, or an agent mapping what code couldn't
-  # (docs/facts-expansion/source-extraction-plan.md).
+  # the extraction tool's code, or an agent mapping what code couldn't.
   @makers ~w(jeff code agent)
 
-  # How sure Jeff is, in his words (species-model.md, open question 2,
-  # settled 2026-12-08). An integer, so "tentative or unconfirmed" is
-  # `certainty <= 2`.
+  # How sure Jeff is, in his words (settled 2026-12-08). An integer, so
+  # "tentative or unconfirmed" is `certainty <= 2`.
   @certainties %{4 => "sure", 3 => "probable", 2 => "tentative", 1 => "unconfirmed"}
 
   @type t :: %__MODULE__{

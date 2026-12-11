@@ -1,7 +1,6 @@
 defmodule Oaks.Workbench.WritingTest do
   @moduledoc """
-  The writing view's read models (docs/facts-expansion/
-  workbench-v1-step2.md, sections 4 and 7), and what `Oaks.Workbench` adds
+  The writing view's read models, and what `Oaks.Workbench` adds
   for them: sections in the workspaces, their reload, the palette's and
   the index's sections, and the cite picker's traits.
   """

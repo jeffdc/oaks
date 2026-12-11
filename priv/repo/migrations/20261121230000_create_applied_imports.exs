@@ -1,8 +1,8 @@
 defmodule Oaks.Repo.Migrations.CreateAppliedImports do
   use Ecto.Migration
 
-  # The ledger of applied bulk imports (item f8f5): one row per import the
-  # private API's import endpoint applied, so re-sending one is a no-op. See
+  # The ledger of applied bulk imports: one row per import the private API's
+  # import endpoint applied, so re-sending one is a no-op. See
   # Oaks.Import.AppliedImport.
   def change do
     create table(:applied_imports) do

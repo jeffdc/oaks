@@ -1,11 +1,11 @@
 defmodule OaksWeb.Workbench.SpeciesLive do
   @moduledoc """
-  `/workbench/:species`: one species' workspace (wireframe frame A): the
-  header with its taxon path, the source its public page shows and the
-  external references; the navigator (entries, the traits outline with
-  markers, hybrids, material, photos); the trait editor, when a character
-  is selected (`OaksWeb.Workbench.TraitEditor`); and the context panel,
-  which follows the selection in the URL (`?c=`, `?p=`, `?e=`).
+  `/workbench/:species`: one species' workspace: the header with its taxon
+  path, the source its public page shows and the external references; the
+  navigator (entries, the traits outline with markers, hybrids, material,
+  photos); the trait editor, when a character is selected
+  (`OaksWeb.Workbench.TraitEditor`); and the context panel, which follows the
+  selection in the URL (`?c=`, `?p=`, `?e=`).
 
   The workspace loads once on mount; a selection is filtered from it in
   memory. A character shows its sources' claims grouped by value (Jeff's
@@ -24,10 +24,10 @@ defmodule OaksWeb.Workbench.SpeciesLive do
 
   Writing events (`w:`) pass `OaksWeb.Workbench.Writes`, which calls
   `refresh/2` after each write and broadcasts it; another tab on the same
-  species refreshes on the broadcast. `derive/1` is the one place the
-  context, the editor and the writing view are worked out, for a selection
-  and after a write, so a write keeps the open palette peek and the "show
-  more" limit. The problems list (step 5) says "none yet" where it will be.
+  species refreshes on the broadcast. `derive/1` is the one place the context,
+  the editor and the writing view are worked out, for a selection and after a
+  write, so a write keeps the open palette peek and the "show more" limit. The
+  problems list, not built yet, says "none yet" where it will be.
 
   A part's or character's view opens with its vocabulary block
   (`OaksWeb.Workbench.VocabularyEditor`): rename, add a character, delete.
@@ -69,6 +69,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
        claim_editor: nil,
        editing_claim: nil,
        picker: nil,
+       picker_blurred: nil,
        warning: nil,
        record_options: nil,
        properties: nil,
@@ -513,9 +514,6 @@ defmodule OaksWeb.Workbench.SpeciesLive do
         </aside>
       </div>
       <Components.cite_picker :if={@cite_picker} picker={@cite_picker} target={@cite_picker.target} />
-      <footer class="border-t border-rule bg-paper-2 px-3 py-1.5">
-        <b>Problems</b> <span class="text-ink-3">none yet (step 5)</span>
-      </footer>
     </div>
     """
   end
@@ -646,17 +644,13 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       <h4 class="mt-3 mb-1 flex justify-between px-3 text-[11px] uppercase tracking-wider text-ink-3">
         <span>Traits</span>
         <span class="normal-case tracking-normal">
-          <%= for {show, label} <- [data: "has data", all: "all", empty: "empty"] do %>
-            <button
-              type="button"
-              phx-click="nav_filter"
-              phx-value-show={show}
-              aria-pressed={to_string(@filter == show)}
-              class="aria-pressed:font-semibold aria-pressed:text-ink"
-            >
-              {label}
-            </button><span :if={show != :empty}> · </span>
-          <% end %>
+          <Components.switch
+            event="nav_filter"
+            name="show"
+            choices={[data: "has data", all: "all", empty: "empty"]}
+            on={@filter}
+            separator=" · "
+          />
           <OaksWeb.Workbench.Layouts.kbd>f</OaksWeb.Workbench.Layouts.kbd>
         </span>
       </h4>
@@ -1038,14 +1032,18 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     <%= if !@writing.editor do %>
       <Components.heading title="Oak Compendium" />
       <Components.claim_groups
-        id="oc-claims"
+        id={"oc-claims-#{@row.key}"}
         groups={@own.oak_compendium}
         empty="None yet."
       />
     <% end %>
     <Components.sources_heading entries={@claims.here} />
     <.check_error writing={@writing} />
-    <Components.claim_groups id="source-claims" groups={@own.sources} empty="No source's claims.">
+    <Components.claim_groups
+      id={"source-claims-#{@row.key}"}
+      groups={@own.sources}
+      empty="No source's claims."
+    >
       <:actions :let={item}>
         <.claim_actions :if={@writing.editor} item={item} writing={@writing} />
       </:actions>

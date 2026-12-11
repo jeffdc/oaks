@@ -1,6 +1,22 @@
 # Backlog
 
-Known bugs and ideas that belong to no plan. When one is picked up it moves into a plan doc, or is fixed directly if it's Small (AGENTS.md, Size the work). Bugs and ideas that belong to a plan are in that plan's docs ([Facts expansion](facts-expansion/README.md), [search](search-plan.md)).
+Known bugs and ideas that belong to no plan. When one is picked up it moves into a plan in [docs/plans/](plans/), or is fixed directly if it's Small (AGENTS.md, Size the work). Bugs and ideas that belong to a plan are in that plan.
+
+## Priority
+
+- **A JS test framework.** The workbench's hooks (the term and tag picker, inserting at the section text's cursor, the keys) have no tests, and LiveView tests don't run the browser's code, so bugs that live there reach Jeff first (a click param named `value` that LiveView's client overwrote with the element's own value). Add a JS test setup that runs in `mix precommit` and CI, and test the hooks.
+
+## Next
+
+The plans, in order:
+
+1. [Taxonomy](plans/taxonomy.md): species and higher taxa as one tree linked to iNaturalist.
+2. [Taxon pages](plans/taxon-pages.md): the public taxon pages from the prototypes, on real data.
+3. [The ID tool](plans/id-tool.md): the trait filter, the hybrid helper and ID mode.
+4. [Ranges and maps](plans/ranges-and-maps.md): range claims per place, then the map.
+5. [Comparisons and the inbox](plans/comparisons-and-inbox.md): the workbench's comparisons, inbox, open questions and problems list.
+6. [Search](plans/search.md): after Taxon pages.
+7. [Source extraction](plans/source-extraction.md): ongoing, source by source, beside the rest.
 
 ## Bugs
 
@@ -16,4 +32,5 @@ Known bugs and ideas that belong to no plan. When one is picked up it moves into
 - **Passkeys for editor login.** WebAuthn passkeys (for example the `wax_` library) alongside password and TOTP: phishing-resistant and quicker on a phone. Discussed and deferred when the login was built.
 - **Oak disease tolerance by species.** From someone who consults on oaks: which species struggle with which diseases. Red oaks in their area struggle with bacterial leaf scorch, but willow oak is much more tolerant, like the white oaks; *Q. lyrata* is reportedly highly tolerant of oak wilt. There is a good deal of misinformation about oak diseases, which often leads people to avoid planting oaks.
 - **The USDA Oak Field Guide as a data source.** Find it (likely plants.usda.gov or fs.usda.gov), assess its species coverage, morphology and range data, decide whether it complements or duplicates Oaks of the World, and judge whether it can be scraped. `scrapers/usda_symbols.py` (USDA PLANTS symbols) already exists but points at a database that was deleted.
-- **Finish the Oak Notes iOS app.** Left: iCloud or Markdown export, polish and TestFlight, fewer taps to start dictation, removing list timestamps, organizing by taxonomy. See [ios-oak-notes-app.md](ios-oak-notes-app.md).
+- **Finish the Oak Notes iOS app.** A SwiftUI app (iOS 17+) for dictating a species' notes field by field while reading a book, using the Speech framework; dictation and editing work. Left: Markdown export to iCloud in Bear's format, polish and TestFlight, fewer taps to start dictation, removing list timestamps, organizing by taxonomy. Out of scope: lookup, photos, OCR, syncing back.
+- **The rule triage.** Go through each rule in [the architecture doc](architecture/README.md#rules) whose check is "review" and decide: an automated check (a conformance rule, Boundary for context dependencies, a test that walks the router, a CI change such as `deps.unlock --check-unused`), the architecture reviewer, or retire it. About eight need judgement: S1's and D2's exceptions, new JSON columns, writes that skip the scope check, logs that may carry personal data, page-local versions of library components, shared components staying app-free, tests reading the seeds.

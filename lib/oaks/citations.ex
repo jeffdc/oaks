@@ -2,8 +2,7 @@ defmodule Oaks.Citations do
   @moduledoc """
   What Oak Compendium's conclusions and sections cite: a claim of any
   source, a material item (whole, or a passage of it) or an iNat
-  observation. It owns `citations`
-  (docs/facts-expansion/workbench-v1-step2.md, sections 0 and 1).
+  observation. It owns `citations`.
 
   Citations go from Oak Compendium only: the citer, a claim or a section,
   is always Oak Compendium's, and a source's claim never cites anything.
@@ -16,8 +15,7 @@ defmodule Oaks.Citations do
   Citations are private, like material: a quote is material text. The
   workbench (`Oaks.Workbench` and `OaksWeb.Workbench.*`) calls this module,
   and the public side reads only `references/1`, which returns the cited
-  claims and observations and never a material, span or quote
-  (docs/facts-expansion/workbench-v1-step5-show.md, section 3).
+  claims and observations and never a material, span or quote.
 
   A passage is located in the material's text by `locate/3`, in
   codepoints, the measure SQLite's `length()` and `substr()` use.

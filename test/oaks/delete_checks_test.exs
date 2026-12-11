@@ -3,8 +3,7 @@ defmodule Oaks.DeleteChecksTest do
   Every foreign key that blocks deleting a species, taxon or source
   (RESTRICT, or NO ACTION, which blocks the same way) is checked before the
   delete: SQLite reports a failed foreign key without naming it, so the
-  app would crash instead of saying why
-  (docs/facts-expansion/workbench-v1-step2.md, sections 0 and 1).
+  app would crash instead of saying why.
 
   The keys are read from the database with `PRAGMA foreign_key_list`, so a
   new table that points at species, taxa or sources fails here until its

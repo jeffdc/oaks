@@ -1,8 +1,6 @@
 defmodule Oaks.Repo.Migrations.AddMadeByAndCheckedAtToClaims do
   @moduledoc """
-  Gives `claims` the checked mark (source extraction, step 1;
-  docs/facts-expansion/source-extraction-plan.md, "In the app: the checked
-  mark"), owned by `Oaks.Claims`.
+  Gives `claims` the checked mark, owned by `Oaks.Claims`.
 
   - `made_by`: who made the claim: `jeff` (typed in the workbench, or
     transcribed by him, as the spreadsheet was), `code` (parsed by the

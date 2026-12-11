@@ -1,7 +1,6 @@
 defmodule OaksWeb.Workbench.WritesTest do
   @moduledoc """
-  W1 for the workbench's writing gate (docs/facts-expansion/
-  workbench-v1-step2.md, section 7): every writing event, forged with no
+  W1 for the workbench's writing gate: every writing event, forged with no
   editor's scope, is refused and changes nothing; no `w:` event is handled
   outside `Writes.events/0`; and the keys' list names the editors' and the
   writing view's keys.
@@ -147,6 +146,24 @@ defmodule OaksWeb.Workbench.WritesTest do
     end)
 
     assert {:cont, _socket} = forge("wb:escape", %{}, %{current_scope: nil})
+    assert counts() == before
+  end
+
+  test "a section's event on a page with no sections is refused, not crashed on", ctx do
+    scope = Oaks.AccountsFixtures.editor_scope_fixture()
+    before = counts()
+
+    for page <- [%{}, %{workspace: ctx.sources}],
+        {event, params} <- [
+          {"w:section_add", %{"kind" => "notes"}},
+          {"w:section_insert", %{"section" => "1", "claim" => "1"}},
+          {"w:section_draft", %{"section" => "1"}},
+          {"w:cite", %{"target" => "section:1", "cited" => "observation:5"}}
+        ] do
+      assert {:halt, socket} = forge(event, params, Map.put(page, :current_scope, scope)), event
+      assert %{event: "isn't a writing event of this page"} = socket.assigns.save_error, event
+    end
+
     assert counts() == before
   end
 

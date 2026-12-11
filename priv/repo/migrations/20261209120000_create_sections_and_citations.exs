@@ -1,8 +1,7 @@
 defmodule Oaks.Repo.Migrations.CreateSectionsAndCitations do
   @moduledoc """
-  Creates sections and citations (Workbench v1, step 2, PR 1;
-  docs/facts-expansion/workbench-v1-step2.md, sections 0 and 1), and adds
-  two rules from the step 1 reviews to step 1's tables.
+  Creates sections and citations, and adds two rules to the claims and
+  materials tables.
 
   - `sections`, owned by `Oaks.Sections`: Oak Compendium's prose about
     exactly one species or higher taxon, Markdown, in order by `position`

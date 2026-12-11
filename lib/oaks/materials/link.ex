@@ -3,8 +3,7 @@ defmodule Oaks.Materials.Link do
   What a material is `about`, `mentions` or `compares`: exactly one species
   or taxon, and optionally a character or a part, not both. A link may name
   a part where the model's names a character, since Jeff's 2026-11 sorting
-  put texts under a part ("leaves") more often than a character
-  (docs/facts-expansion/workbench-v1-step1.md, section 2).
+  put texts under a part ("leaves") more often than a character.
 
   A link is unique over all its columns, NULLs included (the table's
   expression index `idx_material_links_unique`). Its species or taxon is

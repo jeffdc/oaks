@@ -1,10 +1,9 @@
 defmodule Oaks.Claims.ValueText do
   @moduledoc """
   A claim value as text, the one formatter the workbench and the public
-  species page share (docs/facts-expansion/workbench-v1-step5-show.md,
-  section 3): a term's name, a measure as "(2) 3–4 (5) cm", and a hybrid's
-  relative value as data, for the caller to set the parent's name its own
-  way (`Oaks.Workbench.value_label/3` writes "like Q. alba", the species
+  species page share: a term's name, a measure as "(2) 3–4 (5) cm", and a
+  hybrid's relative value as data, for the caller to set the parent's name
+  its own way (`Oaks.Workbench.value_label/3` writes "like Q. alba", the species
   page sets the name as `<.sci_name>`).
   """
 

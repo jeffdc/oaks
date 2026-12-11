@@ -1,11 +1,11 @@
 defmodule Oaks.Import do
   @moduledoc """
-  Bulk changes through one endpoint (item f8f5, decision e661): a JSON body
-  shaped like the data model, one key per table (`Oaks.Import.Tables`), whose
-  records go through their schemas' changesets and apply in one transaction
-  or not at all. `docs/import.md` describes the body for producers.
+  Bulk changes through one endpoint, so nothing bypasses the app: a JSON
+  body shaped like the data model, one key per table (`Oaks.Import.Tables`),
+  whose records go through their schemas' changesets and apply in one
+  transaction or not at all.
 
-  Every import is dry-run first (decision 62ae). `dry_run/2` reports what
+  Every import is dry-run first. `dry_run/2` reports what
   would change, writes nothing, and returns a digest of that plan;
   `OaksWeb.ImportDryRunToken` signs the digest with the body's hash into the
   token an apply must carry. `apply/3` runs the body again and commits only

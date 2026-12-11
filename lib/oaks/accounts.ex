@@ -1,6 +1,6 @@
 defmodule Oaks.Accounts do
   @moduledoc """
-  Editors and how they log in (item 0249).
+  Editors and how they log in.
 
   A login takes a password (Argon2id) and a second factor: a TOTP code from
   an authenticator app or a single-use recovery code (`SecondFactor`). TOTP
@@ -14,7 +14,7 @@ defmodule Oaks.Accounts do
   users; every user can edit.
 
   Agents use the private API with tokens an editor issues and revokes
-  (`ApiToken`, item fbd0).
+  (`ApiToken`).
   """
 
   import Ecto.Query, warn: false

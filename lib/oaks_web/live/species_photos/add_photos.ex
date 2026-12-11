@@ -1,9 +1,8 @@
 defmodule OaksWeb.SpeciesPhotos.AddPhotos do
   @moduledoc """
   The Add photos dialog on the species page: an editor loads an iNaturalist
-  observation, picks its photos and adds them to the species
-  (docs/species-photos-plan.md, Phase 5; ported from gallformers'
-  `InatImportComponent`).
+  observation, picks its photos and adds them to the species (ported from
+  gallformers' `InatImportComponent`).
 
   Its states: `:idle` (the observation field), `:loading`, `:loaded` (the
   observation's photos to pick from) and `:adding` (the picked photos and how

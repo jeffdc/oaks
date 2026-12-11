@@ -1,8 +1,7 @@
 defmodule OaksWeb.Workbench.VocabularyEditorTest do
   @moduledoc """
-  Parts and characters in the workbench (docs/facts-expansion/
-  workbench-editing-plan.md, step 4): each change sent as the page sends
-  it, then the vocabulary shows it saved, here and in another tab.
+  Parts and characters in the workbench: each change sent as the page
+  sends it, then the vocabulary shows it saved, here and in another tab.
   """
   use OaksWeb.ConnCase
 

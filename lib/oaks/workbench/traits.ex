@@ -1,11 +1,10 @@
 defmodule Oaks.Workbench.Traits do
   @moduledoc """
-  The trait editor's read model (wireframe frame A;
-  docs/facts-expansion/workbench-v1-step2.md, section 3): for a species'
-  character, Oak Compendium's conclusion with its values and tags, the
-  property's terms, a hybrid's parents and their conclusions, the
-  conclusion's citations as chips, and Jeff's view over time. It reads the
-  loaded workspace (`Oaks.Workbench.species_workspace/1`, kept fresh by
+  The trait editor's read model: for a species' character, Oak
+  Compendium's conclusion with its values and tags, the property's terms,
+  a hybrid's parents and their conclusions, the conclusion's citations as
+  chips, and Jeff's view over time. It reads the loaded workspace
+  (`Oaks.Workbench.species_workspace/1`, kept fresh by
   `Oaks.Workbench.reload/2`), adding only the property's terms and the
   parents' conclusions.
   """
@@ -13,6 +12,7 @@ defmodule Oaks.Workbench.Traits do
   alias Oaks.Citations
   alias Oaks.Citations.Citation
   alias Oaks.Claims
+  alias Oaks.Sections.Kinds
   alias Oaks.Vocabulary
   alias Oaks.Workbench
 
@@ -185,7 +185,7 @@ defmodule Oaks.Workbench.Traits do
   What deleting a claim would take with it, for its inline warning: how
   many values and citations of its own it has, and what cites it (each
   citer as a line: a conclusion by its character's label, a section by
-  its label, `Oaks.Workbench.section_label/1`).
+  its kind's label, `Oaks.Sections.Kinds.label/1`).
   """
   @spec delete_warning(map(), integer()) :: %{
           values: non_neg_integer(),
@@ -209,7 +209,7 @@ defmodule Oaks.Workbench.Traits do
   defp citer_label(workspace, %Citation{claim_id: nil, section_id: id}, _labels) do
     case Enum.find(workspace.sections, &(&1.id == id)) do
       nil -> "a section (##{id})"
-      section -> "the section “#{Workbench.section_label(section)}”"
+      section -> "the section “#{Kinds.label(section.kind)}”"
     end
   end
 

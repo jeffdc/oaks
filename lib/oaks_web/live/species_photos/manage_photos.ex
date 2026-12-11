@@ -3,8 +3,7 @@ defmodule OaksWeb.SpeciesPhotos.ManagePhotos do
   The Manage photos dialog on the species page: every photo of the species,
   ready, adding or failed, in order, where an editor captions, reorders
   (dragging a row's handle, or Up and Down on it), retries a failed import
-  and deletes a photo, after the Delete photo confirmation
-  (docs/species-photos-plan.md, Phase 5).
+  and deletes a photo, after the Delete photo confirmation.
 
   Its rows are read from the database (`Oaks.Images.list_for_editor/1`), so
   reopening it shows imports as they stand; the page sends `refresh: true`
