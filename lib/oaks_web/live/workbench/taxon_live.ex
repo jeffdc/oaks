@@ -57,7 +57,8 @@ defmodule OaksWeb.Workbench.TaxonLive do
        writing: true,
        section_id: Paths.section_id(params),
        confirm: nil,
-       cite_picker: nil
+       cite_picker: nil,
+       save_error: %{}
      )
      |> Writing.derive()
      |> Shell.find_material(params["m"])}

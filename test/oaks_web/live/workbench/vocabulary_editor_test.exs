@@ -103,6 +103,40 @@ defmodule OaksWeb.Workbench.VocabularyEditorTest do
     end
   end
 
+  describe "a part's view" do
+    test "shows the part's block open and its material folded", %{conn: conn} = ctx do
+      {:ok, view, _html} = open(conn, ctx.species, {:part, ctx.inner.key})
+
+      assert has_element?(view, "section#part-block #part-name-form")
+      assert has_element?(view, "details#part-material")
+      assert has_element?(view, "#navigator a", "#{ctx.bark.name} › #{ctx.inner.name}")
+    end
+
+    test "adds a sub-part and opens it", %{conn: conn} = ctx do
+      {:ok, view, _html} = open(conn, ctx.species, {:part, ctx.inner.key})
+
+      view
+      |> form("#new-part-form-#{String.replace(ctx.inner.key, ".", "\\.")}", %{"name" => "phloem"})
+      |> render_submit()
+
+      assert %{name: "phloem", parent_id: parent} =
+               Vocabulary.get_part_by_key("#{ctx.inner.key}.phloem")
+
+      assert parent == ctx.inner.id
+      assert_patch(view, to(ctx.species, {:part, "#{ctx.inner.key}.phloem"}))
+      assert has_element?(view, "#navigator [aria-current]", "phloem")
+    end
+
+    test "a sub-part's name already under the part isn't added, and says why",
+         %{conn: conn} = ctx do
+      part_fixture(name: "phloem", parent_id: ctx.inner.id, key: "#{ctx.inner.key}.phloem")
+      {:ok, view, _html} = open(conn, ctx.species, {:part, ctx.inner.key})
+
+      render_submit(view, "w:part_add", %{"part" => ctx.inner.key, "name" => "phloem"})
+      assert has_element?(view, "[data-field-error=new_part]")
+    end
+  end
+
   describe "adding a character" do
     test "the key follows the label until edited, then stays", %{conn: conn} = ctx do
       {:ok, view, _html} = open(conn, ctx.species, {:part, ctx.inner.key})

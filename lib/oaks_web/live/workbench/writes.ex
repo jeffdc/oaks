@@ -71,7 +71,7 @@ defmodule OaksWeb.Workbench.Writes do
   @taxon_section_events ~w(w:section_from_content)
 
   # Parts and characters, from a species page's part or character view.
-  @vocabulary_events ~w(w:part_name w:part_delete w:character_add w:character_label
+  @vocabulary_events ~w(w:part_name w:part_add w:part_delete w:character_add w:character_label
                         w:character_delete)
 
   # The sources: a new source is the sources page's own, which shows it.

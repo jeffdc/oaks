@@ -1,32 +1,29 @@
 defmodule Oaks.Workbench.Fields do
   @moduledoc """
-  The one map from the old site fields (`species_sources`' text columns,
-  and the fields Jeff's 2026-11 sorting put material under) to where they
-  show in the workbench. A field shows whole and verbatim at its place:
+  Where the old site fields (`species_sources`' text columns, and the
+  fields Jeff's 2026-11 sorting put material under) show in the workbench.
+  A field shows whole and verbatim at the traits of the section kind it
+  became (`Oaks.Sections.Kinds.for_field/1`), so a field's text and its
+  section belong to the same traits:
 
-    * a part (`leaves` at the part `leaf`), and at every part and character
-      under it;
-    * a character (`growth_habit` at `plant.growth-form`);
-    * a navigator entry (`range` at Range, `miscellaneous` at Notes).
+    * a kind's root parts (`leaves` at the part `leaf`), and so every part
+      and character under them;
+    * a kind's single characters (`growth_habit` at `plant.height`, among
+      others);
+    * the navigator entry of a kind with no traits or with every trait
+      (`range` at Range, `miscellaneous` at Notes).
 
   `url` is not a description: it is the link on the source's name.
   Places are vocabulary keys, so labels can change freely.
   """
 
+  alias Oaks.Sections.Kinds
+
   @type place :: {:part, String.t()} | {:character, String.t()} | {:entry, String.t()}
 
-  @places [
-    range: {:entry, "range"},
-    growth_habit: {:character, "plant.growth-form"},
-    leaves: {:part, "leaf"},
-    flowers: {:part, "flower"},
-    fruits: {:part, "acorn"},
-    bark: {:part, "bark"},
-    twigs: {:part, "twig"},
-    buds: {:part, "bud"},
-    hardiness_habitat: {:character, "plant.habitat"},
-    miscellaneous: {:entry, "notes"}
-  ]
+  # In the source forms' order.
+  @fields ~w(range growth_habit leaves flowers fruits bark twigs buds hardiness_habitat
+             miscellaneous)a
 
   @labels %{
     growth_habit: "growth habit",
@@ -36,29 +33,47 @@ defmodule Oaks.Workbench.Fields do
 
   @doc "Every field with a place, in the source forms' order."
   @spec fields() :: [atom()]
-  def fields, do: Keyword.keys(@places)
+  def fields, do: @fields
 
   @doc """
-  Where `field` shows, or nil for a field with no place (`url`, which links
+  Where `field` shows: its kind's root parts, then its characters, or the
+  kind's navigator entry. None for a field with no kind (`url`, which links
   the source's name, or anything unknown).
 
-      iex> Oaks.Workbench.Fields.place(:leaves)
-      {:part, "leaf"}
+      iex> Oaks.Workbench.Fields.places(:leaves)
+      [{:part, "leaf"}, {:character, "plant.fall-color"}]
 
-      iex> Oaks.Workbench.Fields.place(:url)
-      nil
+      iex> Oaks.Workbench.Fields.places(:miscellaneous)
+      [{:entry, "notes"}]
+
+      iex> Oaks.Workbench.Fields.places(:url)
+      []
   """
-  @spec place(atom()) :: place() | nil
-  def place(field), do: Keyword.get(@places, field)
+  @spec places(atom()) :: [place()]
+  def places(field) do
+    kind = if field in @fields, do: Kinds.get(Kinds.for_field(field))
+
+    case kind do
+      %{traits: :all} -> [{:entry, kind.key}]
+      %{traits: %{parts: [], characters: []}} -> [{:entry, kind.key}]
+      %{traits: traits} -> keyed(:part, traits.parts) ++ keyed(:character, traits.characters)
+      nil -> []
+    end
+  end
+
+  defp keyed(type, keys), do: Enum.map(keys, &{type, &1})
 
   @doc """
-  The fields placed exactly at `place`, in order.
+  The fields shown at `place`, in order.
 
       iex> Oaks.Workbench.Fields.fields_at({:entry, "range"})
       [:range]
+
+      iex> Oaks.Workbench.Fields.fields_at({:character, "plant.height"})
+      [:growth_habit]
   """
   @spec fields_at(place()) :: [atom()]
-  def fields_at(place), do: for({field, ^place} <- @places, do: field)
+  def fields_at(place), do: Enum.filter(@fields, &(place in places(&1)))
 
   @doc """
   The field's name as the workbench labels it.

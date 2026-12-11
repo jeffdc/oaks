@@ -1,15 +1,16 @@
 defmodule OaksWeb.Workbench.VocabularyEditor do
   @moduledoc """
-  Parts and characters in the workbench: the folded "The part" and "The
-  character" blocks at the top of a species page's part and character views,
-  and the handlers of their writing events, which `OaksWeb.Workbench.Writes`
-  calls after its scope check.
+  Parts and characters in the workbench: the "The part" block, open at the
+  top of a species page's part view, and the folded "The character" block
+  at the top of its character view, and the handlers of their writing
+  events, which `OaksWeb.Workbench.Writes` calls after its scope check.
 
   A part's name and a character's label save with a button; their keys
   never change. A new character takes a property, a label, a key (which
   follows the label, `Oaks.Vocabulary.derive_key/2`, until edited: the
   page keeps the draft, `draft/3`) and, for a measure, a unit; it goes
-  after the part's others. Deleting asks inline first and, while anything
+  after the part's others. A new sub-part takes a name, which gives its
+  key, and the page opens it. Deleting asks inline first and, while anything
   uses the row, names what does instead. Every write goes through
   `Oaks.Vocabulary` with the scope; the page then loads its workspace
   anew, as every species page does on the broadcast.
@@ -21,6 +22,7 @@ defmodule OaksWeb.Workbench.VocabularyEditor do
   alias Oaks.Vocabulary
   alias Oaks.Vocabulary.{Character, Part}
   alias Oaks.Workbench.Fields
+  alias OaksWeb.Workbench, as: Paths
   alias OaksWeb.Workbench.{Components, TraitEditor, Writes}
 
   @typedoc "The new character form's state: its fields, and the key the label last gave."
@@ -79,6 +81,22 @@ defmodule OaksWeb.Workbench.VocabularyEditor do
           # Under the new form's fields, not the blocks' of the same name.
           {:error, field, message} = Writes.errors(error)
           {:error, Map.get(@new_fields, field, :new_character), message}
+      end
+    end
+  end
+
+  def handle_write("w:part_add", %{"part" => key, "name" => name}, socket)
+      when is_binary(name) do
+    with {:ok, part} <- find(:part, key) do
+      case Vocabulary.add_part(socket.assigns.current_scope, part, name) do
+        {:ok, new} ->
+          species = socket.assigns.workspace.species.scientific_name
+
+          {:ok,
+           Phoenix.LiveView.push_patch(socket, to: Paths.species_path(species, {:part, new.key}))}
+
+        error ->
+          saved(error, socket, :new_part)
       end
     end
   end
@@ -206,131 +224,165 @@ defmodule OaksWeb.Workbench.VocabularyEditor do
   # -- Components --
 
   @doc """
-  The part block, folded at the top of a part's view (and of a character
-  row that stands for its part): its name and key, a new character, and
-  Delete.
+  The part block: its name and key, a new character, a new sub-part, and
+  Delete. Shown open on a part's view, where it is all there is to do;
+  folded at the top of a character row that stands for its part.
   """
   attr :part, Part, required: true
+  attr :open, :boolean, default: false
   attr :draft, :map, default: nil
   attr :properties, :list, required: true
   attr :save_error, :map, required: true
   attr :confirm, :any, default: nil
   attr :warning, :string, default: nil
 
+  def part_block(%{open: true} = assigns) do
+    ~H"""
+    <section id="part-block" class="mb-3">
+      <.part_fields {assigns} />
+    </section>
+    """
+  end
+
   def part_block(assigns) do
+    ~H"""
+    <details id="part-block" class="mb-3" phx-mounted={JS.ignore_attributes(["open"])}>
+      <summary class="cursor-pointer text-[11px] uppercase tracking-wider text-ink-3">
+        The part
+        <span class="normal-case tracking-normal">
+          · name, add a character or sub-part, delete
+        </span>
+      </summary>
+      <.part_fields {assigns} />
+    </details>
+    """
+  end
+
+  defp part_fields(assigns) do
     draft = assigns.draft || draft(nil, assigns.part, %{})
     property = Enum.find(assigns.properties, &(to_string(&1.id) == draft.property_id))
     assigns = assign(assigns, draft: draft, measure: property && property.kind == "measure")
 
     ~H"""
-    <details id="part-block" class="mb-3" phx-mounted={JS.ignore_attributes(["open"])}>
-      <summary class="cursor-pointer text-[11px] uppercase tracking-wider text-ink-3">
-        The part <span class="normal-case tracking-normal">· name, add a character, delete</span>
-      </summary>
+    <Components.heading title="Name" />
+    <form id="part-name-form" phx-submit="w:part_name">
+      <input type="hidden" name="part" value={@part.key} />
+      <input
+        id="part-name"
+        name="name"
+        value={@part.name}
+        aria-label="Part name"
+        class="w-full border border-ink-3/50 bg-white px-2 py-0.5"
+      />
+      <TraitEditor.field_error save_error={@save_error} field={:part_name} />
+      <p class="text-xs text-ink-3">
+        Key <code>{@part.key}</code>
+        (it never changes). <button type="submit" class="ml-1 text-pencil">Save</button>
+      </p>
+    </form>
 
-      <Components.heading title="Name" />
-      <form id="part-name-form" phx-submit="w:part_name">
-        <input type="hidden" name="part" value={@part.key} />
-        <input
-          id="part-name"
-          name="name"
-          value={@part.name}
-          aria-label="Part name"
-          class="w-full border border-ink-3/50 bg-white px-2 py-0.5"
-        />
-        <TraitEditor.field_error save_error={@save_error} field={:part_name} />
-        <p class="text-xs text-ink-3">
-          Key <code>{@part.key}</code>
-          (it never changes). <button type="submit" class="ml-1 text-pencil">Save</button>
-        </p>
-      </form>
-
-      <Components.heading title="Add a character" />
-      <form id="new-character-form" phx-change="wb:character_draft" phx-submit="w:character_add">
-        <input type="hidden" name="part" value={@part.key} />
-        <div class="grid grid-cols-[6rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
-          <label for="new-character-property" class="text-ink-3">Property</label>
-          <div>
-            <select
-              id="new-character-property"
-              name="new_character[property_id]"
-              class="max-w-full border border-ink-3/50 bg-white"
+    <Components.heading title="Add a character" />
+    <form id="new-character-form" phx-change="wb:character_draft" phx-submit="w:character_add">
+      <input type="hidden" name="part" value={@part.key} />
+      <div class="grid grid-cols-[6rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
+        <label for="new-character-property" class="text-ink-3">Property</label>
+        <div>
+          <select
+            id="new-character-property"
+            name="new_character[property_id]"
+            class="max-w-full border border-ink-3/50 bg-white"
+          >
+            <option value="">choose a property</option>
+            <option
+              :for={property <- @properties}
+              value={property.id}
+              selected={to_string(property.id) == @draft.property_id}
             >
-              <option value="">choose a property</option>
-              <option
-                :for={property <- @properties}
-                value={property.id}
-                selected={to_string(property.id) == @draft.property_id}
-              >
-                {property.name} ({property_kind(property)})
-              </option>
-            </select>
-            <TraitEditor.field_error save_error={@save_error} field={:new_character_property} />
-          </div>
-          <label for="new-character-label" class="text-ink-3">Label</label>
+              {property.name} ({property_kind(property)})
+            </option>
+          </select>
+          <TraitEditor.field_error save_error={@save_error} field={:new_character_property} />
+        </div>
+        <label for="new-character-label" class="text-ink-3">Label</label>
+        <div>
+          <input
+            id="new-character-label"
+            name="new_character[label]"
+            value={@draft.label}
+            phx-debounce="150"
+            placeholder={"e.g. #{@part.name} colour"}
+            class="w-full border border-ink-3/50 bg-white px-2 py-0.5"
+          />
+          <TraitEditor.field_error save_error={@save_error} field={:new_character_label} />
+        </div>
+        <label for="new-character-key" class="text-ink-3">Key</label>
+        <div>
+          <input
+            id="new-character-key"
+            name="new_character[key]"
+            value={@draft.key}
+            phx-debounce="150"
+            class="w-full border border-ink-3/50 bg-white px-2 py-0.5 font-mono text-[13px]"
+          />
+          <TraitEditor.field_error save_error={@save_error} field={:new_character_key} />
+        </div>
+        <%= if @measure do %>
+          <label for="new-character-unit" class="text-ink-3">Unit</label>
           <div>
             <input
-              id="new-character-label"
-              name="new_character[label]"
-              value={@draft.label}
-              phx-debounce="150"
-              placeholder={"e.g. #{@part.name} colour"}
+              id="new-character-unit"
+              name="new_character[unit]"
+              value={@draft.unit}
+              placeholder="the property's, if blank"
               class="w-full border border-ink-3/50 bg-white px-2 py-0.5"
             />
-            <TraitEditor.field_error save_error={@save_error} field={:new_character_label} />
+            <TraitEditor.field_error save_error={@save_error} field={:new_character_unit} />
           </div>
-          <label for="new-character-key" class="text-ink-3">Key</label>
-          <div>
-            <input
-              id="new-character-key"
-              name="new_character[key]"
-              value={@draft.key}
-              phx-debounce="150"
-              class="w-full border border-ink-3/50 bg-white px-2 py-0.5 font-mono text-[13px]"
-            />
-            <TraitEditor.field_error save_error={@save_error} field={:new_character_key} />
-          </div>
-          <%= if @measure do %>
-            <label for="new-character-unit" class="text-ink-3">Unit</label>
-            <div>
-              <input
-                id="new-character-unit"
-                name="new_character[unit]"
-                value={@draft.unit}
-                placeholder="the property's, if blank"
-                class="w-full border border-ink-3/50 bg-white px-2 py-0.5"
-              />
-              <TraitEditor.field_error save_error={@save_error} field={:new_character_unit} />
-            </div>
-          <% end %>
-        </div>
-        <p class="text-xs text-ink-3">
-          The key follows the label until you edit it, and never changes once added. It goes after the part's other characters.
-          <button type="submit" class="ml-1 text-pencil">Add</button>
-        </p>
-        <TraitEditor.field_error save_error={@save_error} field={:new_character} />
-      </form>
+        <% end %>
+      </div>
+      <p class="text-xs text-ink-3">
+        The key follows the label until you edit it, and never changes once added. It goes after the part's other characters.
+        <button type="submit" class="ml-1 text-pencil">Add</button>
+      </p>
+      <TraitEditor.field_error save_error={@save_error} field={:new_character} />
+    </form>
 
-      <.delete_row
-        what={:part_delete}
-        label={"Delete the part #{@part.name}"}
-        confirm={@confirm}
-        warning={@warning}
-        save_error={@save_error}
-      >
-        <:ask>Delete the part {@part.name} ({@part.key})?</:ask>
-        <:button>
-          <button
-            type="button"
-            phx-click="w:part_delete"
-            phx-value-part={@part.key}
-            class="ml-1 font-semibold underline"
-          >
-            Delete
-          </button>
-        </:button>
-      </.delete_row>
-    </details>
+    <Components.heading title="Add a sub-part" />
+    <form id={"new-part-form-#{@part.key}"} phx-submit="w:part_add">
+      <input type="hidden" name="part" value={@part.key} />
+      <input
+        id="new-part-name"
+        name="name"
+        aria-label="Sub-part name"
+        placeholder="e.g. upper surface"
+        class="w-full border border-ink-3/50 bg-white px-2 py-0.5"
+      />
+      <TraitEditor.field_error save_error={@save_error} field={:new_part} />
+      <p class="text-xs text-ink-3">
+        Its key is this part's and the name's, <code>{@part.key}.…</code>, and never changes. It goes after this part's other sub-parts, and opens once added.
+        <button type="submit" class="ml-1 text-pencil">Add</button>
+      </p>
+    </form>
+
+    <.delete_row
+      what={:part_delete}
+      label={"Delete the part #{@part.name}"}
+      confirm={@confirm}
+      warning={@warning}
+      save_error={@save_error}
+    >
+      <:ask>Delete the part {@part.name} ({@part.key})?</:ask>
+      <:button>
+        <button
+          type="button"
+          phx-click="w:part_delete"
+          phx-value-part={@part.key}
+          class="ml-1 font-semibold underline"
+        >
+          Delete
+        </button>
+      </:button>
+    </.delete_row>
     """
   end
 

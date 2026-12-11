@@ -346,15 +346,31 @@ defmodule OaksWeb.Workbench.TraitEditor do
 
   defp term_value(term), do: %{kind: "term", term_id: term.id}
 
+  # A term the claim already has is left as it is.
   defp add_term(socket, target, term, picker) do
-    with {:ok, socket} <-
-           on_claim(
-             socket,
-             target,
-             &Claims.add_value(scope(socket), &1.id, term_value(term), opts(socket))
-           ),
-         do: {:ok, clear_picker(socket, picker)}
+    if chosen?(socket, target, term) do
+      {:ok, clear_picker(socket, picker)}
+    else
+      with {:ok, socket} <-
+             on_claim(
+               socket,
+               target,
+               &Claims.add_value(scope(socket), &1.id, term_value(term), opts(socket))
+             ),
+           do: {:ok, clear_picker(socket, picker)}
+    end
   end
+
+  # Whether a target's claim already has the term, which its picker then
+  # leaves out. A character with no claim yet has none.
+  defp chosen?(socket, "claim:" <> id, %Vocabulary.Term{id: term_id}) do
+    case claim_here(socket, id) do
+      {:ok, item} -> Enum.any?(item.claim.values, &(&1.term_id == term_id))
+      _error -> false
+    end
+  end
+
+  defp chosen?(_socket, _target, _option), do: false
 
   defp tag_picked(_socket, %{"pick" => _}, _tags, text), do: text
   defp tag_picked(socket, params, tags, text), do: choice(socket, params, tags, text)
@@ -458,7 +474,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
         assign(socket, :picker, %{
           id: id,
           query: text,
-          options: options(names, text),
+          options: Enum.reject(options(names, text), &chosen?(socket, params["target"], &1)),
           cursor: 0,
           open: true,
           offer: nil

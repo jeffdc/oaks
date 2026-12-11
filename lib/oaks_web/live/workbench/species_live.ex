@@ -30,7 +30,10 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   problems list, not built yet, says "none yet" where it will be.
 
   A part's or character's view opens with its vocabulary block
-  (`OaksWeb.Workbench.VocabularyEditor`): rename, add a character, delete.
+  (`OaksWeb.Workbench.VocabularyEditor`): rename, add a character or
+  sub-part, delete; on a part's view it is open, and the material folded
+  below it. The navigator names a part by its path, so a sub-part never
+  reads as a character.
   The vocabulary is every species page's, so after its writes, here or in
   another tab, the workspace loads anew.
   """
@@ -105,6 +108,8 @@ defmodule OaksWeb.Workbench.SpeciesLive do
        editing_claim: nil,
        cite_picker: nil,
        character_draft: nil,
+       # A write's error is about what was on screen when it failed.
+       save_error: %{},
        text_source: Params.int(params["src"])
      )
      |> derive()
@@ -663,7 +668,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
         depth={row.depth}
         part={row.type == :part}
       >
-        {row.label}
+        {if row.type == :part, do: Workbench.row_title(row), else: row.label}
         <span :if={advanced?(row)} class="text-ink-3" title="An advanced property">(advanced)</span>
       </.nav_row>
       <p :if={@rows == []} class="px-3 text-ink-3">
@@ -758,7 +763,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   defp advanced?(_row), do: false
 
   defp marker_for(descriptions, place),
-    do: if(Enum.any?(descriptions, &(&1.place == place)), do: :description, else: :none)
+    do: if(Enum.any?(descriptions, &(place in &1.places)), do: :description, else: :none)
 
   attr :name, :string, required: true
   attr :selection, :any, required: true
@@ -781,7 +786,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
         "focus:bg-pencil/15 focus:outline-none",
         "aria-[current]:bg-pencil/20 aria-[current]:font-semibold",
         Components.indent(@depth),
-        @part && @depth == 0 && "mt-1 font-semibold"
+        @part && "mt-1 font-semibold"
       ]}
     >
       <span>{render_slot(@inner_block)}</span>
@@ -792,6 +797,26 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   end
 
   # -- The context panel --
+
+  attr :when, :boolean, required: true
+  attr :id, :string, required: true
+  attr :count, :integer, required: true
+  slot :inner_block, required: true
+
+  # A part's material, folded: its view is for the part's characters and
+  # sub-parts, and nothing is done to material there.
+  defp folded(%{when: true} = assigns) do
+    ~H"""
+    <details id={@id} class="mt-4" phx-mounted={JS.ignore_attributes(["open"])}>
+      <summary class="cursor-pointer text-[11px] uppercase tracking-wider text-ink-3">
+        Material <span class="normal-case tracking-normal">· {@count}</span>
+      </summary>
+      {render_slot(@inner_block)}
+    </details>
+    """
+  end
+
+  defp folded(assigns), do: ~H"{render_slot(@inner_block)}"
 
   attr :context, :map, required: true
   attr :workspace, :map, required: true
@@ -814,7 +839,9 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     <p :if={@row.type == :character} class="mb-2 text-ink-3">
       {@row.item.property.kind}{unit(@row.item)}{definition(@row.item.property)}
     </p>
-    <p :if={@row.type == :part} class="mb-2 text-ink-3">part</p>
+    <p :if={@row.type == :part} class="mb-2 text-ink-3">
+      part: it holds characters and sub-parts, not values; open a character to record one
+    </p>
     <VocabularyEditor.character_block
       :if={@row.type == :character}
       character={@row.item}
@@ -824,6 +851,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     />
     <VocabularyEditor.part_block
       :if={@writing.properties}
+      open={@row.type == :part}
       part={List.last(@row.chain)}
       draft={@writing.character_draft}
       properties={@writing.properties}
@@ -845,34 +873,40 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       extract={@cite}
       edit={@workspace.species.scientific_name}
     />
-    <Components.heading title="Material">
-      <:note>{length(@context.material.here)}</:note>
-    </Components.heading>
-    <Components.material_filters filter={@material_filter} />
-    <Components.material_list
-      id="material-here"
-      items={@context.material.here}
-      filter={@material_filter}
-      limit={@material_limit}
-      home={{:species, @workspace.species.scientific_name}}
-      keys={@material_keys}
-      empty={"None linked to this #{@row.type}."}
-      cite={@cite}
-    />
-    <%= if @context.material.above != [] do %>
-      <Components.heading title={"On #{parts_above(@row)}"}>
-        <:note>{length(@context.material.above)}</:note>
+    <.folded
+      when={@row.type == :part}
+      id="part-material"
+      count={length(@context.material.here) + length(@context.material.above)}
+    >
+      <Components.heading title="Material">
+        <:note>{length(@context.material.here)}</:note>
       </Components.heading>
+      <Components.material_filters filter={@material_filter} />
       <Components.material_list
-        id="material-above"
-        items={@context.material.above}
+        id="material-here"
+        items={@context.material.here}
         filter={@material_filter}
         limit={@material_limit}
         home={{:species, @workspace.species.scientific_name}}
         keys={@material_keys}
+        empty={"None linked to this #{@row.type}."}
         cite={@cite}
       />
-    <% end %>
+      <%= if @context.material.above != [] do %>
+        <Components.heading title={"On #{parts_above(@row)}"}>
+          <:note>{length(@context.material.above)}</:note>
+        </Components.heading>
+        <Components.material_list
+          id="material-above"
+          items={@context.material.above}
+          filter={@material_filter}
+          limit={@material_limit}
+          home={{:species, @workspace.species.scientific_name}}
+          keys={@material_keys}
+          cite={@cite}
+        />
+      <% end %>
+    </.folded>
     <.more_material workspace={@workspace} rest={@context.material.rest} />
     """
   end
@@ -965,7 +999,12 @@ defmodule OaksWeb.Workbench.SpeciesLive do
         </.link>
         <%= for d <- Enum.filter(@workspace.descriptions, &(&1.row.id == row.id)) do %>
           <.link
-            patch={Paths.species_path(@workspace.species.scientific_name, d.place)}
+            patch={
+              Paths.species_path(
+                @workspace.species.scientific_name,
+                Workbench.home(d.places, @workspace.outline)
+              )
+            }
             class="mr-2 text-pencil"
           >
             {Oaks.Workbench.Fields.label(d.field)}

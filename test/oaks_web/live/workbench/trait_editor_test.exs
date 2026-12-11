@@ -339,6 +339,45 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
       refute has_element?(view, "#term-offer")
     end
 
+    test "a term the claim has isn't offered, and picking it again changes nothing", ctx do
+      claim = conclusion_fixture(species_id: ctx.species.id, character_id: ctx.hairs.id)
+      claim_value_fixture(claim_id: claim.id, kind: "term", term_id: ctx.hairy.id)
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+      picker = "#term-picker-conclusion-leaf\\.vestiture"
+
+      view |> form(picker, %{"term" => "hairy"}) |> render_change()
+      refute has_element?(view, ~s|[role="option"]|, "hairy")
+      refute has_element?(view, ~s|[role="option"]|, "Add 'hairy'")
+
+      view |> form(picker, %{"term" => "hairy"}) |> render_submit()
+
+      render_hook(view, "w:term_pick", %{
+        "target" => "claim:#{claim.id}",
+        "term_id" => to_string(ctx.hairy.id)
+      })
+
+      assert [%{term_id: id}] = conclusion(ctx, ctx.hairs).values
+      assert id == ctx.hairy.id
+      refute render(view) =~ "not saved"
+    end
+
+    test "a write's error is gone once another trait is open", ctx do
+      {:ok, view, _html} = open(ctx, "leaf.length")
+
+      view
+      |> form(~s|form[phx-change="w:measure"]|, %{"text" => "3–"})
+      |> render_change(%{"target" => "character:leaf.length"})
+
+      assert render(view) =~ "not saved"
+
+      render_patch(
+        view,
+        Workbench.species_path(ctx.species.scientific_name, {:character, "leaf.vestiture"})
+      )
+
+      refute render(view) =~ "not saved"
+    end
+
     test "the tag picker picks an existing tag, and offers a new one close to one", ctx do
       claim = conclusion_fixture(species_id: ctx.species.id, character_id: ctx.hairs.id)
       value = claim_value_fixture(claim_id: claim.id, kind: "term", term_id: ctx.glabrous.id)
