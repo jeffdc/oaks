@@ -514,9 +514,6 @@ defmodule OaksWeb.Workbench.SpeciesLive do
         </aside>
       </div>
       <Components.cite_picker :if={@cite_picker} picker={@cite_picker} target={@cite_picker.target} />
-      <footer class="border-t border-rule bg-paper-2 px-3 py-1.5">
-        <b>Problems</b> <span class="text-ink-3">none yet (step 5)</span>
-      </footer>
     </div>
     """
   end

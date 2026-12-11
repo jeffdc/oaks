@@ -577,7 +577,7 @@ defmodule OaksWeb.Workbench.Writing do
             <OaksWeb.Workbench.Layouts.kbd>@</OaksWeb.Workbench.Layouts.kbd>
             cites a trait, source or material item into the section (not into the text);
             <OaksWeb.Workbench.Layouts.kbd>Esc</OaksWeb.Workbench.Layouts.kbd>
-            leaves the text. Nothing here is on the site until step 5: site-text sections still show their 2026-11 text there.
+            leaves the text. It shows on the public page once the species is switched to Oak Compendium.
           </p>
         </form>
         <div>

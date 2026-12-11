@@ -158,7 +158,7 @@ dialog.m::backdrop { background: #161616a6; }
 .mrow .st { display: flex; align-items: center; gap: 6px; font: 600 12.5px/1.35 var(--frame); color: var(--ink); }
 .mrow.pending .t, .mrow.failed .t { opacity: 0.5; }
 
-/* ---- Step 5: show the workbench's data (docs/facts-expansion/workbench-v1-step5-show.md) ---- */
+/* ---- Showing the workbench's data ---- */
 
 /* Decision panel and illustrative flags: prototype chrome, not part of the design. */
 .decide { background: var(--paper-2); border-bottom: 1px solid var(--rule); font: 500 13px/1.45 var(--frame); color: var(--ink-2); }
@@ -1783,7 +1783,7 @@ const ILLUSTRATIVE_TAXON_SECTION = { tags: ["field-marks"], text: "Illustrative:
   ];
   function decide() {
     return `<div class="in"><h2>STEP 5 DECISIONS</h2>
-      <p class="lead">Oak Compendium's entry on the public page (spec: docs/facts-expansion/workbench-v1-step5-show.md). The states the spec names are one click each below; each open choice offers its alternatives, the recommendation first and marked. The rule itself, the tab order and the cut-over are decided and not offered.</p>
+      <p class="lead">Oak Compendium's entry on the public page. The states the spec names are one click each below; each open choice offers its alternatives, the recommendation first and marked. The rule itself, the tab order and the cut-over are decided and not offered.</p>
       <div class="go">${GO.map(([l, s], i) => `<button type="button" data-go="${i}">${i + 1}. ${esc(l)}</button>`).join("")}</div>
       <ol>${DECISIONS.map(d => `<li><b>${esc(d.q)}</b><span class="opts">${d.opts.map(([v, l], i) =>
         `<button type="button" data-k="${d.k}" data-v="${v}" aria-pressed="${st[d.k] === v}">${esc(l)}</button>${i === 0 ? `<span class="rec">Recommended</span>` : ""}`).join("")}</span>
