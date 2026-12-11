@@ -478,7 +478,7 @@ defmodule OaksWeb.Workbench.WritingTest do
   describe "the fact sheet, narrowed to the open section's kind" do
     setup ctx do
       leaf = Oaks.Vocabulary.get_part_by_key("leaf")
-      character_fixture(key: "leaf.lobes", label: "lobes", part_id: leaf.id, position: 5)
+      character_fixture(key: "leaf.lobes", label: "lobes", part_id: leaf.id)
       bark = part_fixture(key: "bark", name: "bark", position: 1)
       color = character_fixture(key: "bark.color", label: "color", part_id: bark.id)
 

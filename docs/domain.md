@@ -68,7 +68,7 @@ Claims state traits; range and status claims are provided for but not yet used.
 
 **A property** is a kind of observation, reused across parts (vestiture, color, length). Its kind is categorical, measure, count or presence; a measure has a unit.
 
-**A character** is a part × property pair that makes sense, with its own label and order ("leaf lower surface vestiture"): the slot a claim fills. Only meaningful pairs exist, and a part may have a property twice under different labels (cup outer and inner vestiture).
+**A character** is a part × property pair that makes sense, with its own label ("leaf lower surface vestiture"): the slot a claim fills. A part's characters are listed alphabetically, by label without the part's name in front; its sub-parts alphabetically by name; and the root parts in a fixed reading order, the plant first. Only meaningful pairs exist, and a part may have a property twice under different labels (cup outer and inner vestiture).
 
 **A term** is one of the values a property allows (glabrous, puberulent, tomentose), with an optional definition and broader term.
 

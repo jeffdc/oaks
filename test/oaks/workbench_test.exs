@@ -187,7 +187,7 @@ defmodule Oaks.WorkbenchTest do
       leaf = part_fixture(key: "fold-leaf", name: "fold leaf")
       margin = part_fixture(key: "fold-leaf.margin", name: "margin", parent_id: leaf.id)
       character_fixture(key: "fold-leaf.margin.form", label: "margin", part_id: margin.id)
-      lobes = part_fixture(key: "fold-leaf.lobes", name: "lobes", parent_id: leaf.id, position: 1)
+      lobes = part_fixture(key: "fold-leaf.lobes", name: "lobes", parent_id: leaf.id)
 
       character_fixture(
         key: "fold-leaf.lobes.per-side",
@@ -203,9 +203,9 @@ defmodule Oaks.WorkbenchTest do
 
       assert rows == [
                {:part, "fold-leaf", 0},
-               {:character, "fold-leaf.margin.form", 1},
                {:part, "fold-leaf.lobes", 1},
-               {:character, "fold-leaf.lobes.per-side", 2}
+               {:character, "fold-leaf.lobes.per-side", 2},
+               {:character, "fold-leaf.margin.form", 1}
              ]
     end
   end
@@ -681,8 +681,7 @@ defmodule Oaks.WorkbenchTest do
         character_fixture(
           key: "leaf.lower-surface.vestiture",
           label: "lower surface: vestiture",
-          part_id: ctx.lower.id,
-          position: 1
+          part_id: ctx.lower.id
         )
 
       claim_fixture(

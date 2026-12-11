@@ -429,7 +429,8 @@ defmodule OaksWeb.Workbench.TraitEditor do
   @typedoc """
   The term or tag picker being typed in (the page's `picker`): its input's
   id, what is typed (trimmed), the options it matches (`Oaks.Vocabulary.match_names/2`:
-  terms or tags, then `{:new, text}` unless one equals it), the highlighted
+  terms or tags, then `{:new, text}` unless one equals it; with nothing
+  typed, all of a term picker's terms), the highlighted
   one, whether they show, and, once Jeff picks the new one, the offer to
   add it, with the names close to it (`Oaks.Vocabulary.similar_names/3`)
   to pick instead.
@@ -474,7 +475,10 @@ defmodule OaksWeb.Workbench.TraitEditor do
         assign(socket, :picker, %{
           id: id,
           query: text,
-          options: Enum.reject(options(names, text), &chosen?(socket, params["target"], &1)),
+          options:
+            names
+            |> shown(text, params["kind"])
+            |> Enum.reject(&chosen?(socket, params["target"], &1)),
           cursor: 0,
           open: true,
           offer: nil
@@ -522,6 +526,12 @@ defmodule OaksWeb.Workbench.TraitEditor do
   defp picker_names(socket, %{"kind" => "tag"}), do: {:ok, socket.assigns.value_tags}
   defp picker_names(_socket, _params), do: :error
 
+  # What a picker lists: an empty term picker lists all of the property's
+  # terms, since no one can guess at a vocabulary they can't see; an empty
+  # tag picker lists nothing.
+  defp shown(names, "", "term"), do: names
+  defp shown(names, text, _kind), do: options(names, text)
+
   defp options(_names, ""), do: []
 
   defp options(names, text) do
@@ -544,16 +554,19 @@ defmodule OaksWeb.Workbench.TraitEditor do
   defp choice(socket, params, names, text), do: picked(socket, params["picker"], names, text)
 
   # What Enter picks: the new one again while it is offered; the highlighted
-  # option when the picker shows what was sent; else the first that matches
-  # it (a debounced change not yet in). Only one of `names`, or the new one:
-  # the picker is found by the id the event sent, so an option of another
-  # kind of picker is nothing.
+  # option when the picker shows what was sent (with nothing typed, only
+  # while its list of all the terms is open, so Enter in an empty field
+  # never adds one unseen); else the first that matches it (a debounced
+  # change not yet in). Only one of `names`, or the new one: the picker is
+  # found by the id the event sent, so an option of another kind of picker
+  # is nothing.
   defp picked(socket, id, names, text) do
     text = String.trim(text)
 
     option =
       case socket.assigns.picker do
         %{id: ^id, offer: %{name: ^text}} -> {:new, text}
+        %{id: ^id, query: "", open: false} when text == "" -> nil
         %{id: ^id, query: ^text, options: options, cursor: cursor} -> Enum.at(options, cursor)
         _other -> List.first(options(names, text))
       end
@@ -929,7 +942,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
         picker={@picker}
         values={%{"target" => @editor.target}}
         noun="term"
-        placeholder={"a term of #{@editor.character.property.name}: type to find one"}
+        placeholder={"a term of #{@editor.character.property.name}: type, or ↓ for all"}
         class="w-64 border border-ink-3/50 bg-white px-1.5"
         data-editor-first={@first}
       />

@@ -34,7 +34,7 @@ class Proposal(unittest.TestCase):
         self.assertEqual([p["name"] for p in body["properties"]], ["crown shape"])
         self.assertEqual(body["characters"], [{
             "$ref": "character-plant.crown-shape", "key": "plant.crown-shape", "part_id": {"$find": {"key": "plant"}},
-            "property_id": {"$ref": "property-crown-shape"}, "label": "crown shape", "position": 1}])
+            "property_id": {"$ref": "property-crown-shape"}, "label": "crown shape"}])
         terms = {(t["name"], str(t["property_id"])) for t in body["terms"]}
         self.assertIn(("domed", str({"$ref": "property-crown-shape"})), terms)
         self.assertIn(("dark brown", str({"$find": {"name": "color"}})), terms)

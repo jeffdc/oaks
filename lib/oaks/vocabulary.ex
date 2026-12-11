@@ -34,15 +34,17 @@ defmodule Oaks.Vocabulary do
   # -- Reading --
 
   @doc """
-  The parts tree, the workbench navigator's skeleton: root parts in order,
-  each with its characters (properties preloaded) and children, in order.
+  The parts tree, the workbench navigator's skeleton: root parts in their
+  stored order (a reading order, plant to acorn), each with its characters
+  (properties preloaded) by `character_sort_key/2` and its child parts by
+  name, and so on down.
   """
   @spec tree() :: [tree_node()]
   def tree do
     parts = Repo.all(from(p in Part, order_by: [asc: p.position, asc: p.id]))
 
     characters =
-      from(c in Character, order_by: [asc: c.position, asc: c.id], preload: :property)
+      from(c in Character, preload: :property)
       |> Repo.all()
       |> Enum.group_by(& &1.part_id)
 
@@ -55,10 +57,52 @@ defmodule Oaks.Vocabulary do
     Enum.map(parts, fn part ->
       %{
         part: part,
-        characters: Map.get(characters, part.id, []),
-        children: build_nodes(Map.get(children, part.id, []), children, characters)
+        characters:
+          characters
+          |> Map.get(part.id, [])
+          |> Enum.sort_by(&{character_sort_key(&1.label, part.name), &1.id}),
+        children:
+          children
+          |> Map.get(part.id, [])
+          |> Enum.sort_by(&{String.downcase(&1.name), &1.id})
+          |> build_nodes(children, characters)
       }
     end)
+  end
+
+  @doc """
+  What a character sorts by among its part's: its label, lowercased, with
+  the part's name dropped from its front along with the colons and spaces
+  after it, so labels that repeat the part's name and labels that don't
+  sort together. A label that is only the name sorts first, and one that
+  doesn't start with the name as a word keeps it.
+
+      iex> Oaks.Vocabulary.character_sort_key("leaf apex", "leaf")
+      "apex"
+
+      iex> Oaks.Vocabulary.character_sort_key("awns per leaf", "leaf")
+      "awns per leaf"
+
+      iex> Oaks.Vocabulary.character_sort_key("Lower surface: color", "lower surface")
+      "color"
+
+      iex> Oaks.Vocabulary.character_sort_key("lower surface hair color", "lower surface")
+      "hair color"
+
+      iex> Oaks.Vocabulary.character_sort_key("leafy bracts", "leaf")
+      "leafy bracts"
+
+      iex> Oaks.Vocabulary.character_sort_key("margin", "margin")
+      ""
+  """
+  @spec character_sort_key(String.t(), String.t()) :: String.t()
+  def character_sort_key(label, part_name) do
+    label = String.downcase(label)
+
+    prefix =
+      Regex.compile!("^" <> Regex.escape(String.downcase(part_name)) <> "(?:[:\\s]+|$)", "u")
+
+    String.replace(label, prefix, "")
   end
 
   @doc "The part with `key`, or nil."
@@ -484,10 +528,9 @@ defmodule Oaks.Vocabulary do
   end
 
   @doc """
-  Adds a character to a part, for an editor's `scope`, after its others:
-  `attrs` gives its property (`property_id`), `label`, `key` (blank takes
-  `derive_key/2`'s) and `unit` (only for a measure's, as `create_character/1`
-  checks).
+  Adds a character to a part, for an editor's `scope`: `attrs` gives its
+  property (`property_id`), `label`, `key` (blank takes `derive_key/2`'s)
+  and `unit` (only for a measure's, as `create_character/1` checks).
   """
   @spec add_character(Scope.t() | nil, Part.t(), map()) ::
           {:ok, Character.t()} | {:error, :unauthorized | Ecto.Changeset.t()}
@@ -501,19 +544,18 @@ defmodule Oaks.Vocabulary do
           do: key,
           else: derive_key(part.key, to_string(attrs["label"]))
 
-      Repo.transact(fn ->
-        attrs
-        |> Map.take(~w(property_id label unit))
-        |> Map.merge(%{"part_id" => part.id, "key" => key, "position" => next_position(part)})
-        |> create_character()
-      end)
+      attrs
+      |> Map.take(~w(property_id label unit))
+      |> Map.merge(%{"part_id" => part.id, "key" => key})
+      |> create_character()
     end
   end
 
   @doc """
-  Adds a sub-part under `parent`, for an editor's `scope`, after its other
-  sub-parts: named `name`, keyed by `derive_key/2` from the parent's key
-  and the name, as a character of it would be.
+  Adds a sub-part under `parent`, for an editor's `scope`: named `name`,
+  keyed by `derive_key/2` from the parent's key and the name, as a
+  character of it would be. Sub-parts are listed by name, but a part needs
+  a position, so it takes the next after its siblings'.
   """
   @spec add_part(Scope.t() | nil, Part.t(), String.t()) ::
           {:ok, Part.t()} | {:error, :unauthorized | Ecto.Changeset.t()}
@@ -524,18 +566,14 @@ defmodule Oaks.Vocabulary do
           "name" => name,
           "key" => derive_key(parent.key, name),
           "parent_id" => parent.id,
-          "position" => next_position(from(p in Part, where: p.parent_id == ^parent.id))
+          "position" => next_position(parent)
         })
       end)
     end
   end
 
-  defp next_position(%Part{} = part),
-    do: next_position(from(c in Character, where: c.part_id == ^part.id))
-
-  defp next_position(query) do
-    query
-    |> select([row], max(row.position))
+  defp next_position(%Part{} = parent) do
+    from(p in Part, where: p.parent_id == ^parent.id, select: max(p.position))
     |> Repo.one()
     |> case do
       nil -> 0

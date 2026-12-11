@@ -256,9 +256,10 @@ defmodule Oaks.Entries do
 
   defp section_view(section), do: %{label: Kinds.label(section.kind), text: section.text}
 
-  # Conclusions in vocabulary order, grouped by root part in the parts'
-  # order: a part's own characters, then its child parts', each by
-  # position. A part with no conclusions doesn't show.
+  # Conclusions grouped by root part, in the root parts' reading order, each
+  # heading's rows (its own characters' and every part's under it) in one
+  # alphabetical list by the name shown, so the list reads in order however
+  # deep a trait's part is. A part with no conclusions doesn't show.
   defp traits([], _species), do: []
 
   defp traits(conclusions, species) do
@@ -270,7 +271,10 @@ defmodule Oaks.Entries do
     for node <- Vocabulary.tree(),
         rows = trait_rows(node, node.part.name, by_character, terms, parents),
         rows != [],
-        do: %{part: capitalize(node.part.name), rows: rows}
+        do: %{
+          part: capitalize(node.part.name),
+          rows: Enum.sort_by(rows, &String.downcase(&1.name))
+        }
   end
 
   defp trait_rows(node, root, by_character, terms, parents) do

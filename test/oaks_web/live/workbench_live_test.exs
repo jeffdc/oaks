@@ -600,8 +600,7 @@ defmodule OaksWeb.WorkbenchLiveTest do
         character_fixture(
           key: "leaf.lower-surface.vestiture",
           label: "lower surface: vestiture",
-          part_id: lower,
-          position: 1
+          part_id: lower
         )
 
       jeff =

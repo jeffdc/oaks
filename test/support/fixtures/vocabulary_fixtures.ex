@@ -25,8 +25,8 @@ defmodule Oaks.VocabularyFixtures do
   end
 
   @doc """
-  Creates a character. Defaults: a unique key and label, position 0, and a
-  new part and property unless `part_id` and `property_id` are given.
+  Creates a character. Defaults: a unique key and label, and a new part
+  and property unless `part_id` and `property_id` are given.
   """
   @spec character_fixture(map() | keyword()) :: Character.t()
   def character_fixture(attrs \\ %{}) do
@@ -36,7 +36,6 @@ defmodule Oaks.VocabularyFixtures do
     defaults = %{
       key: "character-#{n}",
       label: "character #{n}",
-      position: 0,
       part_id: Map.get_lazy(attrs, :part_id, fn -> part_fixture().id end),
       property_id: Map.get_lazy(attrs, :property_id, fn -> property_fixture().id end)
     }
