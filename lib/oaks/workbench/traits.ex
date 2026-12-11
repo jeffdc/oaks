@@ -139,10 +139,14 @@ defmodule Oaks.Workbench.Traits do
   @doc """
   Citations as chips, from what the workspace has loaded: a conclusion's
   or a section's (a taxon's workspace has no claims, so a claim it cites
-  is named by id).
+  is named by id), alphabetically by label.
   """
   @spec citation_chips(map(), [Citation.t()]) :: [chip()]
-  def citation_chips(workspace, citations), do: Enum.map(citations, &chip(workspace, &1))
+  def citation_chips(workspace, citations) do
+    citations
+    |> Enum.map(&chip(workspace, &1))
+    |> Enum.sort_by(&{String.downcase(&1.label), &1.id})
+  end
 
   defp chip(workspace, %Citation{cited_claim_id: id} = c) when not is_nil(id) do
     case Enum.find(Map.get(workspace, :claims, []), &(&1.claim.id == id)) do

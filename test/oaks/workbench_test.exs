@@ -306,6 +306,19 @@ defmodule Oaks.WorkbenchTest do
       assert Workbench.lookup("saucer glossy", {:species, here}).sources_say.items == []
     end
 
+    test "what sources say lists by species name, not in the order the species were added",
+         %{n: n} do
+      word = "zigzagged#{n}"
+      later = species_fixture(scientific_name: "zz#{n}")
+      earlier = species_fixture(scientific_name: "aa#{n}")
+      species_source_fixture(later, source_fixture(), leaves: word)
+      species_source_fixture(earlier, source_fixture(), leaves: word)
+
+      names = Enum.map(Workbench.lookup(word, :all).sources_say.items, & &1.species)
+
+      assert names == [earlier.scientific_name, later.scientific_name]
+    end
+
     test "% and _ match themselves", %{here: here, there: there} do
       percent = Enum.map(Workbench.lookup("50%", :all).sources_say.items, & &1.species)
       assert here.scientific_name in percent

@@ -130,10 +130,16 @@ defmodule Oaks.Vocabulary do
   def get_term(nil), do: nil
   def get_term(id), do: Repo.get(Term, id)
 
-  @doc "A property's terms, in order."
+  @doc """
+  A property's terms, alphabetically (ignoring case): a fixed rule, so a
+  term is where Jeff looks for it whatever order the terms were added in.
+  """
   @spec list_terms(integer()) :: [Term.t()]
   def list_terms(property_id) do
-    from(t in Term, where: t.property_id == ^property_id, order_by: [asc: t.position, asc: t.id])
+    from(t in Term,
+      where: t.property_id == ^property_id,
+      order_by: [asc: fragment("lower(?)", t.name), asc: t.id]
+    )
     |> Repo.all()
   end
 

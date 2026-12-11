@@ -67,7 +67,7 @@ defmodule Oaks.Workbench.TraitsTest do
     assert [early.id, late.id, undated.id] == Enum.map(over.material, & &1.material.id)
   end
 
-  test "the editor's chips name what each citation cites; the delete warning counts and names",
+  test "the editor's chips, alphabetical by label, name what each citation cites; the delete warning counts and names",
        ctx do
     conclusion = conclusion_fixture(species_id: ctx.species.id, character_id: ctx.character.id)
     book = claim_fixture(species_id: ctx.species.id, character_id: character_fixture().id)
@@ -82,10 +82,11 @@ defmodule Oaks.Workbench.TraitsTest do
 
     assert editor.target == "claim:#{conclusion.id}"
 
+    # The claim's chip is labelled by its source, "Source …".
     assert [
-             %{kind: :claim, text: "value" <> _},
              %{kind: :material, label: "c99", text: "Lobes"},
-             %{kind: :observation, url: "https://www.inaturalist.org/observations/77"}
+             %{kind: :observation, url: "https://www.inaturalist.org/observations/77"},
+             %{kind: :claim, text: "value" <> _}
            ] = editor.citations
 
     assert %{values: 0, citations: 3, cited_by: []} = Traits.delete_warning(ws, conclusion.id)
@@ -107,5 +108,29 @@ defmodule Oaks.Workbench.TraitsTest do
 
     assert %{observation: 31, claims: [], material: []} =
              Workbench.cite_lookup(ws, "https://www.inaturalist.org/observations/31")
+  end
+
+  test "cite_lookup lists claims by trait in the navigator's order, then by source", ctx do
+    apex = character_fixture(key: "leaf.apex", label: "apex", part_id: ctx.character.part_id)
+    zed = source_fixture(name: "Zed flora")
+    abe = source_fixture(name: "Abe flora")
+
+    # Made in the opposite order to the one they list in.
+    for {character, source} <- [{ctx.character, zed}, {ctx.character, abe}, {apex, zed}] do
+      claim_fixture(
+        species_id: ctx.species.id,
+        character_id: character.id,
+        source_id: source.id,
+        value_as_written: "pointed"
+      )
+    end
+
+    ws = Workbench.species_workspace(ctx.species.scientific_name)
+
+    assert [{"leaf.apex", "Zed flora"}, {"leaf.lobes", "Abe flora"}, {"leaf.lobes", "Zed flora"}] ==
+             Enum.map(
+               Workbench.cite_lookup(ws, "pointed").claims,
+               &{elem(&1.place, 1), &1.source.name}
+             )
   end
 end

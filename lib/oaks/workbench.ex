@@ -1190,19 +1190,28 @@ defmodule Oaks.Workbench do
               into: %{},
               do: {row.item.id, row}
 
-        for claim <- claims, row = claim.character_id && rows[claim.character_id] do
-          %{
-            type: :claim,
-            species: Map.get(names, claim.species_id),
-            source: Map.fetch!(sources, claim.source_id),
-            claim: claim,
-            label: trait_label(row),
-            text: claim.value_as_written,
-            place: {:character, row.key}
-          }
-        end
+        hits =
+          for claim <- claims, row = claim.character_id && rows[claim.character_id] do
+            %{
+              type: :claim,
+              species: Map.get(names, claim.species_id),
+              source: Map.fetch!(sources, claim.source_id),
+              claim: claim,
+              label: trait_label(row),
+              text: claim.value_as_written,
+              place: {:character, row.key}
+            }
+          end
+
+        by_species(hits)
     end
   end
+
+  # Hits by species name: the searches order them by species id, which is
+  # only the order the species were added in. The sort keeps each species'
+  # own hits in the order they came, and puts a taxon's (no species) last.
+  defp by_species(hits),
+    do: Enum.sort_by(hits, &{is_nil(&1.species), String.downcase(&1.species || "")})
 
   defp description_hits(words, ids, names, outline) do
     words
@@ -1217,6 +1226,7 @@ defmodule Oaks.Workbench do
         place: hit.field |> Fields.places() |> home(outline)
       }
     end)
+    |> by_species()
   end
 
   defp material_hits(_scope, [], _species, _taxa), do: []
@@ -1255,6 +1265,7 @@ defmodule Oaks.Workbench do
         text: section.text
       }
     end
+    |> by_species()
   end
 
   # The species and taxa a scope covers, as material and section searches
@@ -1297,7 +1308,7 @@ defmodule Oaks.Workbench do
   then the sources' claims whose character, value, words or source name
   do, then
   Jeff's material whose text does. Each list shows its first
-  #{@max_shown}. A taxon's workspace has material only. Claims and
+  #{@max_shown}; claims by trait in the navigator's order, then by source. A taxon's workspace has material only. Claims and
   material cite whole; a passage is cited by selecting it on its card.
   """
   @spec cite_lookup(map(), String.t(), :conclusion | :section) :: %{
@@ -1308,8 +1319,20 @@ defmodule Oaks.Workbench do
         }
   def cite_lookup(workspace, query, into \\ :conclusion) do
     words = String.split(query)
-    {own, others} = workspace |> Map.get(:claims, []) |> Enum.split_with(&oak_compendium?/1)
-    titles = Map.new(Map.get(workspace, :outline, []), &{{&1.type, &1.key}, row_title(&1)})
+    outline = Map.get(workspace, :outline, [])
+    titles = Map.new(outline, &{{&1.type, &1.key}, row_title(&1)})
+
+    # By trait in the navigator's order, then by source, before the first
+    # few are taken: not in the order the claims were made.
+    rank = outline |> Enum.with_index() |> Map.new(fn {row, i} -> {{row.type, row.key}, i} end)
+
+    {own, others} =
+      workspace
+      |> Map.get(:claims, [])
+      |> Enum.sort_by(
+        &{Map.get(rank, &1.place, length(outline)), String.downcase(&1.source.name)}
+      )
+      |> Enum.split_with(&oak_compendium?/1)
 
     %{
       observation: observation_id(query),

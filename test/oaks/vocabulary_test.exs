@@ -290,6 +290,16 @@ defmodule Oaks.VocabularyTest do
       assert {:error, :unauthorized} = Vocabulary.add_term(nil, property.id, "hairy")
     end
 
+    test "list_terms/1 lists a property's terms alphabetically, ignoring case and the order added" do
+      property = property_fixture()
+
+      for {name, i} <- Enum.with_index(["tawny", "Brown", "green", "black"]),
+          do: term_fixture(property_id: property.id, name: name, position: i)
+
+      assert ["black", "Brown", "green", "tawny"] ==
+               Enum.map(Vocabulary.list_terms(property.id), & &1.name)
+    end
+
     test "match_names/2 finds every word anywhere, the equal one first, then by start" do
       names = [
         "acidic soil",

@@ -50,7 +50,7 @@ def read_vocabulary(con):
     terms = {}
     for r in con.execute("select id, property_id, name, definition, broader_id, position from terms"):
         terms[r["id"]] = dict(r)
-    for t in sorted(terms.values(), key=lambda t: (properties[t["property_id"]]["name"], t["position"], t["name"])):
+    for t in sorted(terms.values(), key=lambda t: (properties[t["property_id"]]["name"], t["name"].lower())):
         broader = terms.get(t["broader_id"])
         out["terms"].append(
             {"property": properties[t["property_id"]]["name"], "name": t["name"], "definition": t["definition"],
