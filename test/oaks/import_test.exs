@@ -788,15 +788,13 @@ defmodule Oaks.ImportTest do
             "key" => "leaf#{n}.lower-surface.domatia",
             "part_id" => %{"$ref" => "lower"},
             "property_id" => %{"$ref" => "presence"},
-            "label" => "lower surface: domatia",
-            "position" => 0
+            "label" => "lower surface: domatia"
           },
           %{
             "key" => "leaf#{n}.length",
             "part_id" => %{"$ref" => "leaf"},
             "property_id" => %{"$ref" => "length"},
-            "label" => "leaf length",
-            "position" => 0
+            "label" => "leaf length"
           }
         ],
         "terms" => [
@@ -960,7 +958,6 @@ defmodule Oaks.ImportTest do
           "part_id" => part.id,
           "property_id" => property.id,
           "label" => key,
-          "position" => 0,
           "unit" => unit
         }
       end
@@ -971,6 +968,25 @@ defmodule Oaks.ImportTest do
       body = %{"characters" => [character.("bud-color-#{n}", color, "mm")]}
 
       assert [%{table: "characters", field: "unit", message: "is only for a measure"}] =
+               errors(body)
+    end
+
+    test "a character has no position: its part's characters are listed by label" do
+      part = part_fixture()
+
+      body = %{
+        "characters" => [
+          %{
+            "key" => "positioned-#{System.unique_integer([:positive])}",
+            "part_id" => part.id,
+            "property_id" => property_fixture().id,
+            "label" => "positioned",
+            "position" => 0
+          }
+        ]
+      }
+
+      assert [%{table: "characters", field: "position", message: "is not a field of characters"}] =
                errors(body)
     end
 

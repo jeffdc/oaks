@@ -56,8 +56,8 @@ def snapshot():
         "parts": [{"key": k, "name": k.split(".")[-1], "parent": p, "position": 0} for k, p in parts],
         "properties": [{"name": n, "kind": k, "unit": u, "definition": None, "advanced": False} for n, k, u in props],
         "characters": [
-            {"key": k, "label": k, "part": p, "property": pr, "position": i, "unit": u}
-            for i, (k, p, pr, u) in enumerate(chars)
+            {"key": k, "label": k, "part": p, "property": pr, "unit": u}
+            for k, p, pr, u in chars
         ],
         "terms": [
             {"property": p, "name": t, "definition": None, "broader": None, "position": i}

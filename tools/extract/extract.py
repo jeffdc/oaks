@@ -19,6 +19,7 @@ Python 3.12, standard library only; no network.
 """
 import argparse
 import json
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -107,9 +108,10 @@ def cmd_characters(args):
     by_part = {}
     for c in vocab.characters.values():
         by_part.setdefault(c["part"], []).append(c)
-    for part in sorted(by_part, key=lambda k: [vocab.parts[k]["position"] for k in _lineage(vocab, k)]):
+    for part in sorted(by_part, key=lambda k: _part_order(vocab, k)):
         print(f"\n{part}")
-        for c in sorted(by_part[part], key=lambda c: c["position"]):
+        name = vocab.parts[part]["name"]
+        for c in sorted(by_part[part], key=lambda c: (_character_order(c["label"], name), c["key"])):
             kind = c["property_kind"]
             if kind in ("categorical", "presence"):
                 terms = ", ".join(sorted(vocab.terms.get(c["property"], {})))
@@ -126,6 +128,20 @@ def cmd_characters(args):
 def _lineage(vocab, key):
     chain = [key] + vocab.ancestors(key)
     return list(reversed(chain))
+
+
+# The app's order (Oaks.Vocabulary.tree/0): root parts by position, the
+# parts under them by name, depth first.
+def _part_order(vocab, key):
+    root, *rest = _lineage(vocab, key)
+    return (vocab.parts[root]["position"], [vocab.parts[k]["name"].lower() for k in rest])
+
+
+# A part's characters by label, the part's name and the colons and spaces
+# after it dropped from the front, as the app sorts them
+# (Oaks.Vocabulary.character_sort_key/2).
+def _character_order(label, part_name):
+    return re.sub("^" + re.escape(part_name.lower()) + r"(?:[:\s]+|$)", "", label.lower())
 
 
 def cmd_todo(args):

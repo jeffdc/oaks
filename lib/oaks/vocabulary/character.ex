@@ -1,14 +1,14 @@
 defmodule Oaks.Vocabulary.Character do
   @moduledoc """
   A part × property pair that makes sense ("leaf lower surface:
-  vestiture"), with its own label and order: the slot a claim fills.
+  vestiture"), with its own label: the slot a claim fills. A part's
+  characters are listed by label (`Oaks.Vocabulary.character_sort_key/2`).
 
   Unique by `key` and by label on its part, but not by part × property: cup
-  outer and inner vestiture share both. `position` orders it among its
-  part's characters, from 0. `unit`, when set, overrides the property's
-  (bud length in mm where length is in cm); it is only for a measure, which
-  `Oaks.Vocabulary.validate_character/1` checks, since the kind is on the
-  property.
+  outer and inner vestiture share both. `unit`, when set, overrides the
+  property's (bud length in mm where length is in cm); it is only for a
+  measure, which `Oaks.Vocabulary.validate_character/1` checks, since the
+  kind is on the property.
   """
   use Ecto.Schema
   import Ecto.Changeset
@@ -22,14 +22,12 @@ defmodule Oaks.Vocabulary.Character do
           part_id: integer() | nil,
           property_id: integer() | nil,
           label: String.t() | nil,
-          position: integer() | nil,
           unit: String.t() | nil
         }
 
   schema "characters" do
     field :key, :string
     field :label, :string
-    field :position, :integer
     field :unit, :string
 
     belongs_to :part, Part
@@ -39,10 +37,9 @@ defmodule Oaks.Vocabulary.Character do
   @spec changeset(t(), map()) :: Ecto.Changeset.t()
   def changeset(character, attrs) do
     character
-    |> cast(attrs, [:key, :part_id, :property_id, :label, :position, :unit])
+    |> cast(attrs, [:key, :part_id, :property_id, :label, :unit])
     |> trim_strings()
-    |> validate_required([:key, :part_id, :property_id, :label, :position])
-    |> validate_number(:position, greater_than_or_equal_to: 0)
+    |> validate_required([:key, :part_id, :property_id, :label])
     |> Key.validate()
     |> foreign_key_constraint(:part_id)
     |> foreign_key_constraint(:property_id)

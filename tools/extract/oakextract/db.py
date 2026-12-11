@@ -42,10 +42,10 @@ def read_vocabulary(con):
             {"name": p["name"], "kind": p["kind"], "unit": p["unit"], "definition": p["definition"],
              "advanced": bool(p["advanced"])}
         )
-    for r in con.execute("select key, label, part_id, property_id, position, unit from characters order by key"):
+    for r in con.execute("select key, label, part_id, property_id, unit from characters order by key"):
         out["characters"].append(
             {"key": r["key"], "label": r["label"], "part": parts[r["part_id"]]["key"],
-             "property": properties[r["property_id"]]["name"], "position": r["position"], "unit": r["unit"]}
+             "property": properties[r["property_id"]]["name"], "unit": r["unit"]}
         )
     terms = {}
     for r in con.execute("select id, property_id, name, definition, broader_id, position from terms"):

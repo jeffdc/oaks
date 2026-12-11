@@ -33,7 +33,6 @@ defmodule Oaks.VocabularyTest do
                Vocabulary.create_character(%{
                  key: "Bad Key",
                  label: "x",
-                 position: 0,
                  part_id: part_fixture().id,
                  property_id: property_fixture().id
                })
@@ -67,7 +66,6 @@ defmodule Oaks.VocabularyTest do
                Vocabulary.create_character(%{
                  key: character.key,
                  label: "other",
-                 position: 0,
                  part_id: character.part_id,
                  property_id: character.property_id
                })
@@ -165,8 +163,7 @@ defmodule Oaks.VocabularyTest do
                  key: "dup-#{System.unique_integer([:positive])}",
                  part_id: part.id,
                  property_id: property_fixture().id,
-                 label: "cup outer vestiture",
-                 position: 2
+                 label: "cup outer vestiture"
                })
 
       assert %{label: ["is already a character of this part"]} = errors_on(changeset)
@@ -189,7 +186,6 @@ defmodule Oaks.VocabularyTest do
                  Vocabulary.create_character(%{
                    key: "unit-#{System.unique_integer([:positive])}",
                    label: "x",
-                   position: 0,
                    part_id: part_fixture().id,
                    property_id: property_fixture(kind: kind).id,
                    unit: "mm"
@@ -495,8 +491,9 @@ defmodule Oaks.VocabularyTest do
       assert {"can't be changed once set", _} = changeset.errors[:key]
     end
 
-    test "add_character/3 derives the key from the label, after the part's others", ctx do
-      character_fixture(part_id: ctx.part.id, position: 4)
+    test "add_character/3 derives the key from the label, in its alphabetical place", ctx do
+      zest = character_fixture(part_id: ctx.part.id, label: "zest")
+      apex = character_fixture(part_id: ctx.part.id, label: "apex")
 
       assert {:ok, character} =
                Vocabulary.add_character(ctx.scope, ctx.part, %{
@@ -506,23 +503,22 @@ defmodule Oaks.VocabularyTest do
                })
 
       assert character.key == "#{ctx.part.key}.inner-bark-colour"
-      assert character.position == 5
       assert character.part_id == ctx.part.id
 
-      assert {:ok, %{position: 0}} =
-               Vocabulary.add_character(ctx.scope, part_fixture(), %{
-                 property_id: ctx.property.id,
-                 label: "first"
-               })
+      node = Enum.find(Vocabulary.tree(), &(&1.part.id == ctx.part.id))
+      assert Enum.map(node.characters, & &1.id) == [apex.id, character.id, zest.id]
     end
 
-    test "add_part/3 keys a sub-part by its parent and name, after the parent's others", ctx do
-      part_fixture(parent_id: ctx.part.id, position: 2)
+    test "add_part/3 keys a sub-part by its parent and name, in its alphabetical place", ctx do
+      zone = part_fixture(name: "zone", parent_id: ctx.part.id, position: 2)
 
       assert {:ok, part} = Vocabulary.add_part(ctx.scope, ctx.part, " Upper surface ")
       assert %{name: "Upper surface", position: 3} = part
       assert part.key == "#{ctx.part.key}.upper-surface"
       assert part.parent_id == ctx.part.id
+
+      node = Enum.find(Vocabulary.tree(), &(&1.part.id == ctx.part.id))
+      assert Enum.map(node.children, & &1.part.id) == [part.id, zone.id]
 
       assert {:error, %{errors: [name: _]}} =
                Vocabulary.add_part(ctx.scope, ctx.part, "Upper surface")
@@ -626,24 +622,45 @@ defmodule Oaks.VocabularyTest do
   end
 
   describe "tree/0" do
-    test "orders parts and characters by position, with properties" do
+    test "orders root parts by position and sub-parts by name, with properties" do
       n = System.unique_integer([:positive])
-      second = part_fixture(name: "second #{n}", position: 1_000_001)
-      first = part_fixture(name: "first #{n}", position: 1_000_000)
-      later_child = part_fixture(name: "later", parent_id: first.id, position: 1)
-      earlier_child = part_fixture(name: "earlier", parent_id: first.id, position: 0)
-
-      b = character_fixture(part_id: earlier_child.id, position: 1)
-      a = character_fixture(part_id: earlier_child.id, position: 0)
+      second = part_fixture(name: "a second #{n}", position: 1_000_001)
+      first = part_fixture(name: "z first #{n}", position: 1_000_000)
+      zebra = part_fixture(name: "Zebra", parent_id: first.id, position: 0)
+      apple = part_fixture(name: "apple", parent_id: first.id, position: 2)
+      mango = part_fixture(name: "mango", parent_id: first.id, position: 1)
 
       roots = Vocabulary.tree()
       mine = Enum.filter(roots, &(&1.part.id in [first.id, second.id]))
 
       assert Enum.map(mine, & &1.part.id) == [first.id, second.id]
-      assert [%{children: [child, _]}, %{children: []}] = mine
-      assert Enum.map(hd(mine).children, & &1.part.id) == [earlier_child.id, later_child.id]
-      assert Enum.map(child.characters, & &1.id) == [a.id, b.id]
-      assert %Property{} = hd(child.characters).property
+      assert [%{children: children}, %{children: []}] = mine
+      assert Enum.map(children, & &1.part.id) == [apple.id, mango.id, zebra.id]
+
+      character = character_fixture(part_id: apple.id)
+
+      [%{children: [%{characters: [found]} | _]}] =
+        Enum.filter(Vocabulary.tree(), &(&1.part.id == first.id))
+
+      assert found.id == character.id
+      assert %Property{} = found.property
+    end
+
+    test "orders a part's characters by label, without the part's name in front" do
+      leaf = part_fixture()
+      surface = part_fixture(name: "lower surface", parent_id: leaf.id)
+
+      labelled = fn label -> character_fixture(part_id: surface.id, label: label).id end
+      sinus = labelled.("sinus depth")
+      prefixed_color = labelled.("lower surface: color")
+      hair = labelled.("Lower surface hair color")
+      awns = labelled.("awns per lower surface")
+      color = labelled.("color")
+
+      [%{children: [node]}] = Enum.filter(Vocabulary.tree(), &(&1.part.id == leaf.id))
+
+      # "color" and "lower surface: color" sort alike, so by id.
+      assert Enum.map(node.characters, & &1.id) == [awns, prefixed_color, color, hair, sinus]
     end
   end
 

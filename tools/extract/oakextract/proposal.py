@@ -139,8 +139,6 @@ def build(run, name):
     positions = defaultdict(int)
     for p in vocab.snapshot["parts"]:
         positions[("part", p.get("parent"))] = max(positions[("part", p.get("parent"))], p["position"] + 1)
-    for c in vocab.snapshot["characters"]:
-        positions[("character", c["part"])] = max(positions[("character", c["part"])], c["position"] + 1)
     for t in vocab.snapshot["terms"]:
         positions[("term", t["property"])] = max(positions[("term", t["property"])], t["position"] + 1)
 
@@ -212,8 +210,7 @@ def build(run, name):
                                 rec[k] = prop[k]
                         body["properties"].append(rec)
                 rec = {"$ref": ref(ckey), "key": key, "part_id": part_id(ch["part"]),
-                       "property_id": prop_id(ch["property"]), "label": ch["label"],
-                       "position": next_position("character", ch["part"])}
+                       "property_id": prop_id(ch["property"]), "label": ch["label"]}
                 if ch.get("unit"):
                     rec["unit"] = ch["unit"]
                 body["characters"].append(rec)

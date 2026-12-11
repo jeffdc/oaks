@@ -25,8 +25,8 @@ defmodule Oaks.Workbench.WritingTest do
     oak_compendium_fixture()
     leaf = part_fixture(key: "leaf", name: "leaf", position: 0)
     bark = part_fixture(key: "bark", name: "bark", position: 1)
-    shape = character_fixture(key: "leaf.shape", label: "shape", part_id: leaf.id, position: 0)
-    lobes = character_fixture(key: "leaf.lobes", label: "lobes", part_id: leaf.id, position: 1)
+    shape = character_fixture(key: "leaf.shape", label: "shape", part_id: leaf.id)
+    lobes = character_fixture(key: "leaf.lobes", label: "lobes", part_id: leaf.id)
     color = character_fixture(key: "bark.color", label: "color", part_id: bark.id)
     character_fixture(key: "bark.texture", label: "texture", part_id: bark.id)
     species = species_fixture()
@@ -61,8 +61,8 @@ defmodule Oaks.Workbench.WritingTest do
 
       sheet = Writing.fact_sheet(workspace(ctx))
 
-      assert Enum.map(sheet.rows, & &1.key) == ~w(leaf.shape leaf.lobes bark.color)
-      assert [shape, lobes, _color] = sheet.rows
+      assert Enum.map(sheet.rows, & &1.key) == ~w(leaf.lobes leaf.shape bark.color)
+      assert [lobes, shape, _color] = sheet.rows
       assert shape.conclusion.claim.id == conclusion.id
       assert [_] = shape.sources
       assert lobes.conclusion == nil
@@ -101,7 +101,7 @@ defmodule Oaks.Workbench.WritingTest do
     setup ctx do
       plant = part_fixture(key: "plant", name: "plant", position: 2)
       fall = character_fixture(key: "plant.fall-color", label: "fall color", part_id: plant.id)
-      character_fixture(key: "plant.height", label: "height", part_id: plant.id, position: 1)
+      character_fixture(key: "plant.height", label: "height", part_id: plant.id)
 
       conclusion_fixture(species_id: ctx.species.id, character_id: ctx.shape.id)
 
@@ -120,8 +120,8 @@ defmodule Oaks.Workbench.WritingTest do
       sheet = Writing.fact_sheet(workspace(ctx), "leaves")
 
       assert sheet.kind.key == "leaves"
-      assert Enum.map(sheet.rows, & &1.key) == ~w(leaf.shape leaf.lobes plant.fall-color)
-      assert [%{empty: false}, %{empty: true, conclusion: nil, sources: []}, _fall] = sheet.rows
+      assert Enum.map(sheet.rows, & &1.key) == ~w(leaf.lobes leaf.shape plant.fall-color)
+      assert [%{empty: true, conclusion: nil, sources: []}, %{empty: false}, _fall] = sheet.rows
       assert sheet.empty == 1
     end
 
@@ -161,7 +161,7 @@ defmodule Oaks.Workbench.WritingTest do
       plant = part_fixture(key: "plant", name: "plant", position: 2)
       fall = character_fixture(key: "plant.fall-color", label: "fall color", part_id: plant.id)
       leaf = Oaks.Vocabulary.get_part_by_key("leaf")
-      apex = character_fixture(key: "leaf.apex", label: "apex", part_id: leaf.id, position: 2)
+      apex = character_fixture(key: "leaf.apex", label: "apex", part_id: leaf.id)
 
       valued = fn character, name ->
         conclusion = conclusion_fixture(species_id: ctx.species.id, character_id: character.id)
@@ -189,12 +189,12 @@ defmodule Oaks.Workbench.WritingTest do
       draft = Writing.draft(ws, "leaves")
 
       assert Enum.map(draft, & &1.line) == [
-               "Shape obovate.",
                "Lobes deeply lobed.",
+               "Shape obovate.",
                "Fall color red."
              ]
 
-      assert Enum.map(draft, & &1.claim_id) == [shape.id, lobes.id, fall_color.id]
+      assert Enum.map(draft, & &1.claim_id) == [lobes.id, shape.id, fall_color.id]
       assert [%{line: "Color gray."}] = Writing.draft(ws, "bark")
 
       for kind <- ~w(notes range overview buds), do: assert(Writing.draft(ws, kind) == [])

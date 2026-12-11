@@ -164,7 +164,7 @@ defmodule OaksWeb.Workbench.VocabularyEditorTest do
       })
       |> render_submit()
 
-      assert %{label: "taste", position: 1} = Vocabulary.get_character_by_key(key)
+      assert %{label: "taste"} = Vocabulary.get_character_by_key(key)
       assert has_element?(view, "#navigator", "taste")
       assert has_element?(view, "#new-character-label[value='']")
     end

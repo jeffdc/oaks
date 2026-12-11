@@ -3,7 +3,8 @@ defmodule Oaks.Vocabulary.Part do
   A place on the plant, in a tree: leaf › lower surface; acorn › cup ›
   scales. A part's name is unique under its parent (root parts included),
   not across the tree: `scales` is under both bud and cup. `position` orders
-  a part among its siblings, from 0.
+  the root parts, from 0, in a reading order (plant, bark, branch, …); a
+  sub-part has one too, but sub-parts are listed by name.
   """
   use Ecto.Schema
   import Ecto.Changeset

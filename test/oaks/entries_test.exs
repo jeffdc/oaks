@@ -206,13 +206,8 @@ defmodule Oaks.EntriesTest do
       species = species_fixture()
       species_source_fixture(species, ctx.oc, is_preferred: true)
 
-      character = fn part, label, position, property ->
-        character_fixture(
-          part_id: part.id,
-          label: label,
-          position: position,
-          property_id: property.id
-        )
+      character = fn part, label, property ->
+        character_fixture(part_id: part.id, label: label, property_id: property.id)
       end
 
       %{
@@ -220,12 +215,12 @@ defmodule Oaks.EntriesTest do
         plant: plant,
         leaf: leaf,
         bud: bud,
-        length: character.(leaf, "leaf length", 0, measure),
-        shape: character.(leaf, "shape", 1, color),
-        domatia: character.(surface, "lower surface: domatia", 0, color),
-        leaf_only: character.(leaf, "leaf", 2, color),
-        bud_color: character.(bud, "bud color", 0, color),
-        habit: character.(plant, "growth form", 0, color),
+        length: character.(leaf, "leaf length", measure),
+        shape: character.(leaf, "shape", color),
+        domatia: character.(surface, "lower surface: domatia", color),
+        leaf_only: character.(leaf, "leaf", color),
+        bud_color: character.(bud, "bud color", color),
+        habit: character.(plant, "growth form", color),
         color: color
       }
     end
@@ -242,7 +237,7 @@ defmodule Oaks.EntriesTest do
 
     defp traits(ctx), do: entry(Entries.for_species(full(ctx.species))).traits
 
-    test "by root part in part order, nested parts and characters by position", ctx do
+    test "by root part in part order, each part's rows alphabetical by the name shown", ctx do
       [obovate, lobed] =
         for name <- ~w(obovate lobed), do: term_fixture(property_id: ctx.color.id, name: name)
 
@@ -267,12 +262,14 @@ defmodule Oaks.EntriesTest do
                %{part: "Leaf", rows: rows}
              ] = traits(ctx)
 
-      assert Enum.map(rows, & &1.name) == ["Length", "Shape", "Leaf", "Lower surface: domatia"]
+      # The sub-part's row falls among the root part's own, by name.
+      assert Enum.map(rows, & &1.name) == ["Leaf", "Length", "Lower surface: domatia", "Shape"]
 
       assert [
+               %{values: [%{text: "lobed", tags: []}]},
                %{values: [%{text: "(2) 3–4 (5) cm", tags: []}]},
+               %{values: [%{text: "lobed", tags: []}]},
                %{values: [%{text: "obovate", tags: ["often"]}, %{text: "lobed", tags: []}]}
-               | _
              ] = rows
     end
 
@@ -301,8 +298,8 @@ defmodule Oaks.EntriesTest do
 
       assert [
                %{name: "Length", certainty: "unconfirmed", values: [%{text: "9 cm"}]},
-               %{name: "Shape", certainty: "tentative", note: "Hard to see.\nIn shade."},
-               %{name: "Lower surface: domatia", values: [], note: "Not diagnostic."}
+               %{name: "Lower surface: domatia", values: [], note: "Not diagnostic."},
+               %{name: "Shape", certainty: "tentative", note: "Hard to see.\nIn shade."}
              ] = rows
 
       # Another source's claims never show here.
