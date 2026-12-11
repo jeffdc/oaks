@@ -61,6 +61,108 @@ defmodule Oaks.Workbench.EditingTest do
     end
   end
 
+  describe "save_section_text/5" do
+    setup do
+      species = species_fixture()
+      section = section_fixture(species_id: species.id, text: "Leaves.")
+      shape = conclusion_fixture(species_id: species.id, character_id: character_fixture().id)
+      lobes = conclusion_fixture(species_id: species.id, character_id: character_fixture().id)
+      %{section: section, shape: shape, lobes: lobes}
+    end
+
+    defp cited_claims(section) do
+      %{claims: [], sections: [section.id]}
+      |> Citations.list_for()
+      |> Map.get({:section, section.id}, [])
+      |> Enum.map(& &1.cited_claim_id)
+      |> Enum.sort()
+    end
+
+    test "cites what the saved text holds, once, and returns it", ctx do
+      inserted = [
+        %{claim_id: ctx.shape.id, text: "shape obovate", draft: false},
+        %{claim_id: ctx.lobes.id, text: "lobes 5", draft: false}
+      ]
+
+      assert {:ok, {saved, [held]}} =
+               Editing.save_section_text(
+                 scope(),
+                 ctx.section.id,
+                 "Leaves.\r\nshape obovate",
+                 ctx.section.lock_version,
+                 inserted
+               )
+
+      assert held.claim_id == ctx.shape.id
+      assert %{text: "Leaves.\nshape obovate", agent_text: false} = saved
+      assert cited_claims(ctx.section) == [ctx.shape.id]
+
+      # Saved again, the claim already cited isn't cited twice.
+      assert {:ok, {saved, [_]}} =
+               Editing.save_section_text(
+                 scope(),
+                 ctx.section.id,
+                 "shape obovate.",
+                 saved.lock_version,
+                 inserted
+               )
+
+      assert cited_claims(ctx.section) == [ctx.shape.id]
+      assert saved.text == "shape obovate."
+    end
+
+    test "a draft's lines held flag the section agent text; none held, nothing", ctx do
+      drafted = [
+        %{claim_id: ctx.shape.id, text: "Shape obovate.", draft: true},
+        %{claim_id: ctx.lobes.id, text: "Lobes 5.", draft: true}
+      ]
+
+      assert {:ok, {saved, []}} =
+               Editing.save_section_text(scope(), ctx.section.id, "Rewritten.", 1, drafted)
+
+      assert cited_claims(ctx.section) == []
+      refute saved.agent_text
+
+      assert {:ok, {saved, [_]}} =
+               Editing.save_section_text(
+                 scope(),
+                 ctx.section.id,
+                 "Lobes 5.",
+                 saved.lock_version,
+                 drafted
+               )
+
+      assert saved.agent_text
+      assert cited_claims(ctx.section) == [ctx.lobes.id]
+    end
+
+    test "a stale save, or one refused, cites nothing", ctx do
+      inserted = [%{claim_id: ctx.shape.id, text: "shape obovate", draft: true}]
+
+      {:ok, _saved} = Sections.update_text(scope(), ctx.section.id, "From another tab.", 1)
+
+      assert {:error, :stale} =
+               Editing.save_section_text(scope(), ctx.section.id, "shape obovate", 1, inserted)
+
+      assert {:error, :unauthorized} =
+               Editing.save_section_text(nil, ctx.section.id, "shape obovate", 2, inserted)
+
+      assert {:error, %Ecto.Changeset{}} =
+               Editing.save_section_text(
+                 scope(),
+                 ctx.section.id,
+                 "shape obovate " <> String.duplicate("x", 20_000),
+                 2,
+                 inserted
+               )
+
+      assert cited_claims(ctx.section) == []
+
+      assert %{text: "From another tab.", agent_text: false} =
+               Sections.get_section(ctx.section.id)
+    end
+  end
+
   describe "use_claim/4" do
     setup do
       character = character_fixture()
