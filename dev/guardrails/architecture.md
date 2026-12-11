@@ -1,4 +1,4 @@
-Oak Compendium's rules are in `docs/architecture/README.md`, under Rules; docs/COMPONENTS.md, DESIGN.md and AGENTS.md are their sources. These rules need judgement, so no check holds them yet (the first triage, in `docs/facts-expansion/architecture-groundwork.md`, section 5). For each, report violations beyond the exceptions it accepts, and say whether a check could now hold it.
+Oak Compendium's rules are in `docs/architecture/README.md`, under Rules; docs/COMPONENTS.md, DESIGN.md and AGENTS.md are their sources. These rules need judgement, so no check holds them yet. For each, report violations beyond the exceptions it accepts, and say whether a check could now hold it.
 
 1. **Contexts and their tables (S1, S2).** Has any module started reading or writing another context's tables, or the web layer reaching `Oaks.Repo` or `Ecto.Query`, beyond the exception S1 accepts? Is that exception still needed?
 2. **Raw SQL (D2).** Is there raw SQL beyond the exception D2 accepts, and does each use need it?

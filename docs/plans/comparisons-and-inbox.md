@@ -44,3 +44,5 @@ Done when a comment Jeff writes on iNat in the morning is in his inbox the next 
 
 - Whether the daily sync also brings in Jeff's observations' photos as candidate exemplars. Observation roles beyond exemplar photos (evidence, illustrating a character) wait until use shows they're needed.
 - The workbench index page's larger design pass; today's is a stopgap.
+
+A reader's suggestion for the public side: compare similar species side by side like the source compare page's table, as bplant.org does (https://bplant.org/compare/187-188), without a hand-made page per pair.

@@ -36,12 +36,12 @@ One field identifier's tested knowledge (5+ years, about 29,000 iNaturalist oak 
 - Two iNat workflows feed the database:
   - ID mode: pull in an observation, select the features that match (using the ID tool as needed), and produce a comment, at first a list of matching features with a link back to the taxon on the Compendium, which Jeff pastes into iNat with his ID. Bringing the comment back into the database is optional.
   - Capture mode: import a single comment Jeff wrote or found, or an exemplary observation. An imported observation can be a photo example on a taxon page, evidence for a fact, material for prose, and an illustration of a trait value.
-- Agents run in Claude Code outside the app: they read the API and submit packages through one audited import path. The app itself makes no LLM calls.
+- Agents run in Claude Code outside the app: they read the API and submit packages through one import path, dry run first. The app itself makes no LLM calls.
 
 ## Capabilities and Constraints
 
 - Phoenix LiveView on SQLite (Fly.io, Litestream). Staying on SQLite was confirmed in planning; gallformers' design is copied, not its Postgres-bound code.
-- Public JSON API is read-only. All writes are Jeff's, through the app, audited with history and undo.
+- Public JSON API is read-only. All writes are Jeff's, through the app or the import.
 - Planned identification tools: a trait filter (multi-access key) and a hybrid helper. Look-alike comparison and written keys were not chosen as primary tools.
 - Varieties and subspecies are real taxa with their own pages under their parent species.
 - Hybrids include named nothospecies, formula names ("agrifolia × parvula") and intersectional hybrids with no section, each linked to its parents.
