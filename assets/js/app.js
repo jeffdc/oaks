@@ -425,13 +425,22 @@ const Hooks = {
   // A workbench term or tag picker: the server filters its options as Jeff
   // types (the form's phx-change); arrows move the highlight, Enter (the
   // form's submit) or a click picks it, Esc or leaving the input closes it.
+  // Focusing or clicking the input, or ↓ while it is closed, opens it on
+  // what is typed: with nothing typed, a term picker lists all its terms.
   Picker: {
     mounted() {
       this.input = this.el.querySelector("[data-picker-input]")
       const push = (event, payload) => this.pushEvent(event, {picker: this.input.id, ...payload})
+      // Through the form's phx-change, which carries what the server needs
+      // to list the options (the picker's kind and target).
+      const open = () => this.input.dispatchEvent(new Event("input", {bubbles: true}))
+      const closed = () => this.input.getAttribute("aria-expanded") !== "true"
       this.input.addEventListener("keydown", (e) => {
         if (e.isComposing) return
-        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        if (e.key === "ArrowDown" && closed()) {
+          e.preventDefault()
+          open()
+        } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
           e.preventDefault()
           // With what is typed: the server drops a move made before it shows that.
           push("wb:pick_move", {by: e.key === "ArrowDown" ? 1 : -1, query: this.input.value})
@@ -443,7 +452,11 @@ const Hooks = {
         }
       })
       this.input.addEventListener("blur", () => push("wb:pick_close", {blur: true}))
-      this.input.addEventListener("focus", () => push("wb:pick_focus", {}))
+      this.input.addEventListener("focus", () => {
+        push("wb:pick_focus", {})
+        open()
+      })
+      this.input.addEventListener("click", () => closed() && open())
       // An option keeps the input focused, so picking it doesn't close it
       // first; its click (phx-click) sends the option itself.
       this.el.addEventListener("mousedown", (e) => {

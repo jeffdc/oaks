@@ -306,6 +306,44 @@ defmodule OaksWeb.Workbench.TraitEditorTest do
       assert has_element?(view, ~s|[role="option"]|, "hairy")
     end
 
+    test "an empty term picker lists all the terms not chosen; Enter picks only while open",
+         ctx do
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+      picker = "#term-picker-conclusion-leaf\\.vestiture"
+      input = "term-input-conclusion-leaf.vestiture"
+
+      view |> form(picker, %{"term" => ""}) |> render_change()
+      assert has_element?(view, ~s|[role="option"][aria-selected="true"]|, "glabrous")
+      assert has_element?(view, ~s|[role="option"]|, "hairy")
+      refute has_element?(view, ~s|[role="option"]|, "Add")
+
+      # Closed, Enter in the empty field picks nothing unseen.
+      render_hook(view, "wb:pick_close", %{"picker" => input})
+      view |> form(picker, %{"term" => ""}) |> render_submit()
+      assert conclusion(ctx, ctx.hairs) == nil
+
+      view |> form(picker, %{"term" => ""}) |> render_change()
+      render_hook(view, "wb:pick_move", %{"picker" => input, "by" => 1, "query" => ""})
+      view |> form(picker, %{"term" => ""}) |> render_submit()
+      assert [%{term_id: id}] = conclusion(ctx, ctx.hairs).values
+      assert id == ctx.hairy.id
+
+      # A chosen term isn't listed again.
+      view |> form(picker, %{"term" => ""}) |> render_change()
+      assert has_element?(view, ~s|[role="option"]|, "glabrous")
+      refute has_element?(view, ~s|[role="option"]|, "hairy")
+    end
+
+    test "an empty tag picker lists nothing", ctx do
+      claim = conclusion_fixture(species_id: ctx.species.id, character_id: ctx.hairs.id)
+      value = claim_value_fixture(claim_id: claim.id, kind: "term", term_id: ctx.glabrous.id)
+      {:ok, _} = Claims.add_tag(Oaks.AccountsFixtures.editor_scope_fixture(), value.id, "shade")
+      {:ok, view, _html} = open(ctx, "leaf.vestiture")
+
+      view |> form("#tag-picker-#{value.id}", %{"tag" => ""}) |> render_change()
+      refute has_element?(view, ~s|[role="listbox"]|)
+    end
+
     test "a new term is offered, never added by Enter, with the close ones to pick first", ctx do
       {:ok, view, _html} = open(ctx, "leaf.vestiture")
       picker = "#term-picker-conclusion-leaf\\.vestiture"
