@@ -939,7 +939,7 @@ defmodule OaksWeb.Workbench.Writing do
   # trait and value; with only sources' claims, unfold the row to pick one
   # (each has its own insert there).
   defp row_insert(%{row: %{conclusion: conclusion}} = assigns) when conclusion != nil do
-    assigns = assign(assigns, :text, View.insert_text(assigns.row.label, conclusion))
+    assigns = assign(assigns, :text, View.insert_text(conclusion))
 
     ~H"""
     <button
@@ -979,13 +979,13 @@ defmodule OaksWeb.Workbench.Writing do
   attr :pinned, :any, required: true
 
   # A claim's actions in the fact sheet: cite, insert its trait and value
-  # into the open section's text at the cursor (`insert_text/2`; none with
+  # into the open section's text at the cursor (`insert_text/1`; none with
   # no section open, or nothing to say yet), and pin.
   defp claim_actions(assigns) do
     assigns =
       assign(assigns,
         ref: "claim:#{assigns.item.claim.id}",
-        insert: assigns.into && View.insert_text(assigns.row.label, assigns.item)
+        insert: assigns.into && View.insert_text(assigns.item)
       )
 
     ~H"""

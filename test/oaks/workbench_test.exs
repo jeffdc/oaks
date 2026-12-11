@@ -51,18 +51,19 @@ defmodule Oaks.WorkbenchTest do
       assert Enum.sort(Fields.fields()) == Enum.sort(Sources.description_fields())
     end
 
-    test "puts each old field where the spec says" do
-      assert Fields.place(:leaves) == {:part, "leaf"}
-      assert Fields.place(:fruits) == {:part, "acorn"}
-      assert Fields.place(:buds) == {:part, "bud"}
-      assert Fields.place(:twigs) == {:part, "twig"}
-      assert Fields.place(:bark) == {:part, "bark"}
-      assert Fields.place(:flowers) == {:part, "flower"}
-      assert Fields.place(:growth_habit) == {:character, "plant.growth-form"}
-      assert Fields.place(:hardiness_habitat) == {:character, "plant.habitat"}
-      assert Fields.place(:range) == {:entry, "range"}
-      assert Fields.place(:miscellaneous) == {:entry, "notes"}
-      assert Fields.place(:url) == nil
+    test "puts each old field at the traits of the section kind it became" do
+      assert Fields.places(:leaves) == [{:part, "leaf"}, {:character, "plant.fall-color"}]
+      assert Fields.places(:fruits) == [{:part, "acorn"}]
+      assert Fields.places(:buds) == [{:part, "bud"}]
+      assert Fields.places(:twigs) == [{:part, "twig"}, {:part, "branch"}]
+      assert Fields.places(:bark) == [{:part, "bark"}]
+      assert Fields.places(:flowers) == [{:part, "flower"}]
+      assert {:character, "plant.height"} in Fields.places(:growth_habit)
+      assert {:character, "plant.growth-form"} in Fields.places(:growth_habit)
+      assert {:character, "plant.hardiness"} in Fields.places(:hardiness_habitat)
+      assert Fields.places(:range) == [{:entry, "range"}]
+      assert Fields.places(:miscellaneous) == [{:entry, "notes"}]
+      assert Fields.places(:url) == []
     end
   end
 
@@ -127,6 +128,20 @@ defmodule Oaks.WorkbenchTest do
                Workbench.context(ws, {:character, "plant.growth-form"}).descriptions
 
       assert length(Workbench.context(ws, {:part, "leaf.lower-surface"}).descriptions) == 2
+    end
+
+    test "a field shows at every character of its section kind, linked from the first",
+         %{species: species, plant: plant} do
+      character_fixture(key: "plant.height", label: "height", part_id: plant.id)
+      ws = Workbench.species_workspace(species.scientific_name)
+
+      assert [%{text: "A tree.", places: places}] =
+               Workbench.context(ws, {:character, "plant.height"}).descriptions
+
+      assert ws.markers["plant.height"] == :others
+      # The kind's part trunk isn't in the vocabulary.
+      assert hd(places) == {:part, "trunk"}
+      assert Workbench.home(places, ws.outline) == {:character, "plant.growth-form"}
     end
 
     test "the range and notes entries show those fields", %{species: species} do

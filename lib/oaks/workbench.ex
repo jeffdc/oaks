@@ -63,14 +63,14 @@ defmodule Oaks.Workbench do
 
   @typedoc """
   One source's description for one field: the row it is in, its source, the
-  field, its text and where it shows (`Fields.place/1`).
+  field, its text and where it shows (`Fields.places/1`).
   """
   @type description :: %{
           row: SpeciesSource.t(),
           source: Oaks.Sources.Source.t(),
           field: atom(),
           text: String.t(),
-          place: Fields.place()
+          places: [Fields.place()]
         }
 
   @typedoc """
@@ -363,7 +363,26 @@ defmodule Oaks.Workbench do
         field <- Fields.fields(),
         text = Map.get(row, field),
         is_binary(text) and String.trim(text) != "",
-        do: %{row: row, source: row.source, field: field, text: text, place: Fields.place(field)}
+        do: %{
+          row: row,
+          source: row.source,
+          field: field,
+          text: text,
+          places: Fields.places(field)
+        }
+  end
+
+  @doc """
+  The first of a field's places (`Fields.places/1`) the navigator has: an
+  entry, or a part or character in `outline`. Nil when it has none, as for
+  a kind whose only part isn't in the vocabulary yet.
+  """
+  @spec home([Fields.place()], [outline_row()]) :: Fields.place() | nil
+  def home(places, outline) do
+    Enum.find(places, fn
+      {:entry, _entry} -> true
+      {type, key} -> Enum.any?(outline, &(&1.type == type and &1.key == key))
+    end)
   end
 
   @doc """
@@ -431,7 +450,7 @@ defmodule Oaks.Workbench do
   # only other sources do, or a description field is placed at it; :none
   # otherwise.
   defp markers(outline, descriptions, claims) do
-    described = MapSet.new(descriptions, & &1.place)
+    described = descriptions |> Enum.flat_map(& &1.places) |> MapSet.new()
     {mine, others} = Enum.split_with(claims, &(&1.source.kind == "oak_compendium"))
     mine = MapSet.new(mine, & &1.place)
     others = MapSet.new(others, & &1.place)
@@ -669,7 +688,7 @@ defmodule Oaks.Workbench do
   end
 
   def context(workspace, {:entry, entry} = selection) when entry in @entries do
-    descriptions = Enum.filter(workspace.descriptions, &(&1.place == selection))
+    descriptions = Enum.filter(workspace.descriptions, &(selection in &1.places))
 
     material =
       if entry == "material",
@@ -703,8 +722,10 @@ defmodule Oaks.Workbench do
 
     own = {row.type, row.key}
 
-    Enum.filter(workspace.descriptions, fn %{place: place} ->
-      place == own or MapSet.member?(above, place) or MapSet.member?(below, place)
+    Enum.filter(workspace.descriptions, fn %{places: places} ->
+      Enum.any?(places, fn place ->
+        place == own or MapSet.member?(above, place) or MapSet.member?(below, place)
+      end)
     end)
   end
 
@@ -1152,7 +1173,7 @@ defmodule Oaks.Workbench do
     names = Map.new(species, &{&1.id, &1.scientific_name})
     ids = scope_species_ids(scope, species)
 
-    claim_hits(words, ids, names, outline) ++ description_hits(words, ids, names)
+    claim_hits(words, ids, names, outline) ++ description_hits(words, ids, names, outline)
   end
 
   defp claim_hits(words, ids, names, outline) do
@@ -1183,7 +1204,7 @@ defmodule Oaks.Workbench do
     end
   end
 
-  defp description_hits(words, ids, names) do
+  defp description_hits(words, ids, names, outline) do
     words
     |> Sources.search_descriptions(ids)
     |> Enum.map(fn hit ->
@@ -1193,7 +1214,7 @@ defmodule Oaks.Workbench do
         source: hit.species_source.source,
         field: hit.field,
         text: hit.text,
-        place: Fields.place(hit.field)
+        place: hit.field |> Fields.places() |> home(outline)
       }
     end)
   end

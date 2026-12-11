@@ -516,6 +516,20 @@ defmodule Oaks.VocabularyTest do
                })
     end
 
+    test "add_part/3 keys a sub-part by its parent and name, after the parent's others", ctx do
+      part_fixture(parent_id: ctx.part.id, position: 2)
+
+      assert {:ok, part} = Vocabulary.add_part(ctx.scope, ctx.part, " Upper surface ")
+      assert %{name: "Upper surface", position: 3} = part
+      assert part.key == "#{ctx.part.key}.upper-surface"
+      assert part.parent_id == ctx.part.id
+
+      assert {:error, %{errors: [name: _]}} =
+               Vocabulary.add_part(ctx.scope, ctx.part, "Upper surface")
+
+      assert {:error, :unauthorized} = Vocabulary.add_part(nil, ctx.part, "lower surface")
+    end
+
     test "add_character/3 keeps an edited key, which must be a valid one", ctx do
       attrs = %{"property_id" => ctx.property.id, "label" => "texture"}
 

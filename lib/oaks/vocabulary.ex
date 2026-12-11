@@ -510,8 +510,32 @@ defmodule Oaks.Vocabulary do
     end
   end
 
-  defp next_position(part) do
-    from(c in Character, where: c.part_id == ^part.id, select: max(c.position))
+  @doc """
+  Adds a sub-part under `parent`, for an editor's `scope`, after its other
+  sub-parts: named `name`, keyed by `derive_key/2` from the parent's key
+  and the name, as a character of it would be.
+  """
+  @spec add_part(Scope.t() | nil, Part.t(), String.t()) ::
+          {:ok, Part.t()} | {:error, :unauthorized | Ecto.Changeset.t()}
+  def add_part(scope, %Part{} = parent, name) when is_binary(name) do
+    with :ok <- Scope.require_editor(scope) do
+      Repo.transact(fn ->
+        create_part(%{
+          "name" => name,
+          "key" => derive_key(parent.key, name),
+          "parent_id" => parent.id,
+          "position" => next_position(from(p in Part, where: p.parent_id == ^parent.id))
+        })
+      end)
+    end
+  end
+
+  defp next_position(%Part{} = part),
+    do: next_position(from(c in Character, where: c.part_id == ^part.id))
+
+  defp next_position(query) do
+    query
+    |> select([row], max(row.position))
     |> Repo.one()
     |> case do
       nil -> 0

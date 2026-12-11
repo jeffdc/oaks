@@ -78,17 +78,17 @@ defmodule Oaks.Sections.KindsTest do
     assert Kinds.for_field(:overview) == nil
   end
 
-  # Kinds.for_field/1 goes by the field's name; the workbench places the
-  # field's text by Fields' own list. They must agree on where it belongs.
-  test "an old site field's kind is the kind of the trait or entry the workbench shows it at" do
-    for field <- Fields.fields() do
+  # A field's section and its text in the workbench belong to the same
+  # traits.
+  test "an old site field's kind is the kind of every trait or entry the workbench shows it at" do
+    for field <- Fields.fields(), place <- Fields.places(field) do
       shown_at =
-        case Fields.place(field) do
+        case place do
           {:entry, key} -> key
           {_trait, key} -> Kinds.for_trait(key)
         end
 
-      assert Kinds.for_field(field) == shown_at, inspect(field)
+      assert Kinds.for_field(field) == shown_at, inspect({field, place})
     end
   end
 

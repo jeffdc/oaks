@@ -44,6 +44,7 @@ defmodule OaksWeb.Workbench.SourcesLive do
        new: new,
        confirm: nil,
        warning: nil,
+       save_error: %{},
        escape_path: if(selected || new, do: Paths.sources_path())
      )}
   end

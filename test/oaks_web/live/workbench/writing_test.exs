@@ -171,7 +171,7 @@ defmodule OaksWeb.Workbench.WritingTest do
         "claim" => ctx.conclusion.id
       })
 
-      assert_push_event(second, "section:insert", %{text: "vestiture hairy"})
+      assert_push_event(second, "section:insert", %{text: "hairy"})
     end
 
     test "opening another section ends a refused save's hold", ctx do
@@ -207,7 +207,7 @@ defmodule OaksWeb.Workbench.WritingTest do
 
       assert_push_event(view, "section:insert", %{text: inserted})
       text_form(view, ctx.section, "Leaves *obovate*. " <> inserted)
-      assert %{text: "Leaves *obovate*. vestiture hairy"} = Sections.get_section(ctx.section.id)
+      assert %{text: "Leaves *obovate*. hairy"} = Sections.get_section(ctx.section.id)
 
       render_click(view, "w:section_draft", %{"section" => ctx.section.id})
       assert_push_event(view, "section:insert", %{text: drafted})
@@ -595,27 +595,27 @@ defmodule OaksWeb.Workbench.WritingTest do
         Citations.list_for(%{claims: [], sections: [section.id]})
         |> Map.get({:section, section.id}, [])
 
-    test "sends the trait and value to the text's caret; once saved, the section cites it once",
+    test "sends the value alone to the text's caret; once saved, the section cites it once",
          ctx do
       {:ok, view, _html} = write(ctx)
       insert = ~s|[data-sheet-details="leaf.shape"] [data-insert="#{ctx.flora_claim.id}"]|
 
       view |> element(insert) |> render_click()
-      assert_push_event(view, "section:insert", %{section: id, text: "shape obovate"})
+      assert_push_event(view, "section:insert", %{section: id, text: "obovate"})
       assert id == ctx.section.id
 
       # Nothing is cited until the text is saved.
       assert section_cites(ctx.section) == []
       assert has_element?(view, "#section-editor", "cites: 0")
 
-      text_form(view, ctx.section, "Leaves *obovate*.\nshape obovate")
+      text_form(view, ctx.section, "Leaves *obovate*.\nobovate")
       assert [%{cited_claim_id: cited}] = section_cites(ctx.section)
       assert cited == ctx.flora_claim.id
       assert has_element?(view, "#section-editor", "cites: 1")
 
       view |> element(insert) |> render_click()
-      assert_push_event(view, "section:insert", %{text: "shape obovate"})
-      text_form(view, ctx.section, "Leaves *obovate*.\nshape obovate\nshape obovate")
+      assert_push_event(view, "section:insert", %{text: "obovate"})
+      text_form(view, ctx.section, "Leaves *obovate*.\nobovate\nobovate")
       assert [_] = section_cites(ctx.section)
 
       # Oak Compendium's conclusion too; the text's hook is there to take it.
@@ -623,9 +623,9 @@ defmodule OaksWeb.Workbench.WritingTest do
       |> element(~s|[data-sheet-details="leaf.vestiture"] [data-insert="#{ctx.conclusion.id}"]|)
       |> render_click()
 
-      assert_push_event(view, "section:insert", %{text: "vestiture hairy"})
+      assert_push_event(view, "section:insert", %{text: "hairy"})
       assert [_] = section_cites(ctx.section)
-      text_form(view, ctx.section, "Leaves *obovate*, vestiture hairy.\nshape obovate")
+      text_form(view, ctx.section, "Leaves *obovate*, hairy.\nobovate")
       assert [_, _] = section_cites(ctx.section)
       assert has_element?(view, ~s|#section-editor textarea[phx-hook="SectionText"]|)
     end
@@ -638,14 +638,14 @@ defmodule OaksWeb.Workbench.WritingTest do
         "claim" => ctx.conclusion.id
       })
 
-      assert_push_event(view, "section:insert", %{text: "vestiture hairy"})
+      assert_push_event(view, "section:insert", %{text: "hairy"})
 
       # A save on its way before the text went in, or the text deleted first.
       text_form(view, ctx.section, "Leaves *obovate*, still typing.")
       assert section_cites(ctx.section) == []
 
       # Still pending: the next save holding it cites it.
-      text_form(view, ctx.section, "Leaves *obovate*, vestiture hairy.")
+      text_form(view, ctx.section, "Leaves *obovate*, hairy.")
       assert [%{cited_claim_id: cited}] = section_cites(ctx.section)
       assert cited == ctx.conclusion.id
     end
@@ -660,17 +660,17 @@ defmodule OaksWeb.Workbench.WritingTest do
         "claim" => ctx.conclusion.id
       })
 
-      assert_push_event(second, "section:insert", %{text: "vestiture hairy"})
+      assert_push_event(second, "section:insert", %{text: "hairy"})
 
       text_form(first, ctx.section, "From the first tab.")
-      text_form(second, ctx.section, "From the second tab: vestiture hairy.")
+      text_form(second, ctx.section, "From the second tab: hairy.")
       assert has_element?(second, "#section-saved-state", "another tab")
       assert section_cites(ctx.section) == []
 
       second |> element("#section-saved-state button", "Load the saved text") |> render_click()
-      text_form(second, ctx.section, "From the second tab, after loading: vestiture hairy.")
+      text_form(second, ctx.section, "From the second tab, after loading: hairy.")
 
-      assert %{text: "From the second tab, after loading: vestiture hairy."} =
+      assert %{text: "From the second tab, after loading: hairy."} =
                Sections.get_section(ctx.section.id)
 
       assert section_cites(ctx.section) == []
@@ -685,7 +685,7 @@ defmodule OaksWeb.Workbench.WritingTest do
         "claim" => ctx.conclusion.id
       })
 
-      assert_push_event(view, "section:insert", %{text: "vestiture hairy"})
+      assert_push_event(view, "section:insert", %{text: "hairy"})
 
       render_patch(
         view,
@@ -695,10 +695,10 @@ defmodule OaksWeb.Workbench.WritingTest do
       # A save of the last section's text still on its way, holding the insert.
       render_hook(view, "w:section_text", %{
         "section" => ctx.section.id,
-        "text" => "Leaves, vestiture hairy."
+        "text" => "Leaves, hairy."
       })
 
-      assert %{text: "Leaves, vestiture hairy."} = Sections.get_section(ctx.section.id)
+      assert %{text: "Leaves, hairy."} = Sections.get_section(ctx.section.id)
       assert section_cites(ctx.section) == []
     end
 
@@ -706,8 +706,8 @@ defmodule OaksWeb.Workbench.WritingTest do
       {:ok, view, _html} = write(ctx)
 
       view |> element(~s|button[data-row-insert="leaf.vestiture"]|) |> render_click()
-      assert_push_event(view, "section:insert", %{text: "vestiture hairy"})
-      text_form(view, ctx.section, "vestiture hairy")
+      assert_push_event(view, "section:insert", %{text: "hairy"})
+      text_form(view, ctx.section, "hairy")
       assert [_] = section_cites(ctx.section)
 
       # Only sources' claims: open, its details offer each; folded, the

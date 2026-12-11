@@ -26,8 +26,7 @@ defmodule Oaks.Workbench.Writing do
   @typedoc """
   A row of the fact sheet: one character, with any claim (or, narrowed to
   a section's kind, with none: `empty`). Its title (the navigator's) and
-  label (the character's own, which a value inserted into a section's text
-  is named by); Oak Compendium's conclusion and its citations as chips
+  label (the character's own, which names a draft's line from traits); Oak Compendium's conclusion and its citations as chips
   when there is one; the other sources' claims, also grouped by value; and
   the material linked to the character.
   """
@@ -230,49 +229,47 @@ defmodule Oaks.Workbench.Writing do
   end
 
   @doc """
-  The text a claim inserts into a section's text at the cursor: the
-  trait's name (its character's label, which names its part) and the value
-  the fact sheet shows for the claim, on one line; nil for a conclusion
-  with no value yet.
+  The text a claim inserts into a section's text at the cursor: the value
+  the fact sheet shows for the claim, on one line, without the trait's
+  name, which the sentence it goes into says; nil for a conclusion with no
+  value yet.
 
-      iex> Oaks.Workbench.Writing.insert_text("leaf length", %{
+      iex> Oaks.Workbench.Writing.insert_text(%{
       ...>   claim: %{values: [%{}], value_as_written: nil},
-      ...>   shown: "10–20 cm"
+      ...>   shown: "dry upland"
       ...> })
-      "leaf length 10–20 cm"
+      "dry upland"
 
-      iex> Oaks.Workbench.Writing.insert_text("leaf shape", %{
+      iex> Oaks.Workbench.Writing.insert_text(%{
       ...>   claim: %{values: [], value_as_written: "obovate;\\n  elliptic "},
       ...>   shown: "obovate;\\n  elliptic "
       ...> })
-      "leaf shape obovate; elliptic"
+      "obovate; elliptic"
 
-      iex> Oaks.Workbench.Writing.insert_text("leaf shape", %{
+      iex> Oaks.Workbench.Writing.insert_text(%{
       ...>   claim: %{values: [], value_as_written: nil},
       ...>   shown: "no value yet"
       ...> })
       nil
   """
-  @spec insert_text(String.t(), Workbench.claim_item() | map()) :: String.t() | nil
-  def insert_text(_label, %{claim: %{values: [], value_as_written: written}})
+  @spec insert_text(Workbench.claim_item() | map()) :: String.t() | nil
+  def insert_text(%{claim: %{values: [], value_as_written: written}})
       when written in [nil, ""],
       do: nil
 
-  def insert_text(label, %{shown: shown}),
-    do: String.trim(label <> " " <> String.replace(shown, ~r/\s+/u, " "))
+  def insert_text(%{shown: shown}), do: String.trim(String.replace(shown, ~r/\s+/u, " "))
 
   @doc """
   The text the species' claim `claim_id` inserts into a section's text
-  (`insert_text/2`), named by its character's label; nil when the
-  workspace has no such claim on a character, or it says nothing yet.
+  (`insert_text/1`); nil when the workspace has no such claim on a
+  character in its outline, or it says nothing yet.
   """
   @spec insert_text_for(map(), integer()) :: String.t() | nil
   def insert_text_for(workspace, claim_id) do
     with %{place: {:character, key}} = item <-
            Enum.find(Map.get(workspace, :claims, []), &(&1.claim.id == claim_id)),
-         %{label: label} <-
-           Enum.find(workspace.outline, &(&1.type == :character and &1.key == key)) do
-      insert_text(label, item)
+         true <- Enum.any?(workspace.outline, &(&1.type == :character and &1.key == key)) do
+      insert_text(item)
     else
       _ -> nil
     end
@@ -290,9 +287,9 @@ defmodule Oaks.Workbench.Writing do
   def draft(workspace, key) do
     if Map.has_key?(workspace, :claims) and drafts?(key) do
       for %{conclusion: %{} = conclusion} = row <- fact_sheet(workspace, key).rows,
-          text = insert_text(row.label, conclusion),
+          text = insert_text(conclusion),
           text != nil,
-          do: %{claim_id: conclusion.claim.id, line: draft_line(text)}
+          do: %{claim_id: conclusion.claim.id, line: draft_line(row.label <> " " <> text)}
     else
       []
     end
@@ -307,8 +304,8 @@ defmodule Oaks.Workbench.Writing do
   end
 
   @doc """
-  A line of a draft from traits: an inserted trait and value
-  (`insert_text/2`) as a sentence, its first letter capitalized, ending
+  A line of a draft from traits: a trait's name and its value
+  (`insert_text/1`) as a sentence, its first letter capitalized, ending
   with a period unless it has one.
 
       iex> Oaks.Workbench.Writing.draft_line("leaf length 10–20 cm")
