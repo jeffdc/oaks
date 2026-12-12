@@ -16,8 +16,9 @@ defmodule Oaks.Import do
   it again, or another body with the same `import_id`, changes nothing.
 
   Creates and updates, no upserts, and few deletes: a term merged into
-  another (`term_merges`), which cleans up near-duplicate terms, and a term,
-  character or property nothing uses (`term_deletes`, `character_deletes`,
+  another (`term_merges`), which cleans up near-duplicate terms, and a term
+  no claim value or narrower term uses (with its term mappings), a
+  character or a property nothing uses (`term_deletes`, `character_deletes`,
   `property_deletes`), for restructuring the vocabulary.
   """
 

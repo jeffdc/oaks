@@ -273,10 +273,18 @@ defmodule Oaks.Import.Tables do
     end
   end
 
-  # A delete is reported under the deleted row's id, with what names it.
+  # A delete is reported under the deleted row's id, with what names it; a
+  # term's, also with the term mappings that went with it.
   defp delete_term(%{term_id: id}, _shown) do
-    with {:ok, term} <- Vocabulary.delete_term_row(id),
-         do: {:ok, id, %{"property" => term.property.name, "name" => term.name}}
+    with {:ok, %{term: term, wordings: wordings}} <- Vocabulary.delete_term_row(id) do
+      {:ok, id,
+       %{
+         "property" => term.property.name,
+         "name" => term.name,
+         "term_mappings_deleted" => length(wordings),
+         "wordings" => wordings
+       }}
+    end
   end
 
   defp delete_character(%{character_id: id}, _shown) do
