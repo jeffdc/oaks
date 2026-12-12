@@ -1,9 +1,9 @@
 defmodule Oaks.Vocabulary.TermDelete do
   @moduledoc """
   A term delete as an import names it (`term_deletes`): the term
-  (`term_id`), deleted by `Oaks.Vocabulary.delete_term_row/1` unless a
-  claim value, term mapping or narrower term uses it. Not a table: nothing
-  is stored.
+  (`term_id`), deleted with its term mappings by
+  `Oaks.Vocabulary.delete_term_row/1` unless a claim value or narrower term
+  uses it. Not a table: nothing is stored.
   """
   use Ecto.Schema
   import Ecto.Changeset

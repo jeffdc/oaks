@@ -1802,6 +1802,17 @@ defmodule Oaks.ImportTest do
 
     defp property_gone?(property), do: Repo.get(Property, property.id) == nil
 
+    defp mapping_fixture(ctx, wording, term) do
+      {:ok, mapping} =
+        Vocabulary.create_term_mapping(%{
+          property_id: ctx.habitat.id,
+          wording: wording,
+          term_id: term.id
+        })
+
+      mapping
+    end
+
     test "a dry run reports each delete and writes nothing; the apply deletes", ctx do
       body = %{
         "term_deletes" => [
@@ -1833,7 +1844,12 @@ defmodule Oaks.ImportTest do
                  id: wet_id,
                  changes: %{"property" => ^habitat, "name" => "wet"}
                },
-               %{table: "term_deletes", index: 1, id: dry_id, changes: %{"name" => "dry"}},
+               %{
+                 table: "term_deletes",
+                 index: 1,
+                 id: dry_id,
+                 changes: %{"name" => "dry", "term_mappings_deleted" => 0, "wordings" => []}
+               },
                %{
                  table: "character_deletes",
                  action: "delete",
@@ -1859,16 +1875,10 @@ defmodule Oaks.ImportTest do
       assert property_gone?(ctx.habitat)
     end
 
-    test "a term is refused while claim values, wordings or narrower terms use it", ctx do
+    test "a term is refused while claim values or narrower terms use it", ctx do
       claim = extracted_claim_fixture(character_id: ctx.character.id)
       claim_value_fixture(claim_id: claim.id, kind: "term", term_id: ctx.wet.id)
-
-      {:ok, _} =
-        Vocabulary.create_term_mapping(%{
-          property_id: ctx.habitat.id,
-          wording: "damp",
-          term_id: ctx.wet.id
-        })
+      damp = mapping_fixture(ctx, "damp", ctx.wet)
 
       term_fixture(property_id: ctx.habitat.id, name: "boggy", broader_id: ctx.wet.id)
       body = %{"term_deletes" => [%{"term_id" => ctx.wet.id}, %{"term_id" => ctx.dry.id}]}
@@ -1878,12 +1888,61 @@ defmodule Oaks.ImportTest do
                  table: "term_deletes",
                  index: 0,
                  field: nil,
-                 message: "wet is still used by 1 claim value, 1 term mapping and 1 narrower term"
+                 message: "wet is still used by 1 claim value and 1 narrower term"
                }
              ] = errors(body)
 
       assert {:error, [_]} = Import.apply(body, hash(body), :crypto.hash(:sha256, "any"))
       assert Vocabulary.get_term(ctx.wet.id) && Vocabulary.get_term(ctx.dry.id)
+      assert Repo.get(TermMapping, damp.id)
+    end
+
+    test "a term's mappings are deleted with it, and reported", ctx do
+      ids = Enum.map(["soggy", "Damp", "moist"], &mapping_fixture(ctx, &1, ctx.wet).id)
+      kept = mapping_fixture(ctx, "parched", ctx.dry)
+      body = %{"term_deletes" => [%{"term_id" => ctx.wet.id}]}
+
+      {report, _digest} = dry_run!(body)
+
+      assert [
+               %{
+                 table: "term_deletes",
+                 action: "delete",
+                 changes: %{
+                   "name" => "wet",
+                   "term_mappings_deleted" => 3,
+                   "wordings" => ["Damp", "moist", "soggy"]
+                 }
+               }
+             ] = report.records
+
+      assert Enum.all?(ids, &Repo.get(TermMapping, &1))
+
+      apply!(body)
+      refute Vocabulary.get_term(ctx.wet.id)
+      refute Enum.any?(ids, &Repo.get(TermMapping, &1))
+      assert Repo.get(TermMapping, kept.id)
+    end
+
+    test "a mapping re-pointed earlier in the body is kept", ctx do
+      damp = mapping_fixture(ctx, "damp", ctx.wet)
+      soggy = mapping_fixture(ctx, "soggy", ctx.wet)
+
+      body = %{
+        "term_mappings" => [%{"id" => damp.id, "term_id" => ctx.dry.id}],
+        "term_deletes" => [%{"term_id" => ctx.wet.id}]
+      }
+
+      {report, _digest} = dry_run!(body)
+
+      assert %{changes: %{"term_mappings_deleted" => 1, "wordings" => ["soggy"]}} =
+               Enum.find(report.records, &(&1.table == "term_deletes"))
+
+      apply!(body)
+      refute Vocabulary.get_term(ctx.wet.id)
+      assert %TermMapping{term_id: dry_id} = Repo.get(TermMapping, damp.id)
+      assert dry_id == ctx.dry.id
+      refute Repo.get(TermMapping, soggy.id)
     end
 
     test "a narrower term deleted earlier in the body no longer counts", ctx do

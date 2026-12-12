@@ -12,9 +12,10 @@ defmodule Oaks.Vocabulary do
   Parts and properties still come by import, and their create functions
   serve the fixtures. A key never changes: a rename changes a part's name
   or a character's label alone. A near-duplicate term is merged into
-  another (`merge_terms/3`), and a term, character or property nothing
-  uses is deleted (`delete_term/2`, `delete_character/2`,
-  `delete_property/2`), by import.
+  another (`merge_terms/3`), and a term no claim value or narrower term
+  uses (with its term mappings), a character or a property nothing uses is
+  deleted (`delete_term/2`, `delete_character/2`, `delete_property/2`), by
+  import.
   """
 
   import Ecto.Query
@@ -629,7 +630,9 @@ defmodule Oaks.Vocabulary do
 
   @doc """
   What uses a term: the claim values holding it, the term mappings
-  pointing at it (a source's wording of it) and its narrower terms.
+  pointing at it (a source's wording of it) and its narrower terms. Only
+  the claim values and narrower terms keep it from being deleted
+  (`delete_term/2`): its term mappings go with it.
   """
   @spec term_usage(Term.t()) :: %{
           claim_values: non_neg_integer(),
@@ -721,12 +724,18 @@ defmodule Oaks.Vocabulary do
     do: delete_unused(scope, character, &character_usage/1)
 
   @doc """
-  Deletes a term, for an editor's `scope`, refusing while anything uses it
-  (`term_usage/1`), with what does.
+  Deletes a term, for an editor's `scope`, with the term mappings pointing
+  at it: a mapping is only a source's wording of the term, and attaches to
+  no species. Refuses while claim values hold the term or terms are
+  narrower than it (`term_usage/1`), with those counts.
   """
   @spec delete_term(Scope.t() | nil, Term.t()) ::
           {:ok, Term.t()} | {:error, :unauthorized | {:in_use, map()} | Ecto.Changeset.t()}
-  def delete_term(scope, %Term{} = term), do: delete_unused(scope, term, &term_usage/1)
+  def delete_term(scope, %Term{} = term) do
+    with :ok <- Scope.require_editor(scope),
+         {:ok, %{term: term}} <- Repo.transact(fn -> delete_term_and_mappings(term) end),
+         do: {:ok, term}
+  end
 
   @doc """
   Deletes a property, for an editor's `scope`, refusing while anything
@@ -742,35 +751,60 @@ defmodule Oaks.Vocabulary do
   # `character_deletes`, `property_deletes`), which runs them in its own
   # transaction (going on past an error to report every record's) behind
   # its agent token (W1), as it does `merge_term_rows/2`. A term's property
-  # comes preloaded, for the import's report.
+  # comes preloaded, and the wordings of the term mappings deleted with it
+  # are returned, for the import's report.
   @doc false
   @spec delete_term_row(integer()) ::
-          {:ok, Term.t()} | {:error, String.t() | Ecto.Changeset.t()}
-  def delete_term_row(id), do: delete_row(Term, id, &term_usage/1, :property)
+          {:ok, %{term: Term.t(), wordings: [String.t()]}}
+          | {:error, String.t() | Ecto.Changeset.t()}
+  def delete_term_row(id), do: delete_row(Term, id, &delete_term_and_mappings/1, :property)
 
   @doc false
   @spec delete_character_row(integer()) ::
           {:ok, Character.t()} | {:error, String.t() | Ecto.Changeset.t()}
-  def delete_character_row(id), do: delete_row(Character, id, &character_usage/1)
+  def delete_character_row(id),
+    do: delete_row(Character, id, &delete_if_unused(&1, character_usage(&1)))
 
   @doc false
   @spec delete_property_row(integer()) ::
           {:ok, Property.t()} | {:error, String.t() | Ecto.Changeset.t()}
-  def delete_property_row(id), do: delete_row(Property, id, &property_usage/1)
+  def delete_property_row(id),
+    do: delete_row(Property, id, &delete_if_unused(&1, property_usage(&1)))
 
-  defp delete_row(schema, id, usage_of, preload \\ []) do
+  defp delete_row(schema, id, delete, preload \\ []) do
     case schema |> Repo.get(id) |> Repo.preload(preload) do
       nil ->
         {:error, "no #{schema.__schema__(:source)} record has id #{id}"}
 
       row ->
-        case delete_if_unused(row, usage_of.(row)) do
+        case delete.(row) do
           {:error, {:in_use, usage}} ->
             {:error, "#{row_name(row)} is still used by #{usage_phrase(usage)}"}
 
           deleted ->
             deleted
         end
+    end
+  end
+
+  # A term's mappings don't keep it: they are deleted first (the foreign
+  # key would cascade, but the import reports their wordings).
+  defp delete_term_and_mappings(%Term{} = term) do
+    usage = Map.take(term_usage(term), [:claim_values, :narrower])
+
+    if unused?(usage) do
+      mappings = from(m in TermMapping, where: m.term_id == ^term.id)
+
+      wordings =
+        mappings
+        |> order_by([m], asc: fragment("lower(?)", m.wording), asc: m.id)
+        |> select([m], m.wording)
+        |> Repo.all()
+
+      Repo.delete_all(mappings)
+      with {:ok, term} <- Repo.delete(term), do: {:ok, %{term: term, wordings: wordings}}
+    else
+      {:error, {:in_use, usage}}
     end
   end
 
@@ -783,10 +817,12 @@ defmodule Oaks.Vocabulary do
   end
 
   defp delete_if_unused(row, usage) do
-    if Enum.all?(Map.values(usage), &(&1 in [0, []])),
+    if unused?(usage),
       do: Repo.delete(row),
       else: {:error, {:in_use, usage}}
   end
+
+  defp unused?(usage), do: Enum.all?(Map.values(usage), &(&1 in [0, []]))
 
   @doc "Creates a term mapping, whose term must belong to its property."
   @spec create_term_mapping(map()) :: {:ok, TermMapping.t()} | {:error, Ecto.Changeset.t()}
