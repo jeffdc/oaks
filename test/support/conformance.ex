@@ -39,8 +39,8 @@ defmodule OaksWeb.Conformance do
 
   The workbench (lib/oaks_web/live/workbench/, Jeff's editor-only tool) is
   exempt from every rule: it follows neither the library nor the public
-  design system: it is Jeff's own tool, function over form (Jeff,
-  2026-12-02).
+  design system but its own look, `OaksWeb.Workbench.Style`: it is Jeff's
+  own tool (Jeff, 2026-12-02 and 2026-12-11).
 
   The rules came from `scripts/check-ui`, which this replaced. A new or raised
   baseline entry needs Jeff's approval.

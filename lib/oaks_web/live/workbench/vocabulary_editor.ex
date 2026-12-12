@@ -22,7 +22,7 @@ defmodule OaksWeb.Workbench.VocabularyEditor do
   alias Oaks.Vocabulary
   alias Oaks.Vocabulary.{Character, Part}
   alias OaksWeb.Workbench, as: Paths
-  alias OaksWeb.Workbench.{Components, TraitEditor, Writes}
+  alias OaksWeb.Workbench.{Components, Style, TraitEditor, Writes}
 
   @typedoc "The new character form's state: its fields, and the key the label last gave."
   @type draft :: %{
@@ -216,9 +216,9 @@ defmodule OaksWeb.Workbench.VocabularyEditor do
   def part_block(assigns) do
     ~H"""
     <details id="part-block" class="mb-3" phx-mounted={JS.ignore_attributes(["open"])}>
-      <summary class="cursor-pointer text-[11px] uppercase tracking-wider text-ink-3">
+      <summary class={Style.disclosure(Style.heading())}>
         The part
-        <span class="normal-case tracking-normal">
+        <span class="text-[12px] font-normal text-ink-2">
           · name, add a character or sub-part, delete
         </span>
       </summary>
@@ -241,25 +241,25 @@ defmodule OaksWeb.Workbench.VocabularyEditor do
         name="name"
         value={@part.name}
         aria-label="Part name"
-        class="w-full border border-ink-3/50 bg-white px-2 py-0.5"
+        class={Style.field("w-full max-w-[36rem] px-2 py-0.5")}
       />
       <TraitEditor.field_error save_error={@save_error} field={:part_name} />
       <p class="text-xs text-ink-3">
         Key <code>{@part.key}</code>
-        (it never changes). <button type="submit" class="ml-1 text-pencil">Save</button>
+        (it never changes). <button type="submit" class={Style.button("ml-1")}>Save</button>
       </p>
     </form>
 
     <Components.heading title="Add a character" />
     <form id="new-character-form" phx-change="wb:character_draft" phx-submit="w:character_add">
       <input type="hidden" name="part" value={@part.key} />
-      <div class="grid grid-cols-[6rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
+      <div class="grid grid-cols-[6rem_minmax(0,36rem)] items-baseline gap-x-3 gap-y-1">
         <label for="new-character-property" class="text-ink-3">Property</label>
         <div>
           <select
             id="new-character-property"
             name="new_character[property_id]"
-            class="max-w-full border border-ink-3/50 bg-white"
+            class={Style.field("max-w-full")}
           >
             <option value="">choose a property</option>
             <option
@@ -280,7 +280,7 @@ defmodule OaksWeb.Workbench.VocabularyEditor do
             value={@draft.label}
             phx-debounce="150"
             placeholder={"e.g. #{@part.name} colour"}
-            class="w-full border border-ink-3/50 bg-white px-2 py-0.5"
+            class={Style.field("w-full max-w-[36rem] px-2 py-0.5")}
           />
           <TraitEditor.field_error save_error={@save_error} field={:new_character_label} />
         </div>
@@ -291,7 +291,7 @@ defmodule OaksWeb.Workbench.VocabularyEditor do
             name="new_character[key]"
             value={@draft.key}
             phx-debounce="150"
-            class="w-full border border-ink-3/50 bg-white px-2 py-0.5 font-mono text-[13px]"
+            class={Style.field("w-full px-2 py-0.5 font-mono text-[13px]")}
           />
           <TraitEditor.field_error save_error={@save_error} field={:new_character_key} />
         </div>
@@ -303,7 +303,7 @@ defmodule OaksWeb.Workbench.VocabularyEditor do
               name="new_character[unit]"
               value={@draft.unit}
               placeholder="the property's, if blank"
-              class="w-full border border-ink-3/50 bg-white px-2 py-0.5"
+              class={Style.field("w-full max-w-[36rem] px-2 py-0.5")}
             />
             <TraitEditor.field_error save_error={@save_error} field={:new_character_unit} />
           </div>
@@ -311,7 +311,7 @@ defmodule OaksWeb.Workbench.VocabularyEditor do
       </div>
       <p class="text-xs text-ink-3">
         The key follows the label until you edit it, and never changes once added. It goes after the part's other characters.
-        <button type="submit" class="ml-1 text-pencil">Add</button>
+        <button type="submit" class={Style.button("ml-1")}>Add</button>
       </p>
       <TraitEditor.field_error save_error={@save_error} field={:new_character} />
     </form>
@@ -324,12 +324,12 @@ defmodule OaksWeb.Workbench.VocabularyEditor do
         name="name"
         aria-label="Sub-part name"
         placeholder="e.g. upper surface"
-        class="w-full border border-ink-3/50 bg-white px-2 py-0.5"
+        class={Style.field("w-full max-w-[36rem] px-2 py-0.5")}
       />
       <TraitEditor.field_error save_error={@save_error} field={:new_part} />
       <p class="text-xs text-ink-3">
         Its key is this part's and the name's, <code>{@part.key}.…</code>, and never changes. It goes after this part's other sub-parts, and opens once added.
-        <button type="submit" class="ml-1 text-pencil">Add</button>
+        <button type="submit" class={Style.button("ml-1")}>Add</button>
       </p>
     </form>
 
@@ -346,7 +346,7 @@ defmodule OaksWeb.Workbench.VocabularyEditor do
           type="button"
           phx-click="w:part_delete"
           phx-value-part={@part.key}
-          class="ml-1 font-semibold underline"
+          class={Style.danger("ml-1")}
         >
           Delete
         </button>
@@ -369,8 +369,8 @@ defmodule OaksWeb.Workbench.VocabularyEditor do
   def character_block(assigns) do
     ~H"""
     <details id="character-block" class="mb-3" phx-mounted={JS.ignore_attributes(["open"])}>
-      <summary class="cursor-pointer text-[11px] uppercase tracking-wider text-ink-3">
-        The character <span class="normal-case tracking-normal">· label, delete</span>
+      <summary class={Style.disclosure(Style.heading())}>
+        The character <span class="text-[12px] font-normal text-ink-2">· label, delete</span>
         <span
           :if={!Kinds.for_trait(@character.key)}
           id="character-unmapped"
@@ -388,13 +388,13 @@ defmodule OaksWeb.Workbench.VocabularyEditor do
           name="label"
           value={@character.label}
           aria-label="Character label"
-          class="w-full border border-ink-3/50 bg-white px-2 py-0.5"
+          class={Style.field("w-full max-w-[36rem] px-2 py-0.5")}
         />
         <TraitEditor.field_error save_error={@save_error} field={:character_label} />
         <p class="text-xs text-ink-3">
           Key <code>{@character.key}</code>
           (it never changes); property {@character.property.name}.
-          <button type="submit" class="ml-1 text-pencil">Save</button>
+          <button type="submit" class={Style.button("ml-1")}>Save</button>
         </p>
       </form>
 
@@ -411,7 +411,7 @@ defmodule OaksWeb.Workbench.VocabularyEditor do
             type="button"
             phx-click="w:character_delete"
             phx-value-character={@character.key}
-            class="ml-1 font-semibold underline"
+            class={Style.danger("ml-1")}
           >
             Delete
           </button>
@@ -439,10 +439,10 @@ defmodule OaksWeb.Workbench.VocabularyEditor do
       <p :if={@open} id={"confirm-#{@what}"} role="alert">
         <%= if @warning do %>
           {@warning}: it can't be deleted.
-          <button type="button" phx-click="wb:keep" class="ml-1 underline">OK</button>
+          <button type="button" phx-click="wb:keep" class={Style.button("ml-1")}>OK</button>
         <% else %>
           {render_slot(@ask)} {render_slot(@button)}
-          <button type="button" phx-click="wb:keep" class="ml-1 underline">Keep</button>
+          <button type="button" phx-click="wb:keep" class={Style.button("ml-1")}>Keep</button>
         <% end %>
       </p>
       <button
@@ -450,7 +450,7 @@ defmodule OaksWeb.Workbench.VocabularyEditor do
         type="button"
         phx-click="wb:confirm"
         phx-value-what={@what}
-        class="text-pencil"
+        class={Style.button()}
       >
         {@label}
       </button>

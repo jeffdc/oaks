@@ -22,7 +22,7 @@ defmodule OaksWeb.Workbench.Palette do
   alias Oaks.Sources
   alias Oaks.Workbench
   alias OaksWeb.Workbench, as: Paths
-  alias OaksWeb.Workbench.Components
+  alias OaksWeb.Workbench.{Components, Style}
 
   @impl true
   def mount(socket),
@@ -156,11 +156,11 @@ defmodule OaksWeb.Workbench.Palette do
     ~H"""
     <div
       id={@id}
-      class="fixed inset-0 z-40 flex items-start justify-center bg-black/20 pt-[8vh] px-4"
+      class={["fixed inset-0 z-40 flex items-start justify-center px-4 pt-[8vh]", Style.wash()]}
       phx-click-away={JS.push("wb:escape")}
     >
       <div
-        class="w-full max-w-2xl border border-ink-3 bg-white p-2 shadow-lg"
+        class={Style.dialog("w-full max-w-2xl p-2")}
         role="dialog"
         aria-label="Palette"
       >
@@ -188,7 +188,7 @@ defmodule OaksWeb.Workbench.Palette do
         <div id={"#{@id}-results"} role="listbox" class="mt-1 max-h-[60vh] overflow-y-auto">
           <p :if={@groups == [] and @query != ""} class="px-1.5 py-1 text-ink-3">Nothing found.</p>
           <section :for={{name, items, total} <- @groups}>
-            <h5 class="mt-2 mb-0.5 flex justify-between text-[11px] uppercase tracking-wider text-ink-3">
+            <h5 class={[Style.heading(), "mt-2 mb-0.5 flex justify-between"]}>
               <span>{name}</span>
               <span>{if total > length(items), do: "#{length(items)} of #{total}", else: total}</span>
             </h5>
@@ -223,7 +223,7 @@ defmodule OaksWeb.Workbench.Palette do
       aria-selected={to_string(@index == @cursor)}
       data-palette-item
       data-external
-      class="block px-1.5 py-0.5 aria-selected:bg-pencil/15"
+      class="block px-1.5 py-0.5 text-ink hover:bg-paper-2 hover:no-underline aria-selected:bg-ochre/30"
     >
       Open {@item.name} for <Components.sci name={@item.species} />
     </a>
@@ -240,7 +240,7 @@ defmodule OaksWeb.Workbench.Palette do
       phx-click="pick"
       phx-value-index={@index}
       phx-target={@target}
-      class="block w-full px-1.5 py-0.5 text-left aria-selected:bg-pencil/15"
+      class="block w-full cursor-pointer px-1.5 py-0.5 text-left hover:bg-paper-2 aria-selected:bg-ochre/30"
     >
       <.label item={@item} words={@words} />
     </button>
@@ -310,7 +310,7 @@ defmodule OaksWeb.Workbench.Palette do
 
   defp label(%{item: %{type: :material}} = assigns) do
     ~H"""
-    <span class="font-mono text-ink-2">{@item.material.external_key}</span>
+    <span class="text-ink-2 tabular-nums">{@item.material.external_key}</span>
     <span :if={@item.material.written_on} class="text-ink-3">· {@item.material.written_on}</span>
     <span class="text-ink-3">· {home_label(@item.home)}</span>
     <span class="block truncate text-ink-3">{snippet(@item.material.text, @words)}</span>

@@ -2,7 +2,7 @@ defmodule OaksWeb.Workbench.Components do
   @moduledoc """
   The workbench's own few components. The workbench is exempt from the
   component library and the public design system, since it is Jeff's own
-  tool, function over form: these are plain.
+  tool; its look comes from `OaksWeb.Workbench.Style`.
   """
 
   use OaksWeb, :html
@@ -11,14 +11,14 @@ defmodule OaksWeb.Workbench.Components do
   alias Oaks.Workbench
   alias Oaks.Workbench.Fields
   alias OaksWeb.Workbench, as: Paths
-  alias OaksWeb.Workbench.{TraitEditor, Writes}
+  alias OaksWeb.Workbench.{Style, TraitEditor, Writes}
 
   @doc "A species name, italic, with the genus abbreviated (`Q. nigra`)."
   attr :name, :string, required: true
 
   def sci(assigns) do
     ~H"""
-    <i>Q. {@name}</i>
+    <i class="font-serif">Q. {@name}</i>
     """
   end
 
@@ -27,7 +27,7 @@ defmodule OaksWeb.Workbench.Components do
 
   def taxon_name(assigns) do
     ~H"""
-    <span>{rank(@taxon.level)} <i>{@taxon.name}</i></span>
+    <span>{rank(@taxon.level)} <i class="font-serif">{@taxon.name}</i></span>
     """
   end
 
@@ -46,7 +46,7 @@ defmodule OaksWeb.Workbench.Components do
   def source_label(%{kind: "oak_compendium", name: name}), do: name <> " (site text, draft)"
   def source_label(%{name: name}), do: name
 
-  @doc "A small uppercase section heading, with an optional note on the right."
+  @doc "A heading inside a pane, with an optional note on the right."
   attr :title, :string, required: true
   attr :class, :any, default: nil
   slot :note
@@ -54,11 +54,14 @@ defmodule OaksWeb.Workbench.Components do
   def heading(assigns) do
     ~H"""
     <h4 class={[
-      "mt-3 mb-1 flex justify-between gap-2 text-[11px] uppercase tracking-wider text-ink-3 first:mt-0",
+      Style.heading(),
+      "mt-3.5 mb-1 flex items-baseline justify-between gap-2 first:mt-0",
       @class
     ]}>
       <span>{@title}</span>
-      <span :if={@note != []} class="normal-case tracking-normal">{render_slot(@note)}</span>
+      <span :if={@note != []} class="text-[12px] font-normal text-ink-2 tabular-nums">
+        {render_slot(@note)}
+      </span>
     </h4>
     """
   end
@@ -92,17 +95,16 @@ defmodule OaksWeb.Workbench.Components do
     <p :if={@descriptions == []} class="text-ink-3">No source describes this.</p>
     <article
       :for={d <- @descriptions}
-      class="mb-1.5 border border-rule bg-white px-2 py-1.5"
+      class={Style.slip("mb-0.5")}
       data-description={"#{d.source.id}:#{d.field}"}
     >
-      <p class="text-xs text-ink-3">
+      <p class={Style.slip_head()}>
         <span :if={@species}><.sci name={@species} /> ·</span>
         <a
           :if={d.row.url}
           href={d.row.url}
           target="_blank"
           rel="noopener noreferrer"
-          class="text-pencil"
         >
           {source_label(d.source)}
         </a>
@@ -113,7 +115,7 @@ defmodule OaksWeb.Workbench.Components do
           type="button"
           data-extract-button
           data-source={d.source.id}
-          class="ml-1 text-pencil"
+          class={["ml-1", Style.action()]}
           title="Select words in the text first"
         >
           extract selection
@@ -121,7 +123,7 @@ defmodule OaksWeb.Workbench.Components do
         <.link
           :if={@edit && d.source.kind != "oak_compendium"}
           patch={OaksWeb.Workbench.text_path(@edit, d.source.id, d.field)}
-          class="ml-1 text-pencil"
+          class="ml-1"
           data-edit-text
         >
           edit
@@ -153,23 +155,29 @@ defmodule OaksWeb.Workbench.Components do
     <details
       :for={group <- @groups}
       id={"#{@id}-#{group.key}"}
-      class="mb-1 border border-rule bg-white px-2 py-1"
+      class={Style.slip("group mb-0.5 open:pb-1.5")}
       data-claim-group={group.value}
       phx-mounted={JS.ignore_attributes(["open"])}
     >
       <summary
-        class="cursor-pointer"
+        class="cursor-pointer list-none [&::-webkit-details-marker]:hidden"
         data-cite={"claim:#{hd(group.claims).claim.id}"}
         data-check={check_id(hd(group.claims))}
       >
-        <span class="whitespace-pre-line">{group.value}</span>
-        <span class="text-ink-2">· {source_label(hd(group.claims).source)}</span>
-        <span :if={length(group.claims) > 1} class="text-ink-3">
-          and {length(group.claims) - 1} more say the same
+        <span class={[Style.slip_head(), "flex"]}>
+          <span class="w-2.5 shrink-0 text-ink group-open:rotate-90" aria-hidden="true">▸</span>
+          <span>
+            det. {source_label(hd(group.claims).source)}
+            <span :if={length(group.claims) > 1}>
+              and {length(group.claims) - 1} more say the same
+            </span><span
+              :if={unchecked(group.claims) > 0}
+              class="font-semibold text-ink"
+              data-unchecked-group
+            > · {unchecked(group.claims)} unchecked</span>
+          </span>
         </span>
-        <span :if={unchecked(group.claims) > 0} class="text-ink" data-unchecked-group>
-          · {unchecked(group.claims)} unchecked
-        </span>
+        <span class="block pl-2.5 whitespace-pre-line">{group.value}</span>
       </summary>
       <.claim :for={item <- group.claims} item={item}>
         <:actions :if={@actions != []}>{render_slot(@actions, item)}</:actions>
@@ -196,7 +204,7 @@ defmodule OaksWeb.Workbench.Components do
         phx-click={@event}
         {%{"phx-value-#{@name}" => value}}
         aria-pressed={to_string(@on == value)}
-        class="aria-pressed:font-semibold aria-pressed:text-ink"
+        class="cursor-pointer hover:underline aria-pressed:font-semibold aria-pressed:text-ink"
       >{label}</button>
     <% end %>
     """
@@ -215,7 +223,10 @@ defmodule OaksWeb.Workbench.Components do
   def claim(assigns) do
     ~H"""
     <div
-      class="mt-1 border-l border-rule pl-2 focus:bg-pencil/10 focus:outline-none"
+      class={[
+        "mt-1.5 border-t pt-1 pl-2.5 focus:bg-ochre/15 focus:outline-none",
+        Style.seam()
+      ]}
       data-claim={@item.claim.id}
       tabindex="0"
       data-cite={"claim:#{@item.claim.id}"}
@@ -224,19 +235,18 @@ defmodule OaksWeb.Workbench.Components do
       }
       data-check={check_id(@item)}
     >
-      <p class="text-xs text-ink-3">
+      <p class={Style.slip_head()}>
         <a
           :if={@item.claim.url}
           href={@item.claim.url}
           target="_blank"
           rel="noopener noreferrer"
-          class="text-pencil"
         >
           {source_label(@item.source)}
         </a>
         <span :if={!@item.claim.url} class="text-ink-2">{source_label(@item.source)}</span>
         <span :if={@label}>· {@label}</span>
-        <span :if={!@item.claim.checked_at} class="text-ink" data-unchecked>
+        <span :if={!@item.claim.checked_at} class="font-semibold text-ink" data-unchecked>
           · unchecked{if @item.claim.made_by != "jeff", do: " · #{@item.claim.made_by}"}
         </span>
         <span :if={@item.claim.page}>· p. {@item.claim.page}</span>
@@ -274,7 +284,7 @@ defmodule OaksWeb.Workbench.Components do
   def character_claims(assigns) do
     ~H"""
     <%= for entry <- @entries, groups = Map.fetch!(entry, @which), groups != [] do %>
-      <p class="mt-1.5 text-ink-2">
+      <p class="mt-2 mb-0.5 font-semibold">
         <.link patch={Paths.species_path(@species, {:character, entry.row.key})}>
           {entry.row.label}
         </.link>
@@ -355,7 +365,6 @@ defmodule OaksWeb.Workbench.Components do
           href={chip.url}
           target="_blank"
           rel="noopener noreferrer"
-          class="text-pencil"
         >
           {chip.label}
         </a>
@@ -369,7 +378,7 @@ defmodule OaksWeb.Workbench.Components do
           phx-click="w:uncite"
           phx-value-citation={chip.id}
           phx-value-target={@target}
-          class="ml-1 text-ink-3"
+          class="ml-1 cursor-pointer px-1 text-ink-3 hover:bg-ink hover:text-paper"
           aria-label="Remove this citation"
         >
           ×
@@ -393,10 +402,10 @@ defmodule OaksWeb.Workbench.Components do
     ~H"""
     <div
       id="cite-picker"
-      class="fixed inset-0 z-40 flex items-start justify-center bg-black/20 px-4 pt-[8vh]"
+      class={["fixed inset-0 z-40 flex items-start justify-center px-4 pt-[8vh]", Style.wash()]}
       phx-click-away={JS.push("wb:escape")}
     >
-      <div class="w-full max-w-2xl border border-ink-3 bg-white p-3" role="dialog" aria-label="Cite">
+      <div class={Style.dialog("w-full max-w-2xl p-3")} role="dialog" aria-label="Cite">
         <form id="cite-picker-form" phx-change="wb:cite_query" phx-submit="wb:cite_query">
           <input
             name="q"
@@ -407,7 +416,7 @@ defmodule OaksWeb.Workbench.Components do
             phx-mounted={JS.focus()}
             data-cite-picker-input
             placeholder="Cite: words of a trait, claim or material, or an observation's number or URL"
-            class="w-full border border-ink-3/50 px-1.5 py-1"
+            class={Style.field("w-full px-1.5 py-1")}
           />
         </form>
         <ul class="mt-2">
@@ -429,7 +438,7 @@ defmodule OaksWeb.Workbench.Components do
           </li>
           <li :for={item <- @picker.result.material}>
             <.cite_result target={@target} cited={"material:#{item.material.id}"}>
-              <span class="font-mono text-ink-3">
+              <span class="text-ink-3 tabular-nums">
                 {item.material.external_key || "##{item.material.id}"}
               </span>
               {String.slice(item.material.text, 0, 120)}
@@ -454,7 +463,7 @@ defmodule OaksWeb.Workbench.Components do
       phx-value-target={@target}
       phx-value-cited={@cited}
       data-cite-result
-      class="w-full py-0.5 text-left hover:bg-paper-2 focus:bg-pencil/15 focus:outline-none"
+      class="w-full cursor-pointer px-1 py-0.5 text-left hover:bg-paper-2 focus:bg-ochre/25 focus:outline-none"
     >
       {render_slot(@inner_block)}
     </button>
@@ -480,7 +489,7 @@ defmodule OaksWeb.Workbench.Components do
     >
       <label>
         Role
-        <select name="role" class="border border-ink-3/50 bg-white">
+        <select name="role" class={Style.field()}>
           {Phoenix.HTML.Form.options_for_select(
             [{"any", "all"}, {"about", "about"}, {"mentions", "mentions"}],
             @filter.role
@@ -489,7 +498,7 @@ defmodule OaksWeb.Workbench.Components do
       </label>
       <label>
         Show
-        <select name="show" class="border border-ink-3/50 bg-white">
+        <select name="show" class={Style.field()}>
           {Phoenix.HTML.Form.options_for_select(
             [{"all", "all"}, {"never reviewed", "unreviewed"}, {"set aside", "set_aside"}],
             @filter.show
@@ -503,7 +512,7 @@ defmodule OaksWeb.Workbench.Components do
         autocomplete="off"
         placeholder="Keywords or a key"
         phx-debounce="150"
-        class="w-48 border border-ink-3/50 bg-white px-1.5"
+        class={Style.field("w-48 px-1.5")}
       />
     </form>
     """
@@ -560,7 +569,7 @@ defmodule OaksWeb.Workbench.Components do
         :if={length(@live) > @limit}
         type="button"
         phx-click="wb:material_more"
-        class="text-pencil"
+        class={Style.button("mt-1")}
       >
         Show more ({length(@live) - @limit} left)
       </button>
@@ -570,7 +579,9 @@ defmodule OaksWeb.Workbench.Components do
         class="mt-2"
         phx-mounted={JS.ignore_attributes(["open"])}
       >
-        <summary class="cursor-pointer text-ink-3">Set aside ({length(@apart)})</summary>
+        <summary class={Style.disclosure(Style.heading())}>
+          Set aside <span class="font-normal text-ink-2">({length(@apart)})</span>
+        </summary>
         <.material_item
           :for={item <- Enum.take(@apart, @limit)}
           id={"#{@id}-#{item.material.id}"}
@@ -585,7 +596,7 @@ defmodule OaksWeb.Workbench.Components do
           :if={length(@apart) > @limit}
           type="button"
           phx-click="wb:material_more"
-          class="text-pencil"
+          class={Style.button("mt-1")}
         >
           Show more ({length(@apart) - @limit} left)
         </button>
@@ -614,17 +625,19 @@ defmodule OaksWeb.Workbench.Components do
   def material_item(assigns) do
     ~H"""
     <article
-      class={[
-        "mb-1.5 border border-rule px-2 py-1.5 focus:outline-pencil",
-        if(@item.material.set_aside, do: "bg-paper-2", else: "bg-white")
-      ]}
+      class={
+        Style.slip([
+          "mb-0.5 focus:outline-pencil",
+          @item.material.set_aside && "border-dashed bg-transparent"
+        ])
+      }
       data-material={@item.material.external_key || @item.material.id}
       tabindex={(@cite or @pin) && "0"}
       data-cite={@cite && "material:#{@item.material.id}"}
       data-pin={@pin && "material:#{@item.material.id}"}
     >
       <.material_head material={@item.material} role={@item.role} places={@item.places} />
-      <p :if={@cite or @add_to != nil or @pin} class="text-xs">
+      <p :if={@cite or @add_to != nil or @pin} class="text-[12px]">
         <OaksWeb.Workbench.TraitEditor.cite_button
           :if={@cite}
           cited={"material:#{@item.material.id}"}
@@ -645,12 +658,12 @@ defmodule OaksWeb.Workbench.Components do
         class="mt-1"
         phx-mounted={JS.ignore_attributes(["open"])}
       >
-        <summary class="cursor-pointer text-xs text-ink-3">
+        <summary class={Style.disclosure(Style.slip_head())}>
           {length(@item.duplicates)} {if length(@item.duplicates) == 1,
             do: "duplicate",
             else: "duplicates"}
         </summary>
-        <div :for={dup <- @item.duplicates} class="mt-1 border-l border-rule pl-2">
+        <div :for={dup <- @item.duplicates} class={["mt-1 border-t pt-1", Style.seam()]}>
           <.material_head material={dup} />
           <.material_text material={dup} home={nil} keys={nil} />
         </div>
@@ -676,12 +689,12 @@ defmodule OaksWeb.Workbench.Components do
     ~H"""
     <form phx-submit="w:section_from_material" class="ml-1 inline" data-add-to-section>
       <input type="hidden" name="material" value={@item.material.id} />
-      <button type="submit" class="text-pencil">add to section</button>
+      <button type="submit" class={Style.action()}>add to section</button>
       ▸
       <select
         name="kind"
         aria-label="The section to add it to"
-        class="border border-ink-3/50 bg-white"
+        class={Style.field()}
       >
         <option :for={kind <- @kinds} value={kind.key} selected={kind.key == @selected}>
           {kind.label}
@@ -697,13 +710,13 @@ defmodule OaksWeb.Workbench.Components do
 
   defp material_head(assigns) do
     ~H"""
-    <p class="text-xs text-ink-3">
-      <span class="font-mono">{@material.external_key || "##{@material.id}"}</span>
+    <p class={Style.slip_head()}>
+      <span class="tabular-nums">{@material.external_key || "##{@material.id}"}</span>
       · {kind_label(@material.kind)}
       <span :if={@material.written_on}>· {@material.written_on}</span>
       <span :if={@material.url}>
         ·
-        <a href={@material.url} target="_blank" rel="noopener noreferrer" class="text-pencil">
+        <a href={@material.url} target="_blank" rel="noopener noreferrer">
           {if @material.inat_observation_id, do: "observation", else: "link"}
         </a>
       </span>
@@ -739,7 +752,7 @@ defmodule OaksWeb.Workbench.Components do
     assigns = assign(assigns, :parts, Enum.map(parts, &{&1, MapSet.member?(assigns.keys, &1)}))
 
     ~H"""
-    <p phx-no-format class="mt-0.5 whitespace-pre-wrap" data-material-text={@material.id}><%= for {part, linked} <- @parts do %><.link :if={linked} patch={Paths.material_path(@home, part)} class="text-pencil">{part}</.link><%= if !linked, do: part %><% end %></p>
+    <p phx-no-format class="mt-0.5 whitespace-pre-wrap" data-material-text={@material.id}><%= for {part, linked} <- @parts do %><.link :if={linked} patch={Paths.material_path(@home, part)}>{part}</.link><%= if !linked, do: part %><% end %></p>
     """
   end
 
@@ -769,7 +782,7 @@ defmodule OaksWeb.Workbench.Components do
 
   def pin_button(assigns) do
     ~H"""
-    <button type="button" data-pin-button data-pin-ref={@ref} class="ml-1 text-pencil">
+    <button type="button" data-pin-button data-pin-ref={@ref} class={["ml-1", Style.action()]}>
       {if @pinned, do: "unpin", else: "pin"}
     </button>
     """
@@ -805,7 +818,9 @@ defmodule OaksWeb.Workbench.Components do
 
   def marker(assigns) do
     ~H"""
-    <span class="font-mono text-ink-2" title={marker_title(@marker)}>{marker_glyph(@marker)}</span>
+    <span class="font-mono text-[15px] leading-[18px] text-ink" title={marker_title(@marker)}>{marker_glyph(
+      @marker
+    )}</span>
     """
   end
 
@@ -852,27 +867,28 @@ defmodule OaksWeb.Workbench.Components do
               <input
                 name={"links[#{i}][name]"}
                 value={link.name}
-                class="w-full border border-ink-3/50 bg-white px-1"
+                class={Style.field("w-full px-1")}
               />
             </td>
             <td>
               <input
                 name={"links[#{i}][url]"}
                 value={link.url}
-                class="w-full border border-ink-3/50 bg-white px-1"
+                class={Style.field("w-full px-1")}
               />
             </td>
             <td>
               <input
                 name={"links[#{i}][source]"}
                 value={link.source}
-                class="w-24 border border-ink-3/50 bg-white px-1"
+                class={Style.field("w-24 px-1")}
               />
             </td>
             <td class="text-center">
               <input
                 :if={link.url}
                 type="checkbox"
+                class={Style.check()}
                 name={"links[#{i}][remove]"}
                 value="true"
                 aria-label={"Remove #{link.name}"}
@@ -882,7 +898,8 @@ defmodule OaksWeb.Workbench.Components do
         </tbody>
       </table>
       <p class="text-xs text-ink-3">
-        The last row adds a link. <button type="submit" class="ml-1 text-pencil">Save links</button>
+        The last row adds a link.
+        <button type="submit" class={Style.button("ml-1")}>Save links</button>
       </p>
       <TraitEditor.field_error save_error={@save_error} field={@field} />
     </form>

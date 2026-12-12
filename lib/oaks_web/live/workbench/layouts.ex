@@ -1,6 +1,6 @@
 defmodule OaksWeb.Workbench.Layouts do
   @moduledoc """
-  The workbench's plain layout, set by its live session: a thin top bar,
+  The workbench's layout, set by its live session: the ink top bar,
   the page, and on every page the palette and the `?` key list. Its root
   carries the `WorkbenchKeys` hook and the key table it acts on
   (`OaksWeb.Workbench.Keys`). No site masthead or footer: the workbench is
@@ -9,7 +9,7 @@ defmodule OaksWeb.Workbench.Layouts do
 
   use OaksWeb, :html
 
-  alias OaksWeb.Workbench.{Keys, Palette}
+  alias OaksWeb.Workbench.{Keys, Palette, Style}
 
   @doc "The layout every workbench LiveView renders in."
   attr :flash, :map, required: true
@@ -21,6 +21,7 @@ defmodule OaksWeb.Workbench.Layouts do
   attr :wants_recent, :boolean, default: false, doc: "the page shows the recent list"
   attr :pins_key, :string, default: nil, doc: "where this browser keeps the page's pins"
   attr :material_dialog, :any, default: nil, doc: "a material the palette shows in a dialog"
+  attr :top_page, :atom, default: :workbench, doc: "the top bar item the page is under"
 
   def app(assigns) do
     ~H"""
@@ -31,27 +32,48 @@ defmodule OaksWeb.Workbench.Layouts do
       data-opened={@opened}
       data-wants-recent={@wants_recent}
       data-pins={@pins_key}
-      class="flex min-h-screen flex-col bg-paper font-sans text-[13px] leading-snug text-ink"
+      class={[
+        "flex min-h-screen flex-col bg-paper font-frame text-[13px] leading-snug text-ink",
+        "[&_a]:no-underline [&_a:hover]:underline"
+      ]}
     >
-      <header class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-rule bg-paper-2 px-3 py-1.5">
-        <.link navigate={~p"/workbench"} class="font-semibold">Workbench</.link>
-        <.link navigate={~p"/workbench/sources"} id="top-bar-sources">Sources</.link>
-        <button type="button" phx-click="wb:palette" class="text-ink-2">
-          <.kbd>S</.kbd>
+      <header class="flex flex-wrap items-stretch gap-x-5 bg-ink px-4 text-paper">
+        <.top_link navigate={~p"/workbench"} current={@top_page == :workbench}>Workbench</.top_link>
+        <.top_link
+          navigate={~p"/workbench/sources"}
+          id="top-bar-sources"
+          current={@top_page == :sources}
+        >
+          Sources
+        </.top_link>
+        <button
+          type="button"
+          phx-click="wb:palette"
+          class="cursor-pointer py-1.5 text-paper/80 hover:text-paper"
+        >
+          <.kbd dark>S</.kbd>
           Go to or look up…
         </button>
         <span class="flex-1"></span>
-        <button type="button" phx-click="wb:keys" class="text-ink-2">
-          <.kbd>?</.kbd>
+        <button
+          type="button"
+          phx-click="wb:keys"
+          class="cursor-pointer py-1.5 text-paper/80 hover:text-paper"
+        >
+          <.kbd dark>?</.kbd>
           Keys
         </button>
-        <.link href={~p"/"} class="text-ink-2">The site</.link>
+        <.top_link href={~p"/"}>The site</.top_link>
       </header>
 
       <p
         :for={{kind, message} <- @flash}
         :if={kind in ["info", "error"]}
-        class="border-b border-rule bg-white px-3 py-1"
+        class={[
+          "border-b px-4 py-1",
+          kind == "error" && "border-ink bg-ochre text-ink",
+          kind == "info" && [Style.seam(), Style.stock()]
+        ]}
         role="status"
       >
         {message}
@@ -66,17 +88,41 @@ defmodule OaksWeb.Workbench.Layouts do
     """
   end
 
-  @doc "A key cap."
+  @doc "A key cap: on paper, or reversed on the ink bar."
+  attr :dark, :boolean, default: false
   slot :inner_block, required: true
 
   def kbd(assigns) do
     ~H"""
-    <kbd class={kbd_class()}>{render_slot(@inner_block)}</kbd>
+    <kbd class={[
+      "inline-block border px-1 font-frame text-[11px] leading-[14px] font-medium",
+      if(@dark,
+        do: "border-paper/50 bg-ink text-paper",
+        else: "border-ink-3 bg-paper text-ink"
+      )
+    ]}>{render_slot(@inner_block)}</kbd>
     """
   end
 
-  defp kbd_class,
-    do: "border border-b-2 border-ink-3/40 bg-white px-1 font-mono text-[11px] text-ink-2"
+  # A top bar link; the page you're on stands on the ochre underline, as
+  # in the site's masthead.
+  attr :current, :boolean, default: false
+  attr :rest, :global, include: ~w(navigate href)
+  slot :inner_block, required: true
+
+  defp top_link(assigns) do
+    ~H"""
+    <.link
+      class={[
+        "flex items-center border-y-3 border-transparent py-1 text-paper hover:border-b-paper/40 hover:no-underline",
+        @current && "border-b-ochre font-semibold hover:border-b-ochre"
+      ]}
+      {@rest}
+    >
+      {render_slot(@inner_block)}
+    </.link>
+    """
+  end
 
   defp key_list(assigns) do
     assigns = assign(assigns, page: Keys.listed(:page), palette: Keys.listed(:palette))
@@ -84,14 +130,14 @@ defmodule OaksWeb.Workbench.Layouts do
     ~H"""
     <div
       id="key-list"
-      class="fixed inset-0 z-40 flex items-start justify-center bg-black/20 px-4 pt-[8vh]"
+      class={["fixed inset-0 z-40 flex items-start justify-center px-4 pt-[8vh]", Style.wash()]}
       phx-click-away={JS.push("wb:escape")}
     >
-      <div class="w-full max-w-md border border-ink-3 bg-white p-3" role="dialog" aria-label="Keys">
-        <h3 class="mb-1 font-semibold">Keys</h3>
+      <div class={Style.dialog("w-full max-w-md p-3")} role="dialog" aria-label="Keys">
+        <h3 class={[Style.title(), "mb-1"]}>Keys</h3>
         <p class="mb-2 text-ink-3">Outside a text field, with no ⌘, Ctrl or Alt held.</p>
         <.key_rows rows={@page} />
-        <h3 class="mt-3 mb-1 font-semibold">In the palette</h3>
+        <h3 class={[Style.heading(), "mt-3 mb-1"]}>In the palette</h3>
         <.key_rows rows={@palette} />
       </div>
     </div>
@@ -104,11 +150,11 @@ defmodule OaksWeb.Workbench.Layouts do
     ~H"""
     <div
       id="material-dialog"
-      class="fixed inset-0 z-40 flex items-start justify-center bg-black/20 px-4 pt-[8vh]"
+      class={["fixed inset-0 z-40 flex items-start justify-center px-4 pt-[8vh]", Style.wash()]}
       phx-click-away={JS.push("wb:escape")}
     >
       <div
-        class="w-full max-w-2xl border border-ink-3 bg-white p-3"
+        class={Style.dialog("w-full max-w-2xl p-3")}
         role="dialog"
         aria-label="Material"
       >

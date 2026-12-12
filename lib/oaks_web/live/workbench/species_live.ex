@@ -52,6 +52,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     Shell,
     SourceTextEditor,
     SpeciesEditor,
+    Style,
     TraitEditor,
     VocabularyEditor,
     Writes,
@@ -434,7 +435,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
         />
         <section
           id="context-panel"
-          class="order-first min-w-0 bg-white px-4 py-3 md:order-none"
+          class={["order-first min-w-0 px-4 py-3 md:order-none", Style.stock()]}
           aria-live="polite"
         >
           <.peek :if={@peek} peek={@peek} species={@workspace.species.scientific_name} />
@@ -466,11 +467,15 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       <div
         :if={@writing}
         id="writing-view"
-        class="grid flex-1 md:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,1fr)_32rem]"
+        class="grid flex-1 md:grid-cols-[17rem_minmax(0,1fr)] xl:grid-cols-[17rem_minmax(0,1fr)_32rem]"
       >
         <nav
           id="sections-nav"
-          class="border-r border-rule bg-paper px-3 py-2 md:sticky md:top-0 md:max-h-screen md:overflow-y-auto"
+          class={[
+            "border-r py-2 md:sticky md:top-0 md:row-span-2 md:max-h-screen md:overflow-y-auto xl:row-span-1",
+            Style.kraft(),
+            Style.seam()
+          ]}
           aria-label="Sections"
         >
           <Writing.sections_list
@@ -479,10 +484,10 @@ defmodule OaksWeb.Workbench.SpeciesLive do
             open={@section_editor && @section_editor.section.id}
             path={@section_path}
           />
-          <Components.heading title="Back to" />
+          <Components.heading title="Back to" class="pr-3 pl-3.75" />
           <.link
             patch={Paths.species_path(@workspace.species.scientific_name, @selection)}
-            class="flex justify-between text-ink no-underline hover:bg-paper-2"
+            class={Style.row("flex justify-between px-3 py-px")}
           >
             <span>the traits</span>
             <OaksWeb.Workbench.Layouts.kbd>w</OaksWeb.Workbench.Layouts.kbd>
@@ -501,7 +506,11 @@ defmodule OaksWeb.Workbench.SpeciesLive do
           </p>
         </div>
         <aside
-          class="min-w-0 border-l border-rule bg-white px-4 py-3 xl:sticky xl:top-0 xl:max-h-screen xl:overflow-y-auto"
+          class={[
+            "min-w-0 border-l px-4 py-3 md:col-start-2 xl:sticky xl:top-0 xl:col-start-auto xl:max-h-screen xl:overflow-y-auto",
+            Style.stock(),
+            Style.seam()
+          ]}
           aria-label="Traits and pins"
         >
           <Writing.fact_sheet
@@ -538,38 +547,38 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       )
 
     ~H"""
-    <header class="border-b border-rule px-3 py-2">
-      <p class="text-ink-3">
-        <.link navigate={Paths.taxon_path([])}>Quercus</.link>
+    <header class={["border-b border-ink px-4 pt-2 pb-2.5", Style.cover()]}>
+      <p class={["text-[12px]", Style.cover_quiet()]}>
+        <.link navigate={Paths.taxon_path([])} class={Style.cover_link()}>Quercus</.link>
         <span :for={step <- @path}>
-          › <.link navigate={step.path}>{step.label}</.link>
+          › <.link navigate={step.path} class={Style.cover_link()}>{step.label}</.link>
         </span>
-        <span :if={@writing}>› <b>writing</b></span>
+        <span :if={@writing}>› <b class="text-paper">writing</b></span>
       </p>
-      <h1 class="text-lg">
-        <b><i>Quercus {@workspace.species.scientific_name}</i></b>
+      <h1 class={[Style.label(), "my-1.5 text-lg"]}>
+        <i class="font-serif text-xl font-semibold">Quercus {@workspace.species.scientific_name}</i>
         <span :if={@workspace.species.author} class="text-ink-2">{@workspace.species.author}</span>
-        <span :if={@workspace.common_name} class="text-ink-2">· {@workspace.common_name}</span>
+        <span :if={@workspace.common_name}>· {@workspace.common_name}</span>
       </h1>
       <SourceTextEditor.on_site workspace={@workspace} confirm={@confirm} save_error={@save_error} />
-      <p class="mt-1 flex flex-wrap gap-x-3 gap-y-0.5" id="references">
+      <p class="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[12.5px]" id="references">
         <a
           :for={ref <- @main}
           href={ref.url}
           target="_blank"
           rel="noopener noreferrer"
-          class="text-pencil"
+          class={Style.cover_link()}
         >
           {ref.name}
         </a>
-        <span :if={@regional != []} class="text-ink-3">
-          Regional:
+        <span :if={@regional != []} class={Style.cover_quiet()}>
+          · Regional:
           <a
             :for={ref <- @regional}
             href={ref.url}
             target="_blank"
             rel="noopener noreferrer"
-            class="ml-2 text-pencil"
+            class={["ml-2", Style.cover_link()]}
           >
             {ref.name}
           </a>
@@ -614,10 +623,14 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     ~H"""
     <nav
       id="navigator"
-      class="border-r border-rule bg-paper py-2 md:sticky md:top-0 md:max-h-screen md:overflow-y-auto"
+      class={[
+        "border-r py-2 md:sticky md:top-0 md:max-h-screen md:overflow-y-auto",
+        Style.kraft(),
+        Style.seam()
+      ]}
       aria-label="Navigator"
     >
-      <Components.heading title="Entry" class="px-3" />
+      <Components.heading title="Entry" class="pr-3 pl-3.75" />
       <.nav_row name={@name} selection={@selection} to={{:entry, "names"}}>
         Names &amp; status
       </.nav_row>
@@ -646,9 +659,9 @@ defmodule OaksWeb.Workbench.SpeciesLive do
         <OaksWeb.Workbench.Layouts.kbd>w</OaksWeb.Workbench.Layouts.kbd>
       </.nav_row>
 
-      <h4 class="mt-3 mb-1 flex justify-between px-3 text-[11px] uppercase tracking-wider text-ink-3">
+      <h4 class={[Style.heading(), "mt-3 mb-0.5 flex items-center justify-between pr-3 pl-3.75"]}>
         <span>Traits</span>
-        <span class="normal-case tracking-normal">
+        <span class="text-[12px] font-normal text-ink-2">
           <Components.switch
             event="nav_filter"
             name="show"
@@ -676,11 +689,11 @@ defmodule OaksWeb.Workbench.SpeciesLive do
           type="button"
           phx-click="nav_filter"
           phx-value-show="all"
-          class="underline"
+          class={Style.action()}
         >all</button>.
       </p>
 
-      <Components.heading title="Also" class="px-3" />
+      <Components.heading title="Also" class="pr-3 pl-3.75" />
       <.nav_row
         name={@name}
         selection={@selection}
@@ -700,9 +713,9 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       <.link
         href={~p"/species/#{@name}"}
         target="_blank"
-        class="flex justify-between gap-2 px-3 py-px text-ink no-underline hover:bg-paper-2 focus:bg-pencil/15 focus:outline-none"
+        class={Style.row("flex justify-between gap-2 py-px pr-3 pl-3")}
       >
-        <span>Photos ↗</span><span class="text-ink-3">{@workspace.photo_count}</span>
+        <span>Photos ↗</span><span class="text-ink-2">{@workspace.photo_count}</span>
       </.link>
     </nav>
     """
@@ -781,17 +794,17 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       patch={@path || Paths.species_path(@name, @to)}
       data-nav-row
       aria-current={if @selection == @to, do: "true"}
-      class={[
-        "flex justify-between gap-2 py-px pr-3 text-ink no-underline hover:bg-paper-2",
-        "focus:bg-pencil/15 focus:outline-none",
-        "aria-[current]:bg-pencil/20 aria-[current]:font-semibold",
-        Components.indent(@depth),
-        @part && "mt-1 font-semibold"
-      ]}
+      class={
+        Style.row([
+          "flex justify-between gap-2 py-px pr-3",
+          Components.indent(@depth),
+          @part && "mt-1 font-bold"
+        ])
+      }
     >
       <span>{render_slot(@inner_block)}</span>
       <Components.marker :if={@marker} marker={@marker} />
-      <span :if={@count} class="text-ink-3">{@count}</span>
+      <span :if={@count} class="text-ink-2 tabular-nums">{@count}</span>
     </.link>
     """
   end
@@ -808,8 +821,8 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   defp folded(%{when: true} = assigns) do
     ~H"""
     <details id={@id} class="mt-4" phx-mounted={JS.ignore_attributes(["open"])}>
-      <summary class="cursor-pointer text-[11px] uppercase tracking-wider text-ink-3">
-        Material <span class="normal-case tracking-normal">· {@count}</span>
+      <summary class={Style.disclosure(Style.heading())}>
+        Material <span class="font-normal text-ink-2">· {@count}</span>
       </summary>
       {render_slot(@inner_block)}
     </details>
@@ -835,7 +848,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       )
 
     ~H"""
-    <h2 class="text-base font-semibold">{@title}</h2>
+    <h2 class={Style.title()}>{@title}</h2>
     <p :if={@row.type == :character} class="mb-2 text-ink-3">
       {@row.item.property.kind}{unit(@row.item)}{definition(@row.item.property)}
     </p>
@@ -939,7 +952,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     assigns = assign(assigns, title: if(entry == "range", do: "Range", else: "Notes"))
 
     ~H"""
-    <h2 class="mb-2 text-base font-semibold">{@title}</h2>
+    <h2 class={[Style.title(), "mb-2"]}>{@title}</h2>
     <Components.descriptions
       descriptions={@context.descriptions}
       edit={@workspace.species.scientific_name}
@@ -952,7 +965,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
 
   defp panel(%{context: %{selection: {:entry, "hybrids"}}} = assigns) do
     ~H"""
-    <h2 class="mb-2 text-base font-semibold">Hybrids</h2>
+    <h2 class={[Style.title(), "mb-2"]}>Hybrids</h2>
     <p :if={@workspace.hybrids == []} class="text-ink-3">None recorded.</p>
     <ul>
       <li :for={hybrid <- @workspace.hybrids}>
@@ -965,7 +978,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
 
   defp panel(%{context: %{selection: {:entry, "material"}}} = assigns) do
     ~H"""
-    <h2 class="mb-2 text-base font-semibold">
+    <h2 class={[Style.title(), "mb-2"]}>
       Material <span class="font-normal text-ink-3">{length(@context.material.here)}</span>
     </h2>
     <Components.material_filters filter={@material_filter} />
@@ -1005,7 +1018,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
                 Workbench.home(d.places, @workspace.outline)
               )
             }
-            class="mr-2 text-pencil"
+            class="mr-2"
           >
             {Oaks.Workbench.Fields.label(d.field)}
           </.link>
@@ -1099,7 +1112,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       class="mt-1.5"
       phx-mounted={JS.ignore_attributes(["open"])}
     >
-      <summary class="cursor-pointer text-ink-2">
+      <summary class={Style.disclosure("text-ink-2")}>
         {List.last(@row.chain).name}'s other characters ({claims_label(@others_count)})
       </summary>
       <Components.character_claims
@@ -1151,7 +1164,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
         type="button"
         phx-click="w:use"
         phx-value-claim={@item.claim.id}
-        class="text-pencil"
+        class={Style.action()}
       >
         use
       </button>
@@ -1160,7 +1173,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
         type="button"
         phx-click="wb:edit_claim"
         phx-value-claim={@item.claim.id}
-        class="ml-1 text-pencil"
+        class={["ml-1", Style.action()]}
       >
         {if @editing, do: "close", else: "edit"}
       </button>
@@ -1168,7 +1181,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
         type="button"
         phx-click="w:check"
         phx-value-claim={@item.claim.id}
-        class="ml-1 text-pencil"
+        class={["ml-1", Style.action()]}
         title="v; V checks all of this source's claims on the species"
       >
         {if @item.claim.checked_at, do: "uncheck", else: "check"}
@@ -1214,10 +1227,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   defp more_material(assigns) do
     ~H"""
     <p :if={@rest > 0} class="mt-1">
-      <.link
-        patch={Paths.species_path(@workspace.species.scientific_name, {:entry, "material"})}
-        class="text-pencil"
-      >
+      <.link patch={Paths.species_path(@workspace.species.scientific_name, {:entry, "material"})}>
         {@rest} more on <Components.sci name={@workspace.species.scientific_name} />
       </.link>
     </p>
@@ -1241,7 +1251,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       descriptions={[peek_description(@peek.item)]}
       species={@peek.item.species}
     />
-    <article :if={@peek.kind == :claim} class="mb-1.5 border border-rule bg-white px-2 py-1.5">
+    <article :if={@peek.kind == :claim} class={Style.slip("mb-1.5")}>
       <p class="text-xs text-ink-3"><Components.sci name={@peek.item.species} /></p>
       <Components.claim
         item={
@@ -1260,7 +1270,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       item={%{material: @peek.item.material, role: nil, places: [], duplicates: []}}
     />
     <div :if={@peek.kind == :context}>
-      <h2 class="text-base font-semibold">{Workbench.row_title(@peek.context.row)}</h2>
+      <h2 class={Style.title()}>{Workbench.row_title(@peek.context.row)}</h2>
       <.claims
         claims={@peek.context.claims}
         row={@peek.context.row}
