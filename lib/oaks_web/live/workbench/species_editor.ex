@@ -21,7 +21,7 @@ defmodule OaksWeb.Workbench.SpeciesEditor do
   alias Oaks.Species.Species, as: SpeciesSchema
   alias OaksWeb.TaxonomyOptions
   alias OaksWeb.Workbench, as: Paths
-  alias OaksWeb.Workbench.{Components, TraitEditor, Writes}
+  alias OaksWeb.Workbench.{Components, Style, TraitEditor, Writes}
 
   @fields ~w(author conservation_status taxon_id)
 
@@ -154,7 +154,7 @@ defmodule OaksWeb.Workbench.SpeciesEditor do
 
     ~H"""
     <div id="species-record">
-      <h2 class="mb-2 text-base font-semibold">Names &amp; status</h2>
+      <h2 class={[Style.title(), "mb-2"]}>Names &amp; status</h2>
 
       <Components.heading title="Name and parentage" />
       <.name_form
@@ -169,7 +169,7 @@ defmodule OaksWeb.Workbench.SpeciesEditor do
       </.name_form>
 
       <Components.heading title="Status" />
-      <div class="grid grid-cols-[9rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
+      <div class={Style.form_grid("items-baseline")}>
         <label for="species-author" class="text-ink-3">Author</label>
         <form id="species-author-form" phx-change="w:species_field" phx-submit="w:species_field">
           <input type="hidden" name="field" value="author" />
@@ -178,14 +178,14 @@ defmodule OaksWeb.Workbench.SpeciesEditor do
             name="value"
             value={@species.author}
             phx-debounce={TraitEditor.debounce()}
-            class="w-full border border-ink-3/50 bg-white px-2 py-0.5"
+            class={Style.field("w-full max-w-[45.75rem] px-2 py-0.5")}
           />
           <TraitEditor.field_error save_error={@save_error} field={:author} />
         </form>
         <label for="species-status" class="text-ink-3">Conservation status</label>
         <form id="species-status-form" phx-change="w:species_field">
           <input type="hidden" name="field" value="conservation_status" />
-          <select id="species-status" name="value" class="border border-ink-3/50 bg-white">
+          <select id="species-status" name="value" class={Style.field()}>
             <option value="" selected={!@species.conservation_status}>none recorded</option>
             <option
               :for={code <- SpeciesSchema.conservation_statuses()}
@@ -215,11 +215,11 @@ defmodule OaksWeb.Workbench.SpeciesEditor do
         <textarea
           name="synonyms"
           rows="2"
-          class="w-full border border-ink-3/50 bg-white px-2 py-0.5"
+          class={Style.field("w-full max-w-[45.75rem] px-2 py-0.5")}
         >{Species.synonyms_text(@species)}</textarea>
         <p class="text-xs text-ink-3">
           Names separated by commas, or a JSON array, in order.
-          <button type="submit" class="ml-1 text-pencil">Save synonyms</button>
+          <button type="submit" class={Style.button("ml-1")}>Save synonyms</button>
         </p>
         <TraitEditor.field_error save_error={@save_error} field={:synonyms} />
       </form>
@@ -234,14 +234,14 @@ defmodule OaksWeb.Workbench.SpeciesEditor do
       />
 
       <Components.heading title="Common names" />
-      <dl class="grid grid-cols-[9rem_minmax(0,1fr)] gap-x-3 gap-y-1">
+      <dl class={Style.form_grid()}>
         <%= for row <- @workspace.sources do %>
           <dt class="text-ink-3">{Components.source_label(row.source)}</dt>
           <dd>
             {@workspace.common_names |> Map.get(row.source_id, []) |> Enum.join(", ")}
             <.link
               patch={Paths.text_path(@species.scientific_name, row.source_id)}
-              class="ml-1 text-pencil"
+              class="ml-1"
             >
               edit
             </.link>
@@ -257,7 +257,7 @@ defmodule OaksWeb.Workbench.SpeciesEditor do
           type="button"
           phx-click="wb:confirm"
           phx-value-what="species_delete"
-          class="text-pencil"
+          class={Style.button()}
         >
           Delete this {if @species.is_hybrid, do: "hybrid", else: "species"}
         </button>
@@ -276,7 +276,7 @@ defmodule OaksWeb.Workbench.SpeciesEditor do
 
   def new_form(assigns) do
     ~H"""
-    <section id="new-species" class="mb-4 border border-rule bg-white px-3 py-2">
+    <section id="new-species" class={Style.slip("mb-4 px-3 py-2")}>
       <Components.heading title="New species" />
       <.name_form
         id="new-species-form"
@@ -312,7 +312,7 @@ defmodule OaksWeb.Workbench.SpeciesEditor do
   defp name_form(assigns) do
     ~H"""
     <form id={@id} phx-submit={@event}>
-      <div class="grid grid-cols-[9rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
+      <div class={Style.form_grid("items-baseline")}>
         <label for={"#{@id}-name"} class="text-ink-3">Scientific name</label>
         <div>
           <input
@@ -320,7 +320,7 @@ defmodule OaksWeb.Workbench.SpeciesEditor do
             name="species[scientific_name]"
             value={@species.scientific_name}
             placeholder="e.g. alba"
-            class="w-full border border-ink-3/50 bg-white px-2 py-0.5"
+            class={Style.field("w-full max-w-[45.75rem] px-2 py-0.5")}
           />
           <TraitEditor.field_error save_error={@save_error} field={:scientific_name} />
         </div>
@@ -330,6 +330,7 @@ defmodule OaksWeb.Workbench.SpeciesEditor do
           <input
             id={"#{@id}-hybrid"}
             type="checkbox"
+            class={Style.check()}
             name="species[is_hybrid]"
             value="true"
             checked={@species.is_hybrid}
@@ -345,7 +346,7 @@ defmodule OaksWeb.Workbench.SpeciesEditor do
               value={parent_name(parent)}
               list={"#{@id}-names"}
               placeholder="a hybrid's parent"
-              class="w-full border border-ink-3/50 bg-white px-2 py-0.5"
+              class={Style.field("w-full max-w-[45.75rem] px-2 py-0.5")}
             />
             <TraitEditor.field_error save_error={@save_error} field={field} />
           </div>
@@ -355,7 +356,7 @@ defmodule OaksWeb.Workbench.SpeciesEditor do
       <datalist id={"#{@id}-names"}>
         <option :for={name <- @names} value={name} />
       </datalist>
-      <button type="submit" class="mt-1 text-pencil">{@button}</button>
+      <button type="submit" class={Style.button("mt-1")}>{@button}</button>
     </form>
     """
   end
@@ -367,7 +368,7 @@ defmodule OaksWeb.Workbench.SpeciesEditor do
 
   defp placement_select(assigns) do
     ~H"""
-    <select id={@id} name={@name} class="max-w-full border border-ink-3/50 bg-white">
+    <select id={@id} name={@name} class={Style.field("max-w-full")}>
       <option :for={{label, id} <- @placements} value={id} selected={id == @selected}>
         {label}
       </option>
@@ -386,14 +387,14 @@ defmodule OaksWeb.Workbench.SpeciesEditor do
         <button
           type="button"
           phx-click="w:species_delete"
-          class="ml-1 font-semibold underline"
+          class={Style.danger("ml-1")}
         >
           Delete
         </button>
-        <button type="button" phx-click="wb:keep" class="ml-1 underline">Keep</button>
+        <button type="button" phx-click="wb:keep" class={Style.button("ml-1")}>Keep</button>
       <% else %>
         It can't be deleted: it {Enum.join(@warning.reasons, ", and it ")}.
-        <button type="button" phx-click="wb:keep" class="ml-1 underline">OK</button>
+        <button type="button" phx-click="wb:keep" class={Style.button("ml-1")}>OK</button>
       <% end %>
     </p>
     """

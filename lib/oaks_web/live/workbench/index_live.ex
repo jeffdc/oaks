@@ -25,7 +25,7 @@ defmodule OaksWeb.Workbench.IndexLive do
   alias Oaks.Like
   alias Oaks.Workbench
   alias OaksWeb.Workbench, as: Paths
-  alias OaksWeb.Workbench.{Components, SpeciesEditor, TaxonEditor}
+  alias OaksWeb.Workbench.{Components, SpeciesEditor, Style, TaxonEditor}
 
   on_mount OaksWeb.Workbench.Shell
   on_mount OaksWeb.Workbench.Writes
@@ -94,7 +94,7 @@ defmodule OaksWeb.Workbench.IndexLive do
     <div class="mx-auto w-full max-w-3xl px-3 py-3">
       <SpeciesEditor.new_form :if={@new_species} options={@new_species} save_error={@save_error} />
       <p :if={!@new_species} class="mb-2">
-        <button type="button" phx-click="new_species" class="text-pencil">+ New species</button>
+        <button type="button" phx-click="new_species" class={Style.button()}>+ New species</button>
       </p>
 
       <section :if={@recent != []} id="recent" class="mb-4">
@@ -119,7 +119,7 @@ defmodule OaksWeb.Workbench.IndexLive do
           autocomplete="off"
           placeholder="Filter species by name"
           phx-debounce="100"
-          class="w-64 border border-ink-3/50 bg-white px-2 py-0.5"
+          class={Style.field("w-64 px-2 py-0.5")}
         />
         <span>
           <Components.switch
@@ -135,7 +135,7 @@ defmodule OaksWeb.Workbench.IndexLive do
 
       <table class="w-full border-collapse">
         <thead>
-          <tr class="border-b border-rule text-left text-[11px] uppercase tracking-wider text-ink-3">
+          <tr class={[Style.heading(), "border-b border-rule text-left"]}>
             <th class="py-1 font-semibold">
               <button
                 type="button"
@@ -199,13 +199,13 @@ defmodule OaksWeb.Workbench.IndexLive do
       </table>
       <p :if={@rows == []} class="py-2 text-ink-3">No species match.</p>
 
-      <h2 class="mt-6 mb-1 flex justify-between border-b border-rule pb-1 text-[11px] uppercase tracking-wider text-ink-3">
+      <h2 class={[Style.heading(), "mt-6 mb-1 flex justify-between border-b border-rule pb-1"]}>
         Higher taxa
         <button
           :if={!@new_taxon}
           type="button"
           phx-click="new_taxon"
-          class="normal-case tracking-normal text-pencil"
+          class={Style.button()}
         >
           + New taxon
         </button>

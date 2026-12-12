@@ -44,7 +44,8 @@ defmodule OaksWeb.Workbench.Shell do
        escape_path: nil,
        material_filter: Workbench.material_filter(),
        material_limit: @material_page,
-       material_dialog: nil
+       material_dialog: nil,
+       top_page: if(socket.view == OaksWeb.Workbench.SourcesLive, do: :sources, else: :workbench)
      )
      |> attach_hook(:workbench_keys, :handle_event, &handle_event/3)
      |> attach_hook(:workbench_palette, :handle_info, &handle_info/2)}

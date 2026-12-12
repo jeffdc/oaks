@@ -24,7 +24,7 @@ defmodule OaksWeb.Workbench.TaxonLive do
 
   alias Oaks.Workbench
   alias OaksWeb.Workbench, as: Paths
-  alias OaksWeb.Workbench.{Components, Shell, TaxonEditor, Writes, Writing}
+  alias OaksWeb.Workbench.{Components, Shell, Style, TaxonEditor, Writes, Writing}
 
   on_mount OaksWeb.Workbench.Shell
   on_mount OaksWeb.Workbench.Writes
@@ -157,65 +157,78 @@ defmodule OaksWeb.Workbench.TaxonLive do
       assign(assigns, :section_path, &Paths.taxon_path(assigns.workspace.path, section: &1))
 
     ~H"""
-    <div class="mx-auto w-full max-w-6xl px-3 py-3">
-      <p class="text-ink-3">
-        <span :for={{ancestor, index} <- Enum.with_index(@workspace.ancestors)}>
-          <.link navigate={Paths.taxon_path(Enum.take(@workspace.path, index))}>
-            <Components.taxon_name taxon={ancestor} />
-          </.link>
-          ›
-        </span>
-      </p>
-      <h1 class="mb-3 text-lg font-semibold"><Components.taxon_name taxon={@workspace.taxon} /></h1>
+    <div class="flex flex-1 flex-col">
+      <header class={["border-b border-ink px-4 pt-2 pb-2.5", Style.cover()]}>
+        <p class={["text-[12px]", Style.cover_quiet()]}>
+          <span :for={{ancestor, index} <- Enum.with_index(@workspace.ancestors)}>
+            <.link
+              navigate={Paths.taxon_path(Enum.take(@workspace.path, index))}
+              class={Style.cover_link()}
+            >
+              <Components.taxon_name taxon={ancestor} />
+            </.link>
+            ›
+          </span>
+        </p>
+        <h1 class={[Style.label(), "mt-1.5 text-lg"]}>
+          <Components.taxon_name taxon={@workspace.taxon} />
+        </h1>
+      </header>
 
-      <div class="grid gap-x-6 md:grid-cols-[16rem_minmax(0,1fr)]">
-        <div>
+      <div class="grid flex-1 md:grid-cols-[17rem_minmax(0,1fr)]">
+        <div class={["border-r py-2", Style.kraft(), Style.seam()]}>
           <Writing.sections_list
             sections={@sections}
             addable={@section_addable}
             open={@section_editor && @section_editor.section.id}
             path={@section_path}
           />
-          <div class="mt-3"><Writing.pinboard pins={@pins} /></div>
+          <div class="mt-3 px-3.75"><Writing.pinboard pins={@pins} /></div>
 
-          <Components.heading title="Member taxa">
+          <Components.heading title="Member taxa" class="pr-3 pl-3.75">
             <:note>
               {length(@workspace.children)}
               <button
                 :if={TaxonEditor.members?(@workspace.taxon) && !@new_taxon}
                 type="button"
                 phx-click="new_taxon"
-                class="ml-1 text-pencil"
+                class={Style.button("ml-1")}
               >
                 + New member taxon
               </button>
             </:note>
           </Components.heading>
           <TaxonEditor.new_form :if={@new_taxon} options={@new_taxon} save_error={@save_error} />
-          <p :if={@workspace.children == []} class="text-ink-3">None.</p>
+          <p :if={@workspace.children == []} class="px-3.75 text-ink-3">None.</p>
           <ul>
-            <li :for={child <- @workspace.children} class="flex justify-between gap-2">
-              <.link navigate={Paths.taxon_path(child.path)}>
+            <li :for={child <- @workspace.children}>
+              <.link
+                navigate={Paths.taxon_path(child.path)}
+                class={Style.row("flex justify-between gap-2 py-px pr-3 pl-3")}
+              >
                 <Components.taxon_name taxon={child.taxon} />
+                <span class="text-ink-2 tabular-nums">{child.taxon.species_count}</span>
               </.link>
-              <span class="text-ink-3">{child.taxon.species_count}</span>
             </li>
           </ul>
 
-          <Components.heading title="Species placed here">
+          <Components.heading title="Species placed here" class="pr-3 pl-3.75">
             <:note>{length(@workspace.species)}</:note>
           </Components.heading>
-          <p :if={@workspace.species == []} class="text-ink-3">None.</p>
+          <p :if={@workspace.species == []} class="px-3.75 text-ink-3">None.</p>
           <ul>
             <li :for={species <- @workspace.species}>
-              <.link navigate={Paths.species_path(species.scientific_name, nil)}>
+              <.link
+                navigate={Paths.species_path(species.scientific_name, nil)}
+                class={Style.row("block py-px pr-3 pl-3")}
+              >
                 <Components.sci name={species.scientific_name} />
               </.link>
             </li>
           </ul>
         </div>
 
-        <div class="min-w-0">
+        <div class="min-w-0 max-w-4xl px-4 py-3">
           <TaxonEditor.record
             workspace={@workspace}
             options={@record_options}
@@ -235,7 +248,7 @@ defmodule OaksWeb.Workbench.TaxonLive do
               type="button"
               phx-click="w:section_add"
               phx-value-kind="overview"
-              class="text-pencil underline"
+              class={Style.action()}
             >add it</button>, or add a material item's text to it below ("add to section").
           </p>
 

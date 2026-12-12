@@ -27,7 +27,7 @@ defmodule OaksWeb.Workbench.SourceTextEditor do
   alias Oaks.Workbench.Fields
   alias OaksWeb.Params
   alias OaksWeb.Workbench, as: Paths
-  alias OaksWeb.Workbench.{Components, TraitEditor, Writes}
+  alias OaksWeb.Workbench.{Components, Style, TraitEditor, Writes}
 
   @text_fields Enum.map(Fields.fields(), &Atom.to_string/1)
   @row_fields @text_fields ++ ~w(url is_preferred)
@@ -198,25 +198,30 @@ defmodule OaksWeb.Workbench.SourceTextEditor do
       )
 
     ~H"""
-    <div id="on-site" class="text-ink-2">
+    <div id="on-site" class="flex flex-wrap items-center gap-x-2 gap-y-1">
       On the site: <b :if={@workspace.on_site.source}>{@workspace.on_site.source.name}</b>
       <span :if={!@workspace.on_site.source}>no source yet</span>
-      <.link href={~p"/species/#{@name}"} class="ml-2 text-pencil">public page</.link>
+      <.link href={~p"/species/#{@name}"} class={Style.cover_link()}>public page</.link>
       <%= if @workspace.on_site.switched do %>
-        <form :if={@others != []} id="switch-back" phx-submit="wb:confirm" class="ml-2 inline">
+        <form
+          :if={@others != []}
+          id="switch-back"
+          phx-submit="wb:confirm"
+          class="inline-flex items-center gap-1.5"
+        >
           <input type="hidden" name="what" value="switch" />
           <label for="switch-back-to">switch back to</label>
-          <select id="switch-back-to" name="to" class="border border-ink-3/50 bg-white">
+          <select id="switch-back-to" name="to" class={Style.field()}>
             <option :for={row <- @others} value={row.source_id}>{row.source.name}</option>
           </select>
-          <button type="submit" class="text-pencil">Switch back</button>
+          <button type="submit" class={Style.button()}>Switch back</button>
         </form>
       <% else %>
         <.link
           href={~p"/species/#{@name}?preview=1"}
           target="_blank"
           id="preview-link"
-          class="ml-2 text-pencil"
+          class={Style.cover_link()}
         >
           preview with Oak Compendium
         </.link>
@@ -226,22 +231,27 @@ defmodule OaksWeb.Workbench.SourceTextEditor do
           phx-click="wb:confirm"
           phx-value-what="switch"
           phx-value-to="oak_compendium"
-          class="ml-2 text-pencil"
+          class={Style.button()}
         >
           Switch to Oak Compendium
         </button>
       <% end %>
-      <p :if={match?({:switch, _, _}, @confirm)} id="confirm-switch" role="alert" class="text-xs">
+      <p
+        :if={match?({:switch, _, _}, @confirm)}
+        id="confirm-switch"
+        role="alert"
+        class="basis-full bg-paper px-2 py-1 text-xs text-ink"
+      >
         {elem(@confirm, 2)}
         <button
           type="button"
           phx-click="w:switch"
           phx-value-to={elem(@confirm, 1)}
-          class="ml-1 font-semibold underline"
+          class={Style.danger("ml-1")}
         >
           Confirm
         </button>
-        <button type="button" phx-click="wb:keep" class="ml-1 underline">Keep</button>
+        <button type="button" phx-click="wb:keep" class={Style.button("ml-1")}>Keep</button>
       </p>
       <TraitEditor.field_error save_error={@save_error} field={:switch} />
     </div>
@@ -263,7 +273,7 @@ defmodule OaksWeb.Workbench.SourceTextEditor do
   def panel(assigns) do
     ~H"""
     <div id="source-text">
-      <h2 class="mb-2 text-base font-semibold">Source text</h2>
+      <h2 class={[Style.title(), "mb-2"]}>Source text</h2>
       <p :if={@workspace.sources == []} class="text-ink-3">No source has data on it yet.</p>
       <.row
         :for={row <- @workspace.sources}
@@ -278,12 +288,12 @@ defmodule OaksWeb.Workbench.SourceTextEditor do
       <form id="add-source-text" phx-submit="w:text_add" class="mt-3">
         <%= if @available != [] do %>
           <label for="add-source-text-source" class="text-ink-3">Add a source's data:</label>
-          <select id="add-source-text-source" name="source" class="border border-ink-3/50 bg-white">
+          <select id="add-source-text-source" name="source" class={Style.field()}>
             <option :for={source <- @available} value={source.id}>{source.name}</option>
           </select>
-          <button type="submit" class="ml-1 text-pencil">Add</button>
+          <button type="submit" class={Style.button("ml-1")}>Add</button>
         <% end %>
-        <.link navigate={Paths.sources_path(:new)} id="new-source-link" class="ml-2 text-pencil">
+        <.link navigate={Paths.sources_path(:new)} id="new-source-link" class="ml-2">
           Not listed? New source
         </.link>
         <TraitEditor.field_error save_error={@save_error} field={:text_add} />
@@ -306,14 +316,15 @@ defmodule OaksWeb.Workbench.SourceTextEditor do
     <section
       id={"text-#{@row.source_id}"}
       class={[
-        "mb-3 border bg-white px-2 py-1.5",
-        if(@focused, do: "border-pencil", else: "border-rule")
+        "mb-3 border bg-paper px-2 py-1.5",
+        if(@focused, do: "border-ink", else: "border-[#b9a77c]")
       ]}
       data-source-text={@row.source_id}
+      data-focused={@focused && "true"}
     >
       <Components.heading title={Components.source_label(@row.source)}>
         <:note>
-          <.link navigate={Paths.sources_path(@row.source_id)} class="text-pencil">
+          <.link navigate={Paths.sources_path(@row.source_id)}>
             the source
           </.link>
         </:note>
@@ -346,7 +357,7 @@ defmodule OaksWeb.Workbench.SourceTextEditor do
           name="value"
           value={@row.url}
           phx-debounce={TraitEditor.debounce()}
-          class="w-full border border-ink-3/50 bg-white px-2 py-0.5"
+          class={Style.field("w-full px-2 py-0.5")}
         />
         <TraitEditor.field_error save_error={@save_error} field={error_key(@row, "url")} />
       </form>
@@ -356,8 +367,13 @@ defmodule OaksWeb.Workbench.SourceTextEditor do
         <input type="hidden" name="field" value="is_preferred" />
         <input type="hidden" name="value" value="false" />
         <label class="text-xs">
-          <input type="checkbox" name="value" value="true" checked={@row.is_preferred} />
-          preferred: the public page's first tab (one per species)
+          <input
+            type="checkbox"
+            name="value"
+            value="true"
+            checked={@row.is_preferred}
+            class={Style.check()}
+          /> preferred: the public page's first tab (one per species)
         </label>
         <TraitEditor.field_error save_error={@save_error} field={error_key(@row, "is_preferred")} />
       </form>
@@ -371,9 +387,9 @@ defmodule OaksWeb.Workbench.SourceTextEditor do
           id={"text-#{@row.source_id}-names-input"}
           name="names"
           value={Oaks.Species.Name.format_text(@names)}
-          class="w-full border border-ink-3/50 bg-white px-2 py-0.5"
+          class={Style.field("w-full px-2 py-0.5")}
         />
-        <button type="submit" class="text-xs text-pencil">Save common names</button>
+        <button type="submit" class={Style.button()}>Save common names</button>
         <TraitEditor.field_error save_error={@save_error} field={error_key(@row, "local_names")} />
       </form>
 
@@ -386,11 +402,11 @@ defmodule OaksWeb.Workbench.SourceTextEditor do
               type="button"
               phx-click="w:text_delete"
               phx-value-source={@row.source_id}
-              class="ml-1 font-semibold underline"
+              class={Style.danger("ml-1")}
             >
               Delete
             </button>
-            <button type="button" phx-click="wb:keep" class="ml-1 underline">Keep</button>
+            <button type="button" phx-click="wb:keep" class={Style.button("ml-1")}>Keep</button>
           </span>
         <% else %>
           <button
@@ -398,7 +414,7 @@ defmodule OaksWeb.Workbench.SourceTextEditor do
             phx-click="wb:confirm"
             phx-value-what="text_delete"
             phx-value-source={@row.source_id}
-            class="text-pencil"
+            class={Style.button()}
           >
             Delete {@row.source.name} data
           </button>
@@ -445,7 +461,7 @@ defmodule OaksWeb.Workbench.SourceTextEditor do
         name="value"
         rows="3"
         phx-debounce={TraitEditor.debounce()}
-        class="w-full border border-ink-3/50 bg-white px-2 py-0.5"
+        class={Style.field("w-full px-2 py-0.5")}
       >{Map.get(@row, @field)}</textarea>
       <TraitEditor.field_error
         save_error={@save_error}

@@ -26,7 +26,7 @@ defmodule OaksWeb.Workbench.TaxonEditor do
   alias Oaks.Workbench.Editing
   alias OaksWeb.TaxonomyOptions
   alias OaksWeb.Workbench, as: Paths
-  alias OaksWeb.Workbench.{Components, TraitEditor, Writes, Writing}
+  alias OaksWeb.Workbench.{Components, Style, TraitEditor, Writes, Writing}
 
   @ranks ~w(subgenus section subsection complex)
 
@@ -239,9 +239,9 @@ defmodule OaksWeb.Workbench.TaxonEditor do
 
     ~H"""
     <details id="taxon-record" class="mb-3" phx-mounted={JS.ignore_attributes(["open"])}>
-      <summary class="cursor-pointer text-[11px] uppercase tracking-wider text-ink-3">
+      <summary class={Style.disclosure(Style.heading())}>
         The taxon
-        <span class="normal-case tracking-normal">
+        <span class="text-[12px] font-normal text-ink-2">
           · {if @genus, do: "author and links", else: "name, parent, author, links, delete"}
         </span>
       </summary>
@@ -249,7 +249,7 @@ defmodule OaksWeb.Workbench.TaxonEditor do
       <%= if !@genus do %>
         <Components.heading title="Name and parent" />
         <form id="taxon-place" phx-submit="w:taxon_place">
-          <div class="grid grid-cols-[9rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
+          <div class={Style.form_grid("items-baseline")}>
             <span class="text-ink-3">Rank</span>
             <span>{@taxon.level} <span class="text-ink-3">(the rank can't change)</span></span>
             <label for="taxon-place-name" class="text-ink-3">Name</label>
@@ -258,7 +258,7 @@ defmodule OaksWeb.Workbench.TaxonEditor do
                 id="taxon-place-name"
                 name="taxon[name]"
                 value={@taxon.name}
-                class="w-full border border-ink-3/50 bg-white px-2 py-0.5"
+                class={Style.field("w-full px-2 py-0.5")}
               />
               <TraitEditor.field_error save_error={@save_error} field={:name} />
             </div>
@@ -267,7 +267,7 @@ defmodule OaksWeb.Workbench.TaxonEditor do
               <select
                 id="taxon-place-parent"
                 name="taxon[parent_id]"
-                class="max-w-full border border-ink-3/50 bg-white"
+                class={Style.field("max-w-full")}
               >
                 <option
                   :for={{label, id} <- @options.parents}
@@ -282,7 +282,7 @@ defmodule OaksWeb.Workbench.TaxonEditor do
           </div>
           <p class="text-xs text-ink-3">
             A rename or a move changes its path, and its member taxa's.
-            <button type="submit" class="ml-1 text-pencil">Save</button>
+            <button type="submit" class={Style.button("ml-1")}>Save</button>
           </p>
         </form>
       <% end %>
@@ -297,7 +297,7 @@ defmodule OaksWeb.Workbench.TaxonEditor do
           phx-debounce={TraitEditor.debounce()}
           aria-label="Author"
           placeholder="e.g. (L.) Oerst."
-          class="w-full border border-ink-3/50 bg-white px-2 py-0.5"
+          class={Style.field("w-full px-2 py-0.5")}
         />
         <TraitEditor.field_error save_error={@save_error} field={:author} />
       </form>
@@ -315,13 +315,13 @@ defmodule OaksWeb.Workbench.TaxonEditor do
         <p :if={@confirm == :taxon_delete} id="confirm-taxon-delete" role="alert">
           <%= if @warning do %>
             {@warning}: it can't be deleted.
-            <button type="button" phx-click="wb:keep" class="ml-1 underline">OK</button>
+            <button type="button" phx-click="wb:keep" class={Style.button("ml-1")}>OK</button>
           <% else %>
             Delete <Components.taxon_name taxon={@taxon} />?
-            <button type="button" phx-click="w:taxon_delete" class="ml-1 font-semibold underline">
+            <button type="button" phx-click="w:taxon_delete" class={Style.danger("ml-1")}>
               Delete
             </button>
-            <button type="button" phx-click="wb:keep" class="ml-1 underline">Keep</button>
+            <button type="button" phx-click="wb:keep" class={Style.button("ml-1")}>Keep</button>
           <% end %>
         </p>
         <button
@@ -329,7 +329,7 @@ defmodule OaksWeb.Workbench.TaxonEditor do
           type="button"
           phx-click="wb:confirm"
           phx-value-what="taxon_delete"
-          class="text-pencil"
+          class={Style.button()}
         >
           Delete this {@taxon.level}
         </button>
@@ -354,9 +354,9 @@ defmodule OaksWeb.Workbench.TaxonEditor do
   def on_the_site(assigns) do
     ~H"""
     <details id="on-the-site" class="mt-3" phx-mounted={JS.ignore_attributes(["open"])}>
-      <summary class="cursor-pointer text-[11px] uppercase tracking-wider text-ink-3">
+      <summary class={Style.disclosure(Style.heading())}>
         On the site
-        <span :if={@taxon.content_updated_at} class="normal-case tracking-normal">
+        <span :if={@taxon.content_updated_at} class="text-[12px] font-normal text-ink-2">
           · updated {@taxon.content_updated_at}
         </span>
       </summary>
@@ -369,25 +369,25 @@ defmodule OaksWeb.Workbench.TaxonEditor do
             phx-update="ignore"
             data-content-text
             aria-label="The site's text, in Markdown"
-            class="w-full border border-ink-3/50 bg-white px-2 py-1.5 font-mono text-[13px] leading-relaxed"
+            class={Style.field("w-full px-2 py-1.5 font-mono text-[13px] leading-relaxed")}
           >{Phoenix.HTML.Form.normalize_value("textarea", @taxon.content)}</textarea>
           <TraitEditor.field_error save_error={@save_error} field={:content} />
           <p class="text-xs text-ink-3">
             Markdown, not shown on the site: the taxon's sections are; empty text clears it.
-            <button type="submit" class="ml-1 text-pencil">Save</button>
-            <button type="button" phx-click="content_cancel" class="ml-1 text-pencil">
+            <button type="submit" class={Style.button("ml-1")}>Save</button>
+            <button type="button" phx-click="content_cancel" class={Style.button("ml-1")}>
               Cancel
             </button>
-            <button type="button" data-content-section-button class="ml-1 text-pencil">
+            <button type="button" data-content-section-button class={["ml-1", Style.action()]}>
               add the selection to the overview
             </button>
           </p>
         </form>
       <% else %>
         <p>
-          <button type="button" phx-click="content_edit" class="text-pencil">edit</button>
+          <button type="button" phx-click="content_edit" class={Style.action()}>edit</button>
         </p>
-        <div :if={@taxon.content} class="oc-prose max-w-none font-sans text-[13px]">
+        <div :if={@taxon.content} class="oc-prose max-w-none font-frame text-[13px]">
           {raw(Markdown.render_html(@taxon.content))}
         </div>
         <p :if={!@taxon.content} class="text-ink-3">None.</p>
@@ -405,13 +405,13 @@ defmodule OaksWeb.Workbench.TaxonEditor do
 
   def new_form(assigns) do
     ~H"""
-    <section id="new-taxon" class="mb-4 border border-rule bg-white px-3 py-2">
+    <section id="new-taxon" class={Style.slip("mb-4 px-3 py-2")}>
       <Components.heading title="New taxon" />
       <form id="new-taxon-form" phx-submit="w:taxon_create">
-        <div class="grid grid-cols-[9rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
+        <div class={Style.form_grid("items-baseline")}>
           <label for="new-taxon-level" class="text-ink-3">Rank</label>
           <div>
-            <select id="new-taxon-level" name="taxon[level]" class="border border-ink-3/50 bg-white">
+            <select id="new-taxon-level" name="taxon[level]" class={Style.field()}>
               <option :for={rank <- @options.ranks} value={rank} selected={rank == @options.level}>
                 {rank}
               </option>
@@ -423,7 +423,7 @@ defmodule OaksWeb.Workbench.TaxonEditor do
             <select
               id="new-taxon-parent"
               name="taxon[parent_id]"
-              class="max-w-full border border-ink-3/50 bg-white"
+              class={Style.field("max-w-full")}
             >
               <option
                 :for={{label, id} <- @options.parents}
@@ -441,7 +441,7 @@ defmodule OaksWeb.Workbench.TaxonEditor do
               id="new-taxon-name"
               name="taxon[name]"
               placeholder="e.g. Albae"
-              class="w-full border border-ink-3/50 bg-white px-2 py-0.5"
+              class={Style.field("w-full px-2 py-0.5")}
             />
             <TraitEditor.field_error save_error={@save_error} field={:new_name} />
           </div>
@@ -449,10 +449,10 @@ defmodule OaksWeb.Workbench.TaxonEditor do
           <input
             id="new-taxon-author"
             name="taxon[author]"
-            class="w-full border border-ink-3/50 bg-white px-2 py-0.5"
+            class={Style.field("w-full px-2 py-0.5")}
           />
         </div>
-        <button type="submit" class="mt-1 text-pencil">Create</button>
+        <button type="submit" class={Style.button("mt-1")}>Create</button>
         <TraitEditor.field_error save_error={@save_error} field={:new_taxon} />
       </form>
     </section>

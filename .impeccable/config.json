@@ -93,6 +93,15 @@
         ],
         "createdAt": "2026-11-23T14:22:33.134Z",
         "reason": "Claude: the same code-in-prose monospace stack already sanctioned for app.css (.prose-content code), moved with the prose block to .oc-prose code (item d33e); DESIGN.md has no code face"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/decision/*.html"
+        ],
+        "createdAt": "2026-12-11T21:19:56.738Z",
+        "reason": "Claude: decision-round sketches, not shipping UI; tight insets follow Jeff's keep-the-density constraint (13px, tight rows)"
       }
     ]
   }
