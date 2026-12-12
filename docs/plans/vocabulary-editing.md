@@ -10,7 +10,7 @@ The ID tool can't work on a large, open-ended vocabulary: every term, character 
 
 - **More than one way to say the same thing.** "Light brown" can be a color term, brown tagged "light", or brown plus a lightness character; "reddish brown" is a term of its own.
 - **Inconsistent names.** "lower surface: color" beside "lower surface hair color"; under leaf, "leaf apex" beside "sinus depth" and "awns per leaf".
-- **No way to change it in the workbench.** It can add a term but not change or remove one; the only removal is a merge through the import (`term_merges`), which also makes the removed name a wording of the kept term, so "light brown" would map to plain brown from then on. Parts and characters can be renamed, added and deleted (`OaksWeb.Workbench.VocabularyEditor`); terms, wordings, tags and properties can't.
+- **No way to change it in the workbench.** It can add a term but not change or remove one; the only removals are through the import, a delete of an unused term (`term_deletes`) or a merge (`term_merges`), which also makes the removed name a wording of the kept term, so "light brown" would map to plain brown from then on. Parts and characters can be renamed, added and deleted (`OaksWeb.Workbench.VocabularyEditor`); terms, wordings, tags and properties can't.
 
 ## How the vocabulary's life goes
 

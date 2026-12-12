@@ -21,7 +21,6 @@ defmodule OaksWeb.Workbench.VocabularyEditor do
   alias Oaks.Sections.Kinds
   alias Oaks.Vocabulary
   alias Oaks.Vocabulary.{Character, Part}
-  alias Oaks.Workbench.Fields
   alias OaksWeb.Workbench, as: Paths
   alias OaksWeb.Workbench.{Components, TraitEditor, Writes}
 
@@ -175,51 +174,21 @@ defmodule OaksWeb.Workbench.VocabularyEditor do
   """
   @spec delete_warning(term(), map() | nil) :: String.t() | nil
   def delete_warning(:part_delete, %{chain: chain}),
-    do: warning(Vocabulary.part_usage(List.last(chain)))
+    do: usage_text(Vocabulary.part_usage(List.last(chain)))
 
   def delete_warning(:character_delete, %{type: :character, item: character}),
-    do: warning(Vocabulary.character_usage(character))
+    do: usage_text(Vocabulary.character_usage(character))
 
   def delete_warning(_confirm, _row), do: nil
 
-  defp warning(usage) do
-    case usage_items(usage) do
-      [] -> nil
-      _items -> usage_text(usage)
+  # "Still used by 3 characters, 122 material links and the sources' bark
+  # text", or nil when nothing uses it.
+  defp usage_text(usage) do
+    case Vocabulary.usage_phrase(usage) do
+      nil -> nil
+      phrase -> "Still used by " <> phrase
     end
   end
-
-  # "Still used by 3 characters, 122 material links and the sources' bark
-  # text".
-  defp usage_text(usage) do
-    items = usage_items(usage)
-
-    text =
-      case items do
-        [one] -> one
-        _many -> Enum.join(Enum.drop(items, -1), ", ") <> " and " <> List.last(items)
-      end
-
-    "Still used by " <> text
-  end
-
-  defp usage_items(usage) do
-    Enum.reject(
-      [
-        Components.count_phrase(Map.get(usage, :children, 0), "child part", "child parts"),
-        Components.count_phrase(Map.get(usage, :characters, 0), "character", "characters"),
-        Components.count_phrase(Map.get(usage, :claims, 0), "claim", "claims"),
-        Components.count_phrase(usage.material, "material link", "material links"),
-        fields_text(usage.fields)
-      ],
-      &is_nil/1
-    )
-  end
-
-  defp fields_text([]), do: nil
-
-  defp fields_text(fields),
-    do: "the sources' #{Enum.map_join(fields, " and ", &Fields.label/1)} text"
 
   # -- Components --
 

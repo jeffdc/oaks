@@ -8,8 +8,9 @@ defmodule Oaks.Import.Tables do
   other records in the body (`refs`: field => target table), the fields an
   update may not change (`immutable_on_update`: renames go through the app),
   and an optional `prepare` hook that adjusts a valid changeset before it is
-  written. One entry, `term_merges`, isn't a table: its `merge` runs on each
-  record's checked ids in place of a write.
+  written. The last entries, `term_merges` and the deletes, aren't tables:
+  their `op` runs on each record's checked ids in place of a write, and
+  says what it did.
 
   The import is the one writer that bypasses the contexts, on purpose: it
   needs every write in one transaction that keeps going after an error, so
@@ -34,9 +35,31 @@ defmodule Oaks.Import.Tables do
   alias Oaks.Taxonomy
   alias Oaks.Taxonomy.Taxon
   alias Oaks.Vocabulary
-  alias Oaks.Vocabulary.{Character, Part, Property, Term, TermMapping, TermMerge}
+
+  alias Oaks.Vocabulary.{
+    Character,
+    CharacterDelete,
+    Part,
+    Property,
+    PropertyDelete,
+    Term,
+    TermDelete,
+    TermMapping,
+    TermMerge
+  }
 
   @type action :: :create | :update
+
+  @typedoc """
+  What a record of a non-table entry does: its action, and the function
+  that does it, given the record's checked fields and its foreign keys as
+  the body named them. It returns the id to report the record under and
+  its changes, or why it can't.
+  """
+  @type op ::
+          {:merge | :delete,
+           (struct(), map() ->
+              {:ok, integer(), map()} | {:error, String.t() | Ecto.Changeset.t()})}
 
   @type t :: %{
           required(:name) => String.t(),
@@ -45,7 +68,7 @@ defmodule Oaks.Import.Tables do
           required(:refs) => %{atom() => String.t()},
           required(:immutable_on_update) => [atom()],
           required(:prepare) => (Ecto.Changeset.t(), action() -> Ecto.Changeset.t()) | nil,
-          optional(:merge) => (integer(), integer() -> {:ok, map()} | {:error, String.t()})
+          optional(:op) => op()
         }
 
   @doc "Every importable table, in processing order."
@@ -193,19 +216,82 @@ defmodule Oaks.Import.Tables do
         ],
         prepare: fn changeset, _action -> Sections.validate_source(changeset) end
       },
-      # Not a table: each record merges a near-duplicate term into another
-      # (`merge`), last, after anything else in the body.
-      %{
-        name: "term_merges",
-        schema: TermMerge,
-        changeset: &TermMerge.changeset/2,
-        refs: %{from_id: "terms", into_id: "terms"},
-        immutable_on_update: [],
-        prepare: nil,
-        merge: &Vocabulary.merge_term_rows/2
-      }
+      # Not tables: each record merges a near-duplicate term into another,
+      # or deletes a term, character or property nothing uses, last, after
+      # anything else in the body. Terms go before characters, and both
+      # before properties, so one body can empty a property and delete it.
+      op_entry(
+        "term_merges",
+        TermMerge,
+        %{from_id: "terms", into_id: "terms"},
+        {:merge, &merge/2}
+      ),
+      op_entry("term_deletes", TermDelete, %{term_id: "terms"}, {:delete, &delete_term/2}),
+      op_entry(
+        "character_deletes",
+        CharacterDelete,
+        %{character_id: "characters"},
+        {:delete, &delete_character/2}
+      ),
+      op_entry(
+        "property_deletes",
+        PropertyDelete,
+        %{property_id: "properties"},
+        {:delete, &delete_property/2}
+      )
     ]
   end
+
+  defp op_entry(name, schema, refs, op) do
+    %{
+      name: name,
+      schema: schema,
+      changeset: &schema.changeset/2,
+      refs: refs,
+      immutable_on_update: [],
+      prepare: nil,
+      op: op
+    }
+  end
+
+  # A merge is reported by what it moved, under the merged term's id. Its
+  # terms show as the body names them, as a write's foreign keys do, so a
+  # term made in the body shows the same in the dry run and the apply.
+  defp merge(%{from_id: from_id, into_id: into_id}, shown) do
+    with {:ok, merged} <- Vocabulary.merge_term_rows(from_id, into_id) do
+      {:ok, from_id,
+       %{
+         "from" => %{"id" => shown.from_id, "name" => merged.old.name},
+         "into" => %{"id" => shown.into_id, "name" => merged.kept.name},
+         "claim_values_moved" => merged.values_moved,
+         "claim_values_merged" => merged.values_merged,
+         "term_mappings_moved" => merged.mappings,
+         "narrower_terms_moved" => merged.narrower,
+         "wording_added" => merged.wording_added,
+         "definition_taken" => merged.definition_taken
+       }}
+    end
+  end
+
+  # A delete is reported under the deleted row's id, with what names it.
+  defp delete_term(%{term_id: id}, _shown) do
+    with {:ok, term} <- Vocabulary.delete_term_row(id),
+         do: {:ok, id, %{"property" => term.property.name, "name" => term.name}}
+  end
+
+  defp delete_character(%{character_id: id}, _shown) do
+    with {:ok, character} <- Vocabulary.delete_character_row(id),
+         do: {:ok, id, %{"key" => character.key, "label" => character.label}}
+  end
+
+  defp delete_property(%{property_id: id}, _shown) do
+    with {:ok, property} <- Vocabulary.delete_property_row(id),
+         do: {:ok, id, %{"name" => property.name}}
+  end
+
+  @doc "The entry for the table named `name`."
+  @spec get(String.t()) :: t()
+  def get(name), do: Enum.find(all(), &(&1.name == name))
 
   @doc "The names of every importable table, in processing order."
   @spec names() :: [String.t()]

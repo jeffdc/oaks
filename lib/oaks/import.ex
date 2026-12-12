@@ -15,8 +15,10 @@ defmodule Oaks.Import do
   Every applied body is recorded (`Oaks.Import.AppliedImport`), so sending
   it again, or another body with the same `import_id`, changes nothing.
 
-  Creates and updates only: no upserts, and no deletes but one, a term
-  merged into another (`term_merges`), which cleans up near-duplicate terms.
+  Creates and updates, no upserts, and few deletes: a term merged into
+  another (`term_merges`), which cleans up near-duplicate terms, and a term,
+  character or property nothing uses (`term_deletes`, `character_deletes`,
+  `property_deletes`), for restructuring the vocabulary.
   """
 
   require Logger
@@ -114,12 +116,14 @@ defmodule Oaks.Import do
   # Creates show their ids only once applied: a dry run's are rolled back,
   # and SQLite may hand the same ids to other rows.
   defp report(parsed, results, mode) do
-    # A term merge is counted as one; any other record is a create, an
-    # update or unchanged.
+    # A term merge or a delete is counted as one; any other record is a
+    # create, an update or unchanged.
     summary =
-      Map.new(parsed.tables, fn
-        "term_merges" -> {"term_merges", %{merge: 0}}
-        table -> {table, %{create: 0, update: 0, unchanged: 0}}
+      Map.new(parsed.tables, fn name ->
+        case Tables.get(name) do
+          %{op: {action, _op}} -> {name, %{action => 0}}
+          _table -> {name, %{create: 0, update: 0, unchanged: 0}}
+        end
       end)
 
     summary =
@@ -162,6 +166,7 @@ defmodule Oaks.Import do
       Enum.map_join(parsed.tables, ", ", fn name ->
         case Map.fetch!(report.summary, name) do
           %{merge: merged} -> "#{name} #{merged} merged"
+          %{delete: deleted} -> "#{name} #{deleted} deleted"
           c -> "#{name} #{c.create}/#{c.update}/#{c.unchanged}"
         end
       end)

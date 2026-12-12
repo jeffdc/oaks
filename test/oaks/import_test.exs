@@ -1786,4 +1786,205 @@ defmodule Oaks.ImportTest do
       assert Vocabulary.get_term(ctx.acidic.id)
     end
   end
+
+  describe "deletes" do
+    setup do
+      habitat = property_fixture(name: "habitat #{System.unique_integer([:positive])}")
+      part = part_fixture()
+      character = character_fixture(part_id: part.id, property_id: habitat.id, label: "habitat")
+      wet = term_fixture(property_id: habitat.id, name: "wet", position: 0)
+      dry = term_fixture(property_id: habitat.id, name: "dry", position: 1)
+      %{habitat: habitat, part: part, character: character, wet: wet, dry: dry}
+    end
+
+    defp term_find(ctx, name),
+      do: %{"$find" => %{"property_id" => ctx.habitat.id, "name" => name}}
+
+    defp property_gone?(property), do: Repo.get(Property, property.id) == nil
+
+    test "a dry run reports each delete and writes nothing; the apply deletes", ctx do
+      body = %{
+        "term_deletes" => [
+          %{"term_id" => term_find(ctx, "wet")},
+          %{"term_id" => ctx.dry.id}
+        ],
+        "character_deletes" => [
+          %{"character_id" => %{"$find" => %{"key" => ctx.character.key}}}
+        ],
+        "property_deletes" => [%{"property_id" => %{"$find" => %{"name" => ctx.habitat.name}}}]
+      }
+
+      {report, _digest} = dry_run!(body)
+
+      assert report.summary == %{
+               "term_deletes" => %{delete: 2},
+               "character_deletes" => %{delete: 1},
+               "property_deletes" => %{delete: 1}
+             }
+
+      habitat = ctx.habitat.name
+      key = ctx.character.key
+
+      assert [
+               %{
+                 table: "term_deletes",
+                 index: 0,
+                 action: "delete",
+                 id: wet_id,
+                 changes: %{"property" => ^habitat, "name" => "wet"}
+               },
+               %{table: "term_deletes", index: 1, id: dry_id, changes: %{"name" => "dry"}},
+               %{
+                 table: "character_deletes",
+                 action: "delete",
+                 id: character_id,
+                 changes: %{"key" => ^key, "label" => "habitat"}
+               },
+               %{
+                 table: "property_deletes",
+                 action: "delete",
+                 id: property_id,
+                 changes: %{"name" => ^habitat}
+               }
+             ] = report.records
+
+      assert {wet_id, dry_id} == {ctx.wet.id, ctx.dry.id}
+      assert {character_id, property_id} == {ctx.character.id, ctx.habitat.id}
+      assert Vocabulary.get_term(ctx.wet.id) && Vocabulary.get_character(ctx.character.id)
+      refute property_gone?(ctx.habitat)
+
+      assert %{summary: %{"property_deletes" => %{delete: 1}}} = apply!(body)
+      refute Vocabulary.get_term(ctx.wet.id) || Vocabulary.get_term(ctx.dry.id)
+      refute Vocabulary.get_character(ctx.character.id)
+      assert property_gone?(ctx.habitat)
+    end
+
+    test "a term is refused while claim values, wordings or narrower terms use it", ctx do
+      claim = extracted_claim_fixture(character_id: ctx.character.id)
+      claim_value_fixture(claim_id: claim.id, kind: "term", term_id: ctx.wet.id)
+
+      {:ok, _} =
+        Vocabulary.create_term_mapping(%{
+          property_id: ctx.habitat.id,
+          wording: "damp",
+          term_id: ctx.wet.id
+        })
+
+      term_fixture(property_id: ctx.habitat.id, name: "boggy", broader_id: ctx.wet.id)
+      body = %{"term_deletes" => [%{"term_id" => ctx.wet.id}, %{"term_id" => ctx.dry.id}]}
+
+      assert [
+               %{
+                 table: "term_deletes",
+                 index: 0,
+                 field: nil,
+                 message: "wet is still used by 1 claim value, 1 term mapping and 1 narrower term"
+               }
+             ] = errors(body)
+
+      assert {:error, [_]} = Import.apply(body, hash(body), :crypto.hash(:sha256, "any"))
+      assert Vocabulary.get_term(ctx.wet.id) && Vocabulary.get_term(ctx.dry.id)
+    end
+
+    test "a narrower term deleted earlier in the body no longer counts", ctx do
+      term_fixture(property_id: ctx.habitat.id, name: "boggy", broader_id: ctx.wet.id)
+      broader_first = %{"term_deletes" => [%{"term_id" => ctx.wet.id}]}
+
+      assert [%{message: "wet is still used by 1 narrower term"}] = errors(broader_first)
+
+      narrower_first = %{
+        "term_deletes" => [
+          %{"term_id" => term_find(ctx, "boggy")},
+          %{"term_id" => ctx.wet.id}
+        ]
+      }
+
+      assert %{summary: %{"term_deletes" => %{delete: 2}}} = apply!(narrower_first)
+      refute Vocabulary.get_term(ctx.wet.id)
+    end
+
+    test "a character is refused while claims, material or source text fields use it", ctx do
+      claim_fixture(species_id: species_fixture().id, character_id: ctx.character.id)
+
+      material_link_fixture(
+        species_id: species_fixture().id,
+        character_id: ctx.character.id
+      )
+
+      plant = part_fixture(key: "plant", name: "plant")
+      habit = character_fixture(part_id: plant.id, key: "plant.growth-form")
+
+      body = %{
+        "character_deletes" => [
+          %{"character_id" => ctx.character.id},
+          %{"character_id" => %{"$find" => %{"key" => "plant.growth-form"}}}
+        ]
+      }
+
+      key = ctx.character.key
+      expected = "#{key} is still used by 1 claim and 1 material link"
+
+      assert [
+               %{table: "character_deletes", index: 0, message: ^expected},
+               %{
+                 index: 1,
+                 message: "plant.growth-form is still used by the sources' growth habit text"
+               }
+             ] = errors(body)
+
+      assert Vocabulary.get_character(ctx.character.id) && Vocabulary.get_character(habit.id)
+    end
+
+    test "a property is refused while characters or terms are on it", ctx do
+      body = %{"property_deletes" => [%{"property_id" => ctx.habitat.id}]}
+
+      assert [
+               %{
+                 table: "property_deletes",
+                 message: message
+               }
+             ] = errors(body)
+
+      assert message == "#{ctx.habitat.name} is still used by 1 character and 2 terms"
+      refute property_gone?(ctx.habitat)
+    end
+
+    test "a refused delete fails the body, and nothing is written", ctx do
+      body = %{
+        "term_deletes" => [%{"term_id" => ctx.wet.id}, %{"term_id" => ctx.dry.id}],
+        "property_deletes" => [%{"property_id" => ctx.habitat.id}]
+      }
+
+      assert [%{table: "property_deletes", message: message}] = errors(body)
+      assert message =~ "is still used by 1 character"
+      assert Vocabulary.get_term(ctx.wet.id) && Vocabulary.get_term(ctx.dry.id)
+    end
+
+    test "an apply after the row changed is refused", ctx do
+      body = %{"term_deletes" => [%{"term_id" => ctx.wet.id}]}
+      {_report, digest} = dry_run!(body)
+
+      apply!(%{"terms" => [%{"id" => ctx.wet.id, "name" => "soggy"}]})
+
+      assert Import.apply(body, hash(body), digest) == {:error, :plan_changed}
+      assert Vocabulary.get_term(ctx.wet.id)
+    end
+
+    test "a delete names its row alone, once", ctx do
+      as_update = %{"term_deletes" => [%{"id" => ctx.wet.id, "term_id" => ctx.wet.id}]}
+
+      assert [%{message: "a delete updates no row: give term_id alone"}] = errors(as_update)
+
+      twice = %{"term_deletes" => [%{"term_id" => ctx.wet.id}, %{"term_id" => ctx.wet.id}]}
+      id = ctx.wet.id
+
+      assert [%{index: 1, field: "term_id", message: message}] = errors(twice)
+      assert message == "no terms record has id #{id}"
+
+      missing = %{"property_deletes" => [%{"property_id" => %{"$find" => %{"name" => "none"}}}]}
+
+      assert [%{field: "property_id", message: "$find matches no properties record"}] =
+               errors(missing)
+    end
+  end
 end

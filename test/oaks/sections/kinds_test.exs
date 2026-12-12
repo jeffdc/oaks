@@ -40,7 +40,7 @@ defmodule Oaks.Sections.KindsTest do
     test "plant's characters belong one by one" do
       assert Kinds.traits?("growth_habit", "plant.height")
       assert Kinds.traits?("leaves", "plant.fall-color")
-      assert Kinds.traits?("hardiness_habitat", "plant.hardiness-zone")
+      assert Kinds.traits?("hardiness_habitat", "plant.habitat-soil")
       assert Kinds.traits?("phenology", "plant.leaf-out-time")
       refute Kinds.traits?("phenology", "plant.height")
       refute Kinds.traits?("growth_habit", "plant")
@@ -49,7 +49,7 @@ defmodule Oaks.Sections.KindsTest do
     test "notes has every trait; range, overview and unknown kinds none" do
       assert Kinds.traits?("notes", "leaf.length")
       assert Kinds.traits?("notes", "plant.anything")
-      refute Kinds.traits?("range", "plant.habitat")
+      refute Kinds.traits?("range", "plant.habitat-soil")
       refute Kinds.traits?("overview", "leaf.length")
       refute Kinds.traits?("miscellaneous", "leaf.length")
     end

@@ -629,6 +629,46 @@ defmodule Oaks.VocabularyTest do
       assert {:ok, _} = Vocabulary.delete_character(ctx.scope, character)
       refute Vocabulary.get_character_by_key(character.key)
     end
+
+    test "a term is deleted only when no claim value, wording or narrower term uses it", ctx do
+      term = term_fixture(property_id: ctx.property.id)
+      narrower = term_fixture(property_id: ctx.property.id, broader_id: term.id)
+      character = character_fixture(property_id: ctx.property.id)
+      claim = claim_fixture(species_id: species_fixture().id, character_id: character.id)
+      value = claim_value_fixture(claim_id: claim.id, kind: "term", term_id: term.id)
+
+      {:ok, mapping} =
+        Vocabulary.create_term_mapping(%{
+          property_id: ctx.property.id,
+          wording: "a wording",
+          term_id: term.id
+        })
+
+      assert {:error, {:in_use, %{claim_values: 1, term_mappings: 1, narrower: 1}}} =
+               Vocabulary.delete_term(ctx.scope, term)
+
+      assert Vocabulary.usage_phrase(Vocabulary.term_usage(term)) ==
+               "1 claim value, 1 term mapping and 1 narrower term"
+
+      Repo.delete!(value)
+      Repo.delete!(mapping)
+      assert {:ok, _} = Vocabulary.delete_term(ctx.scope, narrower)
+      assert {:ok, _} = Vocabulary.delete_term(ctx.scope, term)
+      refute Vocabulary.get_term(term.id)
+    end
+
+    test "a property is deleted only when no character or term is on it", ctx do
+      character = character_fixture(property_id: ctx.property.id)
+      term = term_fixture(property_id: ctx.property.id)
+
+      assert {:error, {:in_use, %{characters: 1, terms: 1}}} =
+               Vocabulary.delete_property(ctx.scope, ctx.property)
+
+      assert {:ok, _} = Vocabulary.delete_term(ctx.scope, term)
+      assert {:ok, _} = Vocabulary.delete_character(ctx.scope, character)
+      assert {:ok, _} = Vocabulary.delete_property(ctx.scope, ctx.property)
+      refute Repo.get(Property, ctx.property.id)
+    end
   end
 
   describe "tree/0" do

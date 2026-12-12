@@ -12,7 +12,9 @@ defmodule Oaks.Vocabulary do
   Parts and properties still come by import, and their create functions
   serve the fixtures. A key never changes: a rename changes a part's name
   or a character's label alone. A near-duplicate term is merged into
-  another (`merge_terms/3`), by import.
+  another (`merge_terms/3`), and a term, character or property nothing
+  uses is deleted (`delete_term/2`, `delete_character/2`,
+  `delete_property/2`), by import.
   """
 
   import Ecto.Query
@@ -626,6 +628,82 @@ defmodule Oaks.Vocabulary do
   end
 
   @doc """
+  What uses a term: the claim values holding it, the term mappings
+  pointing at it (a source's wording of it) and its narrower terms.
+  """
+  @spec term_usage(Term.t()) :: %{
+          claim_values: non_neg_integer(),
+          term_mappings: non_neg_integer(),
+          narrower: non_neg_integer()
+        }
+  def term_usage(%Term{} = term) do
+    %{
+      claim_values: Claims.count_values_for_term(term.id),
+      term_mappings: Repo.aggregate(from(m in TermMapping, where: m.term_id == ^term.id), :count),
+      narrower: Repo.aggregate(from(t in Term, where: t.broader_id == ^term.id), :count)
+    }
+  end
+
+  @doc "What uses a property: the characters and terms on it."
+  @spec property_usage(Property.t()) :: %{
+          characters: non_neg_integer(),
+          terms: non_neg_integer()
+        }
+  def property_usage(%Property{} = property) do
+    %{
+      characters:
+        Repo.aggregate(from(c in Character, where: c.property_id == ^property.id), :count),
+      terms: Repo.aggregate(from(t in Term, where: t.property_id == ^property.id), :count)
+    }
+  end
+
+  # What each usage count counts, in the order a phrase names them.
+  @usage_nouns [
+    {:children, "child part", "child parts"},
+    {:characters, "character", "characters"},
+    {:terms, "term", "terms"},
+    {:claims, "claim", "claims"},
+    {:claim_values, "claim value", "claim values"},
+    {:term_mappings, "term mapping", "term mappings"},
+    {:narrower, "narrower term", "narrower terms"},
+    {:material, "material link", "material links"}
+  ]
+
+  @doc """
+  What a usage map (`part_usage/1`, `character_usage/1`, `term_usage/1`,
+  `property_usage/1`) counts, as a phrase, or nil when nothing uses the
+  row.
+
+      iex> Oaks.Vocabulary.usage_phrase(%{claims: 1, material: 3, fields: [:bark]})
+      "1 claim, 3 material links and the sources' bark text"
+
+      iex> Oaks.Vocabulary.usage_phrase(%{characters: 0, terms: 0})
+      nil
+  """
+  @spec usage_phrase(map()) :: String.t() | nil
+  def usage_phrase(usage) do
+    items =
+      Enum.flat_map(@usage_nouns, fn {key, one, many} ->
+        case Map.get(usage, key, 0) do
+          0 -> []
+          1 -> ["1 #{one}"]
+          n -> ["#{n} #{many}"]
+        end
+      end) ++ fields_phrase(Map.get(usage, :fields, []))
+
+    case items do
+      [] -> nil
+      [one] -> one
+      _many -> Enum.join(Enum.drop(items, -1), ", ") <> " and " <> List.last(items)
+    end
+  end
+
+  defp fields_phrase([]), do: []
+
+  defp fields_phrase(fields),
+    do: ["the sources' #{Enum.map_join(fields, " and ", &Fields.label/1)} text"]
+
+  @doc """
   Deletes a part, for an editor's `scope`, refusing while anything uses it
   (`part_usage/1`), with what does.
   """
@@ -641,6 +719,63 @@ defmodule Oaks.Vocabulary do
           {:ok, Character.t()} | {:error, :unauthorized | {:in_use, map()} | Ecto.Changeset.t()}
   def delete_character(scope, %Character{} = character),
     do: delete_unused(scope, character, &character_usage/1)
+
+  @doc """
+  Deletes a term, for an editor's `scope`, refusing while anything uses it
+  (`term_usage/1`), with what does.
+  """
+  @spec delete_term(Scope.t() | nil, Term.t()) ::
+          {:ok, Term.t()} | {:error, :unauthorized | {:in_use, map()} | Ecto.Changeset.t()}
+  def delete_term(scope, %Term{} = term), do: delete_unused(scope, term, &term_usage/1)
+
+  @doc """
+  Deletes a property, for an editor's `scope`, refusing while anything
+  uses it (`property_usage/1`), with what does.
+  """
+  @spec delete_property(Scope.t() | nil, Property.t()) ::
+          {:ok, Property.t()} | {:error, :unauthorized | {:in_use, map()} | Ecto.Changeset.t()}
+  def delete_property(scope, %Property{} = property),
+    do: delete_unused(scope, property, &property_usage/1)
+
+  # The deletes above, by id, in the caller's transaction, with no scope and
+  # what uses the row as a message: only for the import (`term_deletes`,
+  # `character_deletes`, `property_deletes`), which runs them in its own
+  # transaction (going on past an error to report every record's) behind
+  # its agent token (W1), as it does `merge_term_rows/2`. A term's property
+  # comes preloaded, for the import's report.
+  @doc false
+  @spec delete_term_row(integer()) ::
+          {:ok, Term.t()} | {:error, String.t() | Ecto.Changeset.t()}
+  def delete_term_row(id), do: delete_row(Term, id, &term_usage/1, :property)
+
+  @doc false
+  @spec delete_character_row(integer()) ::
+          {:ok, Character.t()} | {:error, String.t() | Ecto.Changeset.t()}
+  def delete_character_row(id), do: delete_row(Character, id, &character_usage/1)
+
+  @doc false
+  @spec delete_property_row(integer()) ::
+          {:ok, Property.t()} | {:error, String.t() | Ecto.Changeset.t()}
+  def delete_property_row(id), do: delete_row(Property, id, &property_usage/1)
+
+  defp delete_row(schema, id, usage_of, preload \\ []) do
+    case schema |> Repo.get(id) |> Repo.preload(preload) do
+      nil ->
+        {:error, "no #{schema.__schema__(:source)} record has id #{id}"}
+
+      row ->
+        case delete_if_unused(row, usage_of.(row)) do
+          {:error, {:in_use, usage}} ->
+            {:error, "#{row_name(row)} is still used by #{usage_phrase(usage)}"}
+
+          deleted ->
+            deleted
+        end
+    end
+  end
+
+  defp row_name(%Character{key: key}), do: key
+  defp row_name(%{name: name}), do: name
 
   defp delete_unused(scope, row, usage_of) do
     with :ok <- Scope.require_editor(scope),
