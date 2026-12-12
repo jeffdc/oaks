@@ -22,7 +22,7 @@ defmodule OaksWeb.Workbench.SourceEditor do
   alias Oaks.Sources.Source
   alias OaksWeb.Params
   alias OaksWeb.Workbench, as: Paths
-  alias OaksWeb.Workbench.{Components, TraitEditor, Writes}
+  alias OaksWeb.Workbench.{Components, Style, TraitEditor, Writes}
 
   @types ["Book", "Website", "Journal Article", "Personal Observation", "Database", "Other"]
 
@@ -199,13 +199,13 @@ defmodule OaksWeb.Workbench.SourceEditor do
 
     ~H"""
     <section id="source-record" data-source={@source.id}>
-      <h2 class="text-base font-semibold">{@source.name}</h2>
+      <h2 class={Style.title()}>{@source.name}</h2>
       <p class="mb-2 text-ink-3">
         {Source.kind_label(@source.kind)}<span :if={@own}> · the site's own</span><span :if={@usage}> · {@usage}</span>
-        · <.link href={~p"/sources/#{@source.id}"} class="text-pencil">on the site</.link>
+        · <.link href={~p"/sources/#{@source.id}"}>on the site</.link>
       </p>
 
-      <div class="grid grid-cols-[9rem_minmax(0,1fr)] items-start gap-x-3 gap-y-1">
+      <div class={Style.form_grid("items-start")}>
         <.text_field source={@source} field={:name} label="Name" save_error={@save_error} />
 
         <span class="pt-0.5 text-ink-3">Kind</span>
@@ -277,18 +277,18 @@ defmodule OaksWeb.Workbench.SourceEditor do
         <p :if={!@own && @confirm == :source_delete} id="confirm-source-delete" role="alert">
           <%= if @warning do %>
             {@warning}
-            <button type="button" phx-click="wb:keep" class="ml-1 underline">OK</button>
+            <button type="button" phx-click="wb:keep" class={Style.button("ml-1")}>OK</button>
           <% else %>
             Delete {@source.name}? Nothing uses it.
             <button
               type="button"
               phx-click="w:source_delete"
               phx-value-source={@source.id}
-              class="ml-1 font-semibold underline"
+              class={Style.danger("ml-1")}
             >
               Delete
             </button>
-            <button type="button" phx-click="wb:keep" class="ml-1 underline">Keep</button>
+            <button type="button" phx-click="wb:keep" class={Style.button("ml-1")}>Keep</button>
           <% end %>
         </p>
         <button
@@ -296,7 +296,7 @@ defmodule OaksWeb.Workbench.SourceEditor do
           type="button"
           phx-click="wb:confirm"
           phx-value-what="source_delete"
-          class="text-pencil"
+          class={Style.button()}
         >
           Delete this source
         </button>
@@ -330,7 +330,7 @@ defmodule OaksWeb.Workbench.SourceEditor do
         name="value"
         rows={@rows}
         phx-debounce={TraitEditor.debounce()}
-        class="w-full border border-ink-3/50 bg-white px-2 py-1"
+        class={Style.field("w-full px-2 py-1")}
       >{Phoenix.HTML.Form.normalize_value("textarea", Map.get(@source, @field))}</textarea>
       <input
         :if={!@rows}
@@ -339,7 +339,7 @@ defmodule OaksWeb.Workbench.SourceEditor do
         value={Map.get(@source, @field)}
         placeholder={@placeholder}
         phx-debounce={TraitEditor.debounce()}
-        class="w-full border border-ink-3/50 bg-white px-2 py-0.5"
+        class={Style.field("w-full px-2 py-0.5")}
       />
       <TraitEditor.field_error save_error={@save_error} field={@field} />
     </form>
@@ -360,7 +360,7 @@ defmodule OaksWeb.Workbench.SourceEditor do
         id={"source-#{@field}"}
         name="value"
         aria-label={@field}
-        class="max-w-full border border-ink-3/50 bg-white"
+        class={Style.field("max-w-full")}
       >
         {Phoenix.HTML.Form.options_for_select(@options, Map.get(@source, @field))}
       </select>
@@ -380,23 +380,23 @@ defmodule OaksWeb.Workbench.SourceEditor do
     assigns = assign(assigns, kinds: kind_options(assigns.sources, nil), types: @types)
 
     ~H"""
-    <section id="new-source" class="mb-4 border border-rule bg-white px-3 py-2">
+    <section id="new-source" class={Style.slip("mb-4 px-3 py-2")}>
       <Components.heading title="New source" />
       <form id="new-source-form" phx-submit="w:source_create">
-        <div class="grid grid-cols-[9rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
+        <div class={Style.form_grid("items-baseline")}>
           <label for="new-source-name" class="text-ink-3">Name</label>
           <div>
             <input
               id="new-source-name"
               name="source[name]"
               placeholder="e.g. The Sibley Guide to Trees"
-              class="w-full border border-ink-3/50 bg-white px-2 py-0.5"
+              class={Style.field("w-full px-2 py-0.5")}
             />
             <TraitEditor.field_error save_error={@save_error} field={:new_name} />
           </div>
           <label for="new-source-kind" class="text-ink-3">Kind</label>
           <div>
-            <select id="new-source-kind" name="source[kind]" class="border border-ink-3/50 bg-white">
+            <select id="new-source-kind" name="source[kind]" class={Style.field()}>
               <option value="">Choose a kind…</option>
               {Phoenix.HTML.Form.options_for_select(@kinds, nil)}
             </select>
@@ -407,7 +407,7 @@ defmodule OaksWeb.Workbench.SourceEditor do
             <select
               id="new-source-type"
               name="source[source_type]"
-              class="border border-ink-3/50 bg-white"
+              class={Style.field()}
             >
               <option value="">Choose a type…</option>
               {Phoenix.HTML.Form.options_for_select(@types, nil)}
@@ -415,7 +415,7 @@ defmodule OaksWeb.Workbench.SourceEditor do
             <TraitEditor.field_error save_error={@save_error} field={:new_source_type} />
           </div>
         </div>
-        <button type="submit" class="mt-1 text-pencil">Create</button>
+        <button type="submit" class={Style.button("mt-1")}>Create</button>
         <TraitEditor.field_error save_error={@save_error} field={:new_source} />
       </form>
     </section>

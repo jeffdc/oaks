@@ -46,4 +46,4 @@ Jeff's decisions that shape the system, each one a newcomer might plausibly undo
 
 ## UI
 
-**The design system and component library are the only UI layer for public pages; the workbench is exempt and stays plain** (2026-11-23, 2026-12-02). Pages built separately each solved shared problems their own way. The workbench is Jeff's own tool: function over form.
+**The design system and component library are the only UI layer for public pages; the workbench is exempt and has its own look** (2026-11-23, 2026-12-02, 2026-12-11). Pages built separately each solved shared problems their own way. The workbench is Jeff's own tool: function first, in a look of its own, set in one module (`OaksWeb.Workbench.Style`): the site's ink, paper, ochre, pencil and Archivo with a herbarium folder's materials added (a slate cover for the species, a kraft navigator, each source's claim a slip), square corners, today's density, and colour for the frame and where you are only (2026-12-11, chosen over the plain look for being inconsistent, colourless and newspaper-like).

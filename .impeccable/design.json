@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-21T02:21:15+00:00",
+  "generatedAt": "2026-12-12T00:57:12+00:00",
   "title": "Design System: Oak Compendium",
   "extensions": {
     "colorMeta": {
@@ -118,6 +118,42 @@
         "role": "neutral",
         "displayName": "Strong Rule",
         "canonical": "#161616"
+      },
+      "wb-cover": {
+        "role": "secondary",
+        "displayName": "Slate Cover",
+        "purpose": "workbench: the species head, the folder cover, with paper text",
+        "scope": "workbench"
+      },
+      "wb-cover-link": {
+        "role": "neutral",
+        "displayName": "Cover Link",
+        "purpose": "workbench: links on the cover",
+        "scope": "workbench"
+      },
+      "wb-cover-quiet": {
+        "role": "neutral",
+        "displayName": "Cover Quiet",
+        "purpose": "workbench: quiet text on the cover",
+        "scope": "workbench"
+      },
+      "wb-kraft": {
+        "role": "neutral",
+        "displayName": "Kraft",
+        "purpose": "workbench: the navigator ground",
+        "scope": "workbench"
+      },
+      "wb-stock": {
+        "role": "neutral",
+        "displayName": "Stock",
+        "purpose": "workbench: the side pane ground, darker than paper; info notices",
+        "scope": "workbench"
+      },
+      "wb-seam": {
+        "role": "neutral",
+        "displayName": "Seam",
+        "purpose": "workbench: 1px borders between panes, around slips, fields and toggles",
+        "scope": "workbench"
       }
     },
     "typographyMeta": {
@@ -249,6 +285,54 @@
       "description": "Signature: two taxa aligned trait by trait; differing rows underlined in ochre; second column slides in once.",
       "html": "<div class=\"ds-vs\"><div class=\"hd\"></div><div class=\"hd\"><a href=\"#\"><i>Q. shumardii</i></a><span>Shumard oak</span></div><div class=\"hd b\"><a href=\"#\"><i>Q. coccinea</i></a><span>Scarlet oak</span></div><div class=\"t split\"><span class=\"ds-mk\"><svg viewBox=\"0 0 14 14\" width=\"14\" height=\"14\" aria-hidden=\"true\"><rect x=\"0.75\" y=\"0.75\" width=\"12.5\" height=\"12.5\" fill=\"currentColor\"/><path d=\"M3.6 5.4h6.8M3.6 8.6h6.8\" stroke=\"#fbfbf7\" stroke-width=\"1.5\"/><path d=\"M9.2 2.9 4.8 11.1\" stroke=\"#fbfbf7\" stroke-width=\"1.6\" stroke-linecap=\"square\"/></svg></span> Buds</div><div class=\"c split\"><b>Glabrous, angled</b><br><q>Glabrous angled (in cross-section) buds…</q></div><div class=\"c split b\"><b>Hairy at the tip</b><br><q>The buds are very consistent with Q coccinea, apically pubescent.</q></div><div class=\"t\"><span class=\"ds-mk\"><svg viewBox=\"0 0 14 14\" width=\"14\" height=\"14\" aria-hidden=\"true\"><circle cx=\"7\" cy=\"7\" r=\"6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\"/><path d=\"M4 7.2 6.1 9.3 10 4.9\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"/></svg></span> Lobes per side</div><div class=\"c\"><span class=\"n\">3–4</span>, rarely <span class=\"n\">2</span></div><div class=\"c b\"><span class=\"n\">3–4</span>, rarely <span class=\"n\">2</span></div></div>",
       "css": ":host{--ink:#161616;--ink-2:#3d3d3a;--ink-3:#5c5c57;--paper:#fbfbf7;--paper-2:#f1f0e8;--ochre:#d9a21b;--pencil:#2f5fb3;--rule:#16161626;--rule-strong:#161616;--frame:\"Archivo\",\"Helvetica Neue\",Arial,sans-serif;--frame-narrow:\"Archivo Narrow\",\"Archivo\",\"Helvetica Neue\",Arial,sans-serif;--read:\"Source Serif 4\",Georgia,\"Times New Roman\",serif;}.ds-vs{display:grid;grid-template-columns:140px minmax(0,1fr) minmax(0,1fr);color:var(--ink);}.ds-vs>div{padding:16px 24px 16px 0;border-bottom:1px solid var(--rule);}.ds-vs .hd{border-bottom:2px solid var(--rule-strong);padding-bottom:12px;}.ds-vs .hd a{font:italic 600 26px/1.1 var(--read);color:var(--ink);text-decoration:none;}.ds-vs .hd a:hover{text-decoration:underline;}.ds-vs .hd span{display:block;font:600 14px/1.3 var(--frame);color:var(--ink-3);margin-top:4px;}.ds-vs .t{font:700 15px/1.45 var(--frame);}.ds-vs .c{font:400 16px/1.55 var(--read);font-variant-numeric:lining-nums tabular-nums;}.ds-vs .split{background:linear-gradient(var(--ochre),var(--ochre)) left bottom/100% 3px no-repeat;}.ds-vs .b{animation:ds-slidein 420ms cubic-bezier(0.16,1,0.3,1) both;}@keyframes ds-slidein{from{clip-path:inset(0 100% 0 0);transform:translateX(-12px);}to{clip-path:inset(0 0 0 0);transform:none;}}@media (prefers-reduced-motion:reduce){.ds-vs .b{animation:none;}}.ds-mk{display:inline-flex;vertical-align:-2px;}"
+    },
+    {
+      "name": "Workbench Top Bar and Cover",
+      "kind": "nav",
+      "refersTo": null,
+      "description": "Workbench only: the ink top bar with the current page on a 3px ochre underline, over the slate folder cover with the name on a typed paper label.",
+      "html": "<div><nav class=\"ds-wb-bar\"><a class=\"ds-wb-cur\">Workbench</a><a>Sources</a></nav><header class=\"ds-wb-cover\"><p class=\"ds-wb-path\"><a>Quercus</a> › <a>sect. Lobatae</a></p><h1 class=\"ds-wb-label\"><i>Quercus rubra</i></h1></header></div>",
+      "css": ".ds-wb-bar { display: flex; gap: 20px; background: #161616; padding: 0 16px; font-family: Archivo, 'Helvetica Neue', Arial, sans-serif; font-size: 13px; } .ds-wb-bar a { color: #fbfbf7; padding: 4px 0; border-top: 3px solid transparent; border-bottom: 3px solid transparent; } .ds-wb-bar a:hover { border-bottom-color: rgba(251,251,247,0.4); } .ds-wb-bar .ds-wb-cur { border-bottom-color: #d9a21b; font-weight: 600; } .ds-wb-cover { background: #2f4f6b; color: #fbfbf7; padding: 8px 16px 10px; border-bottom: 1px solid #161616; font-family: Archivo, 'Helvetica Neue', Arial, sans-serif; } .ds-wb-path { font-size: 12px; color: #b7c7d6; margin: 0; } .ds-wb-path a { color: #d2e0ee; } .ds-wb-label { display: inline-block; border: 1px solid #161616; background: #fbfbf7; color: #161616; padding: 2px 10px; margin: 6px 0; font-size: 18px; font-family: 'Source Serif 4', Georgia, serif; }"
+    },
+    {
+      "name": "Workbench Navigator Row",
+      "kind": "nav",
+      "refersTo": null,
+      "description": "Workbench only: rows on kraft; the current row on paper, bold, with a 3px ochre left bar.",
+      "html": "<ul class=\"ds-wb-nav\"><li><a>Leaf shape</a></li><li><a aria-current=\"true\">Lobe count</a></li><li><a>Acorn cup</a></li></ul>",
+      "css": ".ds-wb-nav { list-style: none; margin: 0; padding: 4px 0; background: #e6dcc3; width: 270px; font-family: Archivo, 'Helvetica Neue', Arial, sans-serif; font-size: 13px; } .ds-wb-nav a { display: block; padding: 2px 8px; border-left: 3px solid transparent; color: #161616; } .ds-wb-nav a:hover { background: rgba(251,251,247,0.6); } .ds-wb-nav a[aria-current] { border-left-color: #d9a21b; background: #fbfbf7; font-weight: 700; }"
+    },
+    {
+      "name": "Workbench Det. Slip",
+      "kind": "card",
+      "refersTo": null,
+      "description": "Workbench only: one source's claim as a paper slip in a 1px seam border, an 11px ink-3 head line.",
+      "html": "<div class=\"ds-wb-slip\"><p class=\"ds-wb-slip-head\">det. Oaks of the World</p><p>5 to 7 lobes, bristle-tipped</p></div>",
+      "css": ".ds-wb-slip { border: 1px solid #b9a77c; background: #fbfbf7; padding: 4px 8px; margin-bottom: 2px; font-family: Archivo, 'Helvetica Neue', Arial, sans-serif; font-size: 13px; color: #161616; } .ds-wb-slip p { margin: 0; } .ds-wb-slip-head { font-size: 11px; line-height: 14px; font-weight: 500; color: #5c5c57; }"
+    },
+    {
+      "name": "Workbench Buttons",
+      "kind": "button",
+      "refersTo": null,
+      "description": "Workbench only: the one square button inverting on hover, the ink-plate danger, and the inline pencil action.",
+      "html": "<div class=\"ds-wb-btns\"><button class=\"ds-wb-btn\">Save</button> <button class=\"ds-wb-danger\">Delete claim</button> <a class=\"ds-wb-action\">edit</a></div>",
+      "css": ".ds-wb-btns { font-family: Archivo, 'Helvetica Neue', Arial, sans-serif; } .ds-wb-btn, .ds-wb-danger { border-radius: 0; padding: 0 8px; font-size: 12px; line-height: 18px; font-weight: 600; cursor: pointer; font-family: Archivo, 'Helvetica Neue', Arial, sans-serif; } .ds-wb-btn { border: 1px solid #5c5c57; background: #fbfbf7; color: #161616; } .ds-wb-btn:hover { border-color: #161616; background: #161616; color: #fbfbf7; } .ds-wb-danger { border: 1px solid #161616; background: #161616; color: #fbfbf7; } .ds-wb-danger:hover { background: #3d3d3a; } .ds-wb-btn:focus-visible, .ds-wb-danger:focus-visible { outline: 3px solid #2f5fb3; outline-offset: 2px; } .ds-wb-action { color: #2f5fb3; font-size: 13px; cursor: pointer; text-decoration: none; } .ds-wb-action:hover { text-decoration: underline; }"
+    },
+    {
+      "name": "Workbench Field and Check",
+      "kind": "input",
+      "refersTo": null,
+      "description": "Workbench only: the one field style at one 24px height in a 9rem + 36rem form grid, and the drawn checkbox.",
+      "html": "<div class=\"ds-wb-grid\"><label>Label</label><input class=\"ds-wb-field\" value=\"Lobe count\"><label>Measured</label><span><input type=\"checkbox\" class=\"ds-wb-check\" checked></span></div>",
+      "css": ".ds-wb-grid { display: grid; grid-template-columns: 9rem minmax(0, 36rem); gap: 4px 12px; font-family: Archivo, 'Helvetica Neue', Arial, sans-serif; font-size: 13px; } .ds-wb-grid label { color: #5c5c57; } .ds-wb-field { height: 24px; padding: 0 8px; border: 1px solid #b9a77c; border-radius: 0; background: #fbfbf7; color: #161616; font-family: Archivo, 'Helvetica Neue', Arial, sans-serif; font-size: 13px; } .ds-wb-field:focus { border-color: #161616; outline: none; } .ds-wb-check { appearance: none; width: 14px; height: 14px; border: 1px solid #5c5c57; background: #fbfbf7; vertical-align: -2px; cursor: pointer; } .ds-wb-check:checked { border-color: #161616; background: #161616; box-shadow: inset 0 0 0 2px #fbfbf7; }"
+    },
+    {
+      "name": "Workbench Dialog",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "Workbench only: a paper panel on a 2px ink border over a 40% ink wash, no shadow (palette, key list, peeks).",
+      "html": "<div class=\"ds-wb-wash\"><div class=\"ds-wb-dialog\">Go to or look up…</div></div>",
+      "css": ".ds-wb-wash { background: rgba(22,22,22,0.4); padding: 24px; } .ds-wb-dialog { border: 2px solid #161616; background: #fbfbf7; padding: 12px; max-width: 28rem; font-family: Archivo, 'Helvetica Neue', Arial, sans-serif; font-size: 13px; color: #161616; }"
     }
   ],
   "narrative": {
@@ -325,6 +409,37 @@
       "**Don't** set anything that is not Oak Compendium's verbatim wording in quotation marks or in a way that reads as its own text. Never label Oak Compendium's text with a person's name.",
       "**Don't** hide conflicts between sources behind tabs; mark them in place.",
       "**Don't** give a taxon the Oak Compendium doesn't cover yet a poorer stub layout; it gets the full page plus the not-covered notice."
-    ]
+    ],
+    "workbench": {
+      "scope": "lib/oaks_web/live/workbench/: exempt from the public library and rules; its look is set in OaksWeb.Workbench.Style.",
+      "overview": "Jeff's editor research tool keeps the site's ink, paper, ochre, pencil and Archivo and adds a herbarium folder's materials: the species head is a slate folder cover, the navigator kraft, the side pane a darker stock, and each source's claim a det. slip pinned to the sheet.",
+      "rules": [
+        {
+          "name": "The Desk Density Rule",
+          "body": "13px with tight rows; slip heads, key caps and small marks at 11px. Never larger text or roomier spacing.",
+          "section": "workbench"
+        },
+        {
+          "name": "The Square Sheet Rule",
+          "body": "Square corners everywhere; no shadows, gradients or pills.",
+          "section": "workbench"
+        },
+        {
+          "name": "The Wayfinding Colour Rule",
+          "body": "Colour marks the frame and where you are, nothing else. States stay drawn marks in ink.",
+          "section": "workbench"
+        },
+        {
+          "name": "The One Mono Rule",
+          "body": "Monospace is for the section editor's Markdown text, keys typed as code, and the navigator's filled, half and open marks.",
+          "section": "workbench"
+        },
+        {
+          "name": "The No Tracked Caps Rule",
+          "body": "Headings are sentence case, Archivo 700 13px (a pane title 16px); no uppercase or letter-spaced labels.",
+          "section": "workbench"
+        }
+      ]
+    }
   }
 }

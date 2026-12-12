@@ -18,7 +18,7 @@ defmodule OaksWeb.Workbench.SourcesLive do
   alias Oaks.Workbench
   alias OaksWeb.Params
   alias OaksWeb.Workbench, as: Paths
-  alias OaksWeb.Workbench.{SourceEditor, Writes}
+  alias OaksWeb.Workbench.{SourceEditor, Style, Writes}
 
   on_mount OaksWeb.Workbench.Shell
   on_mount OaksWeb.Workbench.Writes
@@ -99,55 +99,52 @@ defmodule OaksWeb.Workbench.SourcesLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <div class="mx-auto w-full max-w-6xl px-3 py-3">
-      <h1 class="mb-3 text-lg font-semibold">Sources</h1>
-
-      <div class="grid gap-x-6 md:grid-cols-[18rem_minmax(0,1fr)]">
-        <div>
-          <p class="mb-1">
-            <.link patch={Paths.sources_path(:new)} id="new-source-button" class="text-pencil">
-              + New source
-            </.link>
-          </p>
-          <nav id="source-list" aria-label="Sources">
-            <.link
-              :for={row <- @workspace.sources}
-              patch={Paths.sources_path(row.source.id)}
-              id={"source-row-#{row.source.id}"}
-              data-nav-row
-              aria-current={if @selected && @selected.source.id == row.source.id, do: "true"}
-              class={[
-                "block py-0.5 pr-2 text-ink no-underline hover:bg-paper-2",
-                "focus:bg-pencil/15 focus:outline-none",
-                "aria-[current]:bg-pencil/20 aria-[current]:font-semibold"
-              ]}
-            >
-              {row.source.name}
-              <span class="block text-xs font-normal text-ink-3">
-                {Oaks.Sources.Source.kind_label(row.source.kind)}<span :if={
-                  Oaks.Sources.Source.own?(row.source)
-                }> · the site's own</span><span :if={SourceEditor.usage(row)}> · {SourceEditor.usage(
-                  row
-                )}</span>
-              </span>
-            </.link>
-          </nav>
+    <div class="grid flex-1 md:grid-cols-[17rem_minmax(0,1fr)]">
+      <div class={["border-r py-2", Style.kraft(), Style.seam()]}>
+        <div class="mb-1.5 flex items-center justify-between pr-3 pl-3.75">
+          <h1 class={Style.title()}>Sources</h1>
+          <.link
+            patch={Paths.sources_path(:new)}
+            id="new-source-button"
+            class={Style.button("hover:no-underline")}
+          >
+            + New source
+          </.link>
         </div>
+        <nav id="source-list" aria-label="Sources">
+          <.link
+            :for={row <- @workspace.sources}
+            patch={Paths.sources_path(row.source.id)}
+            id={"source-row-#{row.source.id}"}
+            data-nav-row
+            aria-current={if @selected && @selected.source.id == row.source.id, do: "true"}
+            class={Style.row("block py-0.5 pr-3 pl-3")}
+          >
+            {row.source.name}
+            <span class="block text-xs font-normal text-ink-2">
+              {Oaks.Sources.Source.kind_label(row.source.kind)}<span :if={
+                Oaks.Sources.Source.own?(row.source)
+              }> · the site's own</span><span :if={SourceEditor.usage(row)}> · {SourceEditor.usage(
+                row
+              )}</span>
+            </span>
+          </.link>
+        </nav>
+      </div>
 
-        <div class="min-w-0">
-          <SourceEditor.new_form :if={@new} sources={@workspace.sources} save_error={@save_error} />
-          <SourceEditor.record
-            :if={@selected}
-            row={@selected}
-            sources={@workspace.sources}
-            save_error={@save_error}
-            confirm={@confirm}
-            warning={@warning}
-          />
-          <p :if={!@new && !@selected} class="text-ink-3">
-            Pick a source, or <.link patch={Paths.sources_path(:new)} class="text-pencil">+ New source</.link>.
-          </p>
-        </div>
+      <div class="min-w-0 max-w-4xl px-4 py-3">
+        <SourceEditor.new_form :if={@new} sources={@workspace.sources} save_error={@save_error} />
+        <SourceEditor.record
+          :if={@selected}
+          row={@selected}
+          sources={@workspace.sources}
+          save_error={@save_error}
+          confirm={@confirm}
+          warning={@warning}
+        />
+        <p :if={!@new && !@selected} class="text-ink-3">
+          Pick a source, or <.link patch={Paths.sources_path(:new)}>+ New source</.link>.
+        </p>
       </div>
     </div>
     """

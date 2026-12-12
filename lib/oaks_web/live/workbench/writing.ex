@@ -52,7 +52,7 @@ defmodule OaksWeb.Workbench.Writing do
   alias Oaks.Workbench.Writing, as: View
   alias OaksWeb.Params
   alias OaksWeb.Workbench, as: Paths
-  alias OaksWeb.Workbench.{Components, TraitEditor, Writes}
+  alias OaksWeb.Workbench.{Components, Style, TraitEditor, Writes}
 
   # -- The view's state --
 
@@ -480,8 +480,8 @@ defmodule OaksWeb.Workbench.Writing do
 
   def sections_list(assigns) do
     ~H"""
-    <Components.heading title="Sections" />
-    <p :if={@sections == []} class="text-ink-3">None yet.</p>
+    <Components.heading title="Sections" class="pr-3 pl-3.75" />
+    <p :if={@sections == []} class="px-3.75 text-ink-3">None yet.</p>
     <ol id="sections-list">
       <li
         :for={item <- @sections}
@@ -493,7 +493,7 @@ defmodule OaksWeb.Workbench.Writing do
           aria-current={if item.section.id == @open, do: "true"}
           tabindex="0"
           data-pin={"section:#{item.section.id}"}
-          class="min-w-0 flex-1 py-0.5 text-ink no-underline hover:bg-paper-2 focus:bg-pencil/15 focus:outline-none aria-[current]:bg-pencil/20"
+          class={Style.row("min-w-0 flex-1 py-0.5 pr-1 pl-3")}
         >
           <span class="flex justify-between gap-2">
             <span class="font-semibold">{item.label}</span>
@@ -508,15 +508,20 @@ defmodule OaksWeb.Workbench.Writing do
         </.link>
       </li>
     </ol>
-    <form :if={@addable != []} id="section-add" phx-submit="w:section_add" class="mt-1">
+    <form
+      :if={@addable != []}
+      id="section-add"
+      phx-submit="w:section_add"
+      class="mt-1.5 flex gap-1 pr-3 pl-3.75"
+    >
       <select
         name="kind"
         aria-label="The new section's kind"
-        class="max-w-full border border-ink-3/50 bg-white"
+        class={Style.field("min-w-0 flex-1")}
       >
         <option :for={kind <- @addable} value={kind.key}>{kind.label}</option>
       </select>
-      <button type="submit" class="text-pencil">+ add</button>
+      <button type="submit" class={Style.button()}>+ add</button>
     </form>
     """
   end
@@ -543,7 +548,7 @@ defmodule OaksWeb.Workbench.Writing do
       aria-label="Section editor"
       class="min-w-0"
     >
-      <h2 class="text-base font-semibold">{@editor.label}</h2>
+      <h2 class={Style.title()}>{@editor.label}</h2>
       <p class="text-ink-3">
         provenance: {@editor.provenance} · cites: {length(@editor.chips)}
         <span :if={@section.agent_text} class="text-ink">
@@ -553,7 +558,7 @@ defmodule OaksWeb.Workbench.Writing do
             phx-click="w:section_agent"
             phx-value-section={@section.id}
             phx-value-agent_text="false"
-            class="ml-1 text-pencil underline"
+            class={["ml-1", Style.action()]}
           >
             reworked
           </button>
@@ -564,7 +569,7 @@ defmodule OaksWeb.Workbench.Writing do
           phx-click="w:section_agent"
           phx-value-section={@section.id}
           phx-value-agent_text="true"
-          class="ml-1 text-ink-3 underline"
+          class={["ml-1", Style.action()]}
         >
           mark as agent text
         </button>
@@ -584,7 +589,7 @@ defmodule OaksWeb.Workbench.Writing do
             data-at-cites
             data-editor-first
             aria-label="The section's text, in Markdown"
-            class="w-full border border-ink-3/50 bg-white px-2 py-1.5 font-mono text-[13px] leading-relaxed"
+            class={Style.field("w-full px-2 py-1.5 font-mono text-[13px] leading-relaxed")}
           >{Phoenix.HTML.Form.normalize_value("textarea", @section.text)}</textarea>
           <.saved_state section={@section} save_error={@save_error} />
           <p :if={@editor.drafts} id="section-draft" class="text-xs text-ink-3">
@@ -593,7 +598,7 @@ defmodule OaksWeb.Workbench.Writing do
                 type="button"
                 phx-click="w:section_draft"
                 phx-value-section={@section.id}
-                class="text-pencil"
+                class={Style.button()}
               >
                 draft from traits
               </button>
@@ -612,10 +617,10 @@ defmodule OaksWeb.Workbench.Writing do
           </p>
         </form>
         <div>
-          <p class="text-[11px] uppercase tracking-wider text-ink-3">Preview</p>
+          <p class={Style.heading()}>Preview</p>
           <div
             id="section-preview"
-            class="oc-prose max-w-none border border-rule bg-white px-3 py-2 font-sans text-[13px]"
+            class={Style.slip("oc-prose max-w-none px-3 py-2 font-frame text-[13px]")}
           >
             {raw(Oaks.Markdown.render_html(@section.text))}
           </div>
@@ -624,7 +629,7 @@ defmodule OaksWeb.Workbench.Writing do
 
       <Components.heading title="References">
         <:note>
-          <button type="button" phx-click="wb:cite_picker" class="text-pencil">
+          <button type="button" phx-click="wb:cite_picker" class={Style.action()}>
             <OaksWeb.Workbench.Layouts.kbd>@</OaksWeb.Workbench.Layouts.kbd>
             cite…
           </button>
@@ -640,11 +645,11 @@ defmodule OaksWeb.Workbench.Writing do
             type="button"
             phx-click="w:section_delete"
             phx-value-section={@section.id}
-            class="ml-1 font-semibold underline"
+            class={Style.danger("ml-1")}
           >
             Delete
           </button>
-          <button type="button" phx-click="wb:keep" class="ml-1 underline">Keep</button>
+          <button type="button" phx-click="wb:keep" class={Style.button("ml-1")}>Keep</button>
         </p>
         <button
           :if={@confirm != {:delete_section, @section.id}}
@@ -652,7 +657,7 @@ defmodule OaksWeb.Workbench.Writing do
           phx-click="wb:confirm"
           phx-value-what="delete_section"
           phx-value-section={@section.id}
-          class="text-ink-2 underline"
+          class={Style.button()}
         >
           Delete this section
         </button>
@@ -678,7 +683,7 @@ defmodule OaksWeb.Workbench.Writing do
             type="button"
             phx-click="wb:section_reload"
             phx-value-section={@section.id}
-            class="text-pencil underline"
+            class={Style.button()}
           >
             Load the saved text
           </button>
@@ -744,11 +749,11 @@ defmodule OaksWeb.Workbench.Writing do
 
     ~H"""
     <section id="fact-sheet" aria-label="Fact sheet">
-      <h4 class="mb-1 flex flex-wrap justify-between gap-2 text-[11px] uppercase tracking-wider text-ink-3">
+      <h4 class={[Style.heading(), "mb-1 flex flex-wrap justify-between gap-2"]}>
         <span id="fact-sheet-title">
           {@title} · <Components.sci name={@workspace.species.scientific_name} />
         </span>
-        <span class="normal-case tracking-normal">
+        <span class="text-[12px] font-normal text-ink-2">
           <Components.switch
             event="wb:sheet_which"
             name="which"
@@ -773,7 +778,7 @@ defmodule OaksWeb.Workbench.Writing do
           autocomplete="off"
           placeholder="filter…"
           phx-debounce="150"
-          class="mb-1 w-full border border-ink-3/50 bg-white px-1.5"
+          class={Style.field("mb-1 w-full px-1.5")}
         />
       </form>
       <p :if={@rows == []} class="text-ink-3">
@@ -789,12 +794,12 @@ defmodule OaksWeb.Workbench.Writing do
       <table class="w-full border-collapse">
         <%= for {row, details, open} <- sheet_items(@rows, @sheet, @open, @folded) do %>
           <tr
-            class={["border-b border-paper-2 align-top", open && "bg-pencil/10"]}
+            class={["border-b border-paper-2 align-top", open && "bg-ochre/15"]}
             data-sheet-row={row.key}
           >
             <td class="w-40 py-0.5 pr-2 text-ink-2">{row.title}</td>
             <td
-              class="py-0.5 focus:bg-pencil/15 focus:outline-none"
+              class="py-0.5 focus:bg-ochre/25 focus:outline-none"
               tabindex="0"
               data-cite={cite_ref(row)}
               data-pin={cite_ref(row)}
@@ -825,13 +830,13 @@ defmodule OaksWeb.Workbench.Writing do
                 phx-value-key={row.key}
                 aria-expanded={to_string(open)}
                 aria-label={"Details of #{row.title}"}
-                class="text-ink-3"
+                class={["cursor-pointer text-[11px] text-ink", open && "rotate-90"]}
               >
-                {if open, do: "▾", else: "▸"}
+                ▸
               </button>
             </td>
           </tr>
-          <tr :if={open} class="bg-pencil/10" data-sheet-details={row.key}>
+          <tr :if={open} class="bg-ochre/15" data-sheet-details={row.key}>
             <td colspan="3" class="px-2 pb-2">
               <.sheet_details row={row} pinned={@pinned} workspace={@workspace} into={@into} />
             </td>
@@ -904,11 +909,11 @@ defmodule OaksWeb.Workbench.Writing do
         into={@into}
         pinned={@pinned}
       />
-      <.link patch={trait_path(@workspace, @row)} class="ml-1 text-pencil">
+      <.link patch={trait_path(@workspace, @row)} class="ml-1">
         open in the trait editor
       </.link>
     </p>
-    <p :if={@row.sources != []} class="mt-1 text-[11px] uppercase tracking-wider text-ink-3">
+    <p :if={@row.sources != []} class={[Style.heading(), "mt-1"]}>
       Sources
     </p>
     <Components.claim :for={item <- @row.sources} item={item}>
@@ -918,7 +923,7 @@ defmodule OaksWeb.Workbench.Writing do
         </p>
       </:actions>
     </Components.claim>
-    <p :if={@row.material != []} class="mt-1 text-[11px] uppercase tracking-wider text-ink-3">
+    <p :if={@row.material != []} class={[Style.heading(), "mt-1"]}>
       Jeff's material · {length(@row.material)}
     </p>
     <Components.material_item
@@ -950,7 +955,7 @@ defmodule OaksWeb.Workbench.Writing do
       phx-value-claim={@row.conclusion.claim.id}
       title={"Insert “#{@text}” at the cursor, and cite it"}
       data-row-insert={@row.key}
-      class="ml-1 text-xs text-pencil"
+      class={["ml-1", Style.action()]}
     >
       insert
     </button>
@@ -966,7 +971,7 @@ defmodule OaksWeb.Workbench.Writing do
       phx-value-key={@row.key}
       title="Show the sources' values, each with insert"
       data-row-insert={@row.key}
-      class="ml-1 text-xs text-pencil"
+      class={["ml-1", Style.action()]}
     >
       insert…
     </button>
@@ -998,7 +1003,7 @@ defmodule OaksWeb.Workbench.Writing do
       phx-value-claim={@item.claim.id}
       title={"Insert “#{@insert}” at the cursor, and cite it"}
       data-insert={@item.claim.id}
-      class="ml-1 text-pencil"
+      class={["ml-1", Style.action()]}
     >
       insert
     </button>
@@ -1026,7 +1031,7 @@ defmodule OaksWeb.Workbench.Writing do
       </p>
       <div
         :for={pin <- @pins}
-        class="mb-1 border border-rule bg-white px-2 py-1"
+        class={Style.slip("mb-0.5")}
         data-pinned={pin.ref}
       >
         <.pinned pin={pin} />

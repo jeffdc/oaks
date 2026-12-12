@@ -32,7 +32,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
   alias Oaks.Workbench.Editing
   alias Oaks.Workbench.Traits
   alias OaksWeb.Params
-  alias OaksWeb.Workbench.{Components, Writes}
+  alias OaksWeb.Workbench.{Components, Style, Writes}
 
   import Phoenix.LiveView, only: [push_event: 3]
 
@@ -637,13 +637,13 @@ defmodule OaksWeb.Workbench.TraitEditor do
     ~H"""
     <section
       id="trait-editor"
-      class="order-first min-w-0 border-r border-rule bg-paper px-4 py-3 md:order-none"
+      class={["order-first min-w-0 border-r bg-paper px-4 py-3 md:order-none", Style.seam()]}
       data-cite-target={@editor.target}
       data-character={@editor.row.key}
       aria-label="Trait editor"
     >
       <p class="text-ink-3">{Enum.map_join(@editor.row.chain, " › ", & &1.name)}</p>
-      <h2 class="text-base font-semibold">
+      <h2 class={Style.title()}>
         {@editor.row.label} <span class="font-normal text-ink-3">Oak Compendium</span>
       </h2>
       <p class="text-ink-3">
@@ -671,7 +671,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
           name="note"
           rows="2"
           phx-debounce={debounce()}
-          class="w-full border border-ink-3/50 bg-white px-1.5"
+          class={Style.field("w-full px-1.5")}
           placeholder="A note"
         >{Phoenix.HTML.Form.normalize_value("textarea", @claim && @claim.note)}</textarea>
         <.saving />
@@ -681,7 +681,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
         <input type="hidden" name="target" value={@editor.target} />
         <label class="text-ink-2">
           How sure
-          <select name="certainty" class="border border-ink-3/50 bg-white">
+          <select name="certainty" class={Style.field()}>
             {Phoenix.HTML.Form.options_for_select(
               [{"none", ""}, {"sure", 4}, {"probable", 3}, {"tentative", 2}, {"unconfirmed", 1}],
               @claim && @claim.certainty
@@ -693,7 +693,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
 
       <Components.heading title="Citations">
         <:note>
-          <button type="button" phx-click="wb:cite_picker" class="text-pencil">
+          <button type="button" phx-click="wb:cite_picker" class={Style.action()}>
             <OaksWeb.Workbench.Layouts.kbd>@</OaksWeb.Workbench.Layouts.kbd>
             cite…
           </button>
@@ -719,7 +719,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
           phx-click="wb:confirm"
           phx-value-what="delete"
           phx-value-claim={@claim.id}
-          class="text-ink-2 underline"
+          class={Style.button()}
         >
           Delete this conclusion
         </button>
@@ -773,7 +773,11 @@ defmodule OaksWeb.Workbench.TraitEditor do
 
   def field_error(assigns) do
     ~H"""
-    <p :if={@save_error[@field]} class="text-xs text-ink" data-field-error={@field}>
+    <p
+      :if={@save_error[@field]}
+      class="mt-0.5 w-fit bg-ochre px-1 text-xs text-ink"
+      data-field-error={@field}
+    >
       not saved: {@save_error[@field]}
     </p>
     """
@@ -879,7 +883,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
           values={%{"value_id" => @value.id}}
           noun="tag"
           placeholder="# tag"
-          class="w-24 border border-ink-3/40 bg-white px-1 text-xs"
+          class={Style.field("w-24 px-1 text-xs")}
           data-tag-input
           data-comma-picks
         />
@@ -898,7 +902,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
             phx-value-value_id={@value.id}
             phx-value-tag={tag}
             phx-value-pick="true"
-            class="ml-1 border border-ink-3/50 bg-white px-1"
+            class={Style.button("ml-1")}
           >
             {tag}
           </button>
@@ -909,7 +913,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
           phx-value-value_id={@value.id}
           phx-value-tag={@picker.offer.name}
           phx-value-pick="true"
-          class="ml-2 text-pencil underline"
+          class={["ml-2", Style.action()]}
         >
           Add the tag '{@picker.offer.name}' anyway
         </button>
@@ -943,7 +947,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
         values={%{"target" => @editor.target}}
         noun="term"
         placeholder={"a term of #{@editor.character.property.name}: type, or ↓ for all"}
-        class="w-64 border border-ink-3/50 bg-white px-1.5"
+        class={Style.field("w-64 px-1.5")}
         data-editor-first={@first}
       />
     </form>
@@ -956,7 +960,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
           phx-click="w:term_pick"
           phx-value-target={@editor.target}
           phx-value-term_id={term.id}
-          class="ml-1 border border-ink-3/50 bg-white px-1.5"
+          class={Style.button("ml-1")}
         >
           {term.name}
         </button>
@@ -967,7 +971,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
           phx-click="w:term_add"
           phx-value-target={@editor.target}
           phx-value-name={@picker.offer.name}
-          class="text-pencil underline"
+          class={Style.action()}
         >
           Add '{@picker.offer.name}'{if @picker.offer.similar != [], do: " anyway"} to {@editor.character.property.name}'s terms
         </button>
@@ -1022,7 +1026,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
         :if={@open}
         id={"#{@id}-options"}
         role="listbox"
-        class="absolute top-full left-0 z-20 mt-0.5 max-h-64 min-w-full overflow-y-auto border border-ink-3/50 bg-white text-sm shadow"
+        class="absolute top-full left-0 z-20 mt-px max-h-64 min-w-full overflow-y-auto border border-ink bg-paper"
       >
         <li
           :for={{option, i} <- Enum.with_index(@picker.options)}
@@ -1030,7 +1034,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
           role="option"
           aria-selected={to_string(i == @picker.cursor)}
           {option_click(@noun, option, @id, @values)}
-          class="cursor-pointer whitespace-nowrap px-1.5 py-0.5 aria-selected:bg-pencil/15"
+          class="cursor-pointer whitespace-nowrap px-1.5 py-0.5 hover:bg-paper-2 aria-selected:bg-ochre/30"
         >
           <%= case option do %>
             <% {:new, text} -> %>
@@ -1079,7 +1083,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
         phx-value-term_id={term.id}
         aria-pressed={to_string(MapSet.member?(@chosen, term.id))}
         data-editor-first={@first and i == 0}
-        class="border border-ink-3/50 bg-white px-2 aria-pressed:bg-pencil/20 aria-pressed:font-semibold"
+        class={Style.toggle()}
       >
         {term.name}
       </button>
@@ -1103,7 +1107,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
         autocomplete="off"
         placeholder={if @editor.kind == "count", do: "(2)3–4(5)", else: "(2)3–4(5) #{@editor.unit}"}
         data-editor-first={@first}
-        class="w-56 border border-ink-3/50 bg-white px-1.5"
+        class={Style.field("w-56 px-1.5")}
       />
       <span :if={@measure} class="ml-2 text-ink-2" data-measure-parse>{Oaks.Workbench.measure_spelled(
         @measure.value
@@ -1154,7 +1158,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
                 @current.relative_to_id == parent
             )
           }
-          class="border border-ink-3/50 bg-white px-2 aria-pressed:bg-pencil/20 aria-pressed:font-semibold"
+          class={Style.toggle()}
         >
           {label}
         </button>
@@ -1163,7 +1167,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
         :if={@relative?}
         type="button"
         phx-click={JS.push("wb:confirm", value: %{what: "stated"})}
-        class="text-pencil underline"
+        class={Style.action()}
       >
         state it
       </button>
@@ -1181,11 +1185,11 @@ defmodule OaksWeb.Workbench.TraitEditor do
             }
           )
         }
-        class="ml-1 underline"
+        class={Style.button("ml-1")}
       >
         Replace
       </button>
-      <button type="button" phx-click="wb:keep" class="ml-1 underline">Keep</button>
+      <button type="button" phx-click="wb:keep" class={Style.button("ml-1")}>Keep</button>
     </p>
     <p :if={@confirm == :stated} class="mt-1" id="confirm-stated">
       Remove the relative value and state it?
@@ -1193,11 +1197,11 @@ defmodule OaksWeb.Workbench.TraitEditor do
         type="button"
         phx-click="w:stated"
         phx-value-target={@editor.target}
-        class="ml-1 underline"
+        class={Style.danger("ml-1")}
       >
         Remove
       </button>
-      <button type="button" phx-click="wb:keep" class="ml-1 underline">Keep</button>
+      <button type="button" phx-click="wb:keep" class={Style.button("ml-1")}>Keep</button>
     </p>
     """
   end
@@ -1230,7 +1234,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
       data-cite={"material:#{item.material.id}"}
     >
       <span class="text-ink-3">{item.material.written_on || "undated"}</span>
-      <span class="font-mono text-ink-3">{item.material.external_key || "##{item.material.id}"}</span>
+      <span class="text-ink-3 tabular-nums">{item.material.external_key || "##{item.material.id}"}</span>
       <span class="whitespace-pre-wrap">{item.material.text}</span>
       <.cite_button cited={"material:#{item.material.id}"} />
     </div>
@@ -1247,7 +1251,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
 
   def cite_button(assigns) do
     ~H"""
-    <button type="button" data-cite-button data-cited={@cited} class="ml-1 text-pencil">
+    <button type="button" data-cite-button data-cited={@cited} class={["ml-1", Style.action()]}>
       {@label}
     </button>
     """
@@ -1268,11 +1272,11 @@ defmodule OaksWeb.Workbench.TraitEditor do
         type="button"
         phx-click="w:delete_claim"
         phx-value-claim={@claim.id}
-        class="ml-1 font-semibold underline"
+        class={Style.danger("ml-1")}
       >
         Delete
       </button>
-      <button type="button" phx-click="wb:keep" class="ml-1 underline">Keep</button>
+      <button type="button" phx-click="wb:keep" class={Style.button("ml-1")}>Keep</button>
     </p>
     """
   end
@@ -1300,7 +1304,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
             name="claim_form[value_as_written]"
             rows="2"
             phx-debounce={debounce()}
-            class="w-full border border-ink-3/50 bg-white px-1.5"
+            class={Style.field("w-full px-1.5")}
           >{Phoenix.HTML.Form.normalize_value("textarea", @claim.value_as_written)}</textarea>
         </label>
         <label class="block text-ink-2">
@@ -1308,7 +1312,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
             name="claim_form[quote]"
             rows="1"
             phx-debounce={debounce()}
-            class="w-full border border-ink-3/50 bg-white px-1.5"
+            class={Style.field("w-full px-1.5")}
           >{Phoenix.HTML.Form.normalize_value("textarea", @claim.quote)}</textarea>
         </label>
         <span class="flex flex-wrap gap-2">
@@ -1318,7 +1322,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
               name="claim_form[page]"
               value={@claim.page}
               phx-debounce={debounce()}
-              class="w-16 border border-ink-3/50 bg-white px-1"
+              class={Style.field("w-16 px-1")}
             />
           </label>
           <label class="text-ink-2">
@@ -1331,7 +1335,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
               }
               phx-debounce={debounce()}
               placeholder="1897-05"
-              class="w-24 border border-ink-3/50 bg-white px-1"
+              class={Style.field("w-24 px-1")}
             />
           </label>
           <label class="text-ink-2">
@@ -1340,7 +1344,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
               name="claim_form[url]"
               value={@claim.url}
               phx-debounce={debounce()}
-              class="w-48 border border-ink-3/50 bg-white px-1"
+              class={Style.field("w-48 px-1")}
             />
           </label>
         </span>
@@ -1371,7 +1375,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
           phx-click="wb:confirm"
           phx-value-what="delete"
           phx-value-claim={@claim.id}
-          class="text-ink-2 underline"
+          class={Style.button()}
         >
           Delete this claim
         </button>
@@ -1396,18 +1400,20 @@ defmodule OaksWeb.Workbench.TraitEditor do
       class="mt-1"
       phx-mounted={JS.ignore_attributes(["open"])}
     >
-      <summary class="cursor-pointer text-pencil">+ a source's claim</summary>
+      <summary class={["list-none [&::-webkit-details-marker]:hidden", Style.action()]}>
+        + a source's claim
+      </summary>
       <form id="new-claim-form" phx-submit="w:claim_create" class="mt-1">
         <input type="hidden" name="character" value={@character} />
-        <select name="source" class="border border-ink-3/50 bg-white">
+        <select name="source" class={Style.field()}>
           <option :for={source <- @sources} value={source.id}>{source.name}</option>
         </select>
         <input
           name="words"
           placeholder="the source's words"
-          class="w-64 border border-ink-3/50 bg-white px-1.5"
+          class={Style.field("w-64 px-1.5")}
         />
-        <button type="submit" class="text-pencil">Add</button>
+        <button type="submit" class={Style.button()}>Add</button>
       </form>
       <.field_error save_error={@save_error} field={:character_id} />
       <.field_error save_error={@save_error} field={:source_id} />

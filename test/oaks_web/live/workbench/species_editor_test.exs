@@ -357,7 +357,7 @@ defmodule OaksWeb.Workbench.SpeciesEditorTest do
         Workbench.species_path(ctx.hybrid.scientific_name, {:entry, "text"}, source: ctx.flora.id)
       )
 
-      assert has_element?(view, "#text-#{ctx.flora.id}.border-pencil")
+      assert has_element?(view, "#text-#{ctx.flora.id}[data-focused]")
     end
   end
 

@@ -18,6 +18,12 @@ colors:
   iucn-nt: "#cce226"
   iucn-lc: "#60c659"
   iucn-dd: "#d1d1c6"
+  wb-cover: "#2f4f6b"
+  wb-kraft: "#e6dcc3"
+  wb-stock: "#efeadb"
+  wb-seam: "#b9a77c"
+  wb-cover-link: "#d2e0ee"
+  wb-cover-quiet: "#b7c7d6"
 typography:
   display:
     fontFamily: "Source Serif 4, Georgia, Times New Roman, serif"
@@ -340,6 +346,42 @@ The hybrid's two parents left and right in headline italics with common name and
 
 ### Not-Covered Notice
 On any taxon the Oak Compendium doesn't cover yet, placed under the title row of the full template: a paragraph between two 2px ink rules in Archivo 500 16px, opening with a bold statement that the Oak Compendium has no account of this oak yet. It adds to the page; it never replaces sections with a reduced layout.
+
+## Workbench (editor tool)
+
+The workbench (`lib/oaks_web/live/workbench/`) is Jeff's own research tool, editors only, at a desk on a big screen for hours. It is exempt from the public component library, the conformance rules and the sections above: its look is its own, set in one place, `OaksWeb.Workbench.Style`, whose class helpers every workbench page uses instead of page-local classes. It keeps the site's ink, paper, ochre and pencil and its Archivo, and adds a herbarium folder's materials: a species is a sheet filed in its folder, and each source's claim is a determination slip pinned to it. Scientific names stay in the serif italic.
+
+### Colors
+The workbench colours live only in `Style`, never in `app.css`.
+- **Slate Cover** (wb-cover): the species head, the folder cover, with paper text.
+- **Cover Link** (wb-cover-link): links on the cover (the taxon path, external links).
+- **Cover Quiet** (wb-cover-quiet): quiet text on the cover.
+- **Kraft** (wb-kraft): the navigator's ground.
+- **Stock** (wb-stock): the side pane's ground, darker than the work pane's paper; also the ground of an info notice.
+- **Seam** (wb-seam): 1px borders between panes, around slips, fields and toggles.
+
+### Components
+- **Top bar:** ink ground, Archivo 13px paper links; the page you are on stands on a 3px ochre underline, hover a 3px underline at 40% paper, as in the site's masthead. Key caps are 11px, outlined, reversed on the bar.
+- **Folder cover:** the slate cover under the top bar, the taxon path above the species name, the name on a typed paper label in a 1px ink border, then the on-the-site line and external links.
+- **Navigator:** rows on kraft, a 3px transparent left bar; the current row turns paper, bold, with a 3px ochre bar. The sources list uses the same rows.
+- **Det. slips:** one source's claim, text or item as a paper slip in a 1px seam border, 2px apart; its head line ("det." and the source) in Archivo 500 11px ink-3, the value at 13px.
+- **Buttons:** one square button, a 1px ink-3 outline on paper, Archivo 600 12px, inverting to ink with paper text on hover. A delete is the ink plate, paper on ink, easing to ink-2; weight and words carry it, never colour. An action inline with text is a pencil link, underlined on hover. A pressed toggle among choices is ink with paper text.
+- **Fields:** one field style for text fields, selects and textareas: paper, a 1px seam border going ink on focus, ink-3 placeholder. One-line fields and selects share one height (24px), so they line up side by side.
+- **Checkbox** (`Style.check`): a drawn 14px open square in ink-3, filled ink with a paper inset when checked.
+- **Disclosure** (`Style.disclosure`): every `<details>` summary takes the one disclosure mark in ink, pointing down when open, in place of the browser's own marker.
+- **Dialogs:** the palette, the key list and peeks are paper panels on a 2px ink border over a 40% ink wash, no shadow.
+- **Form grid:** labels in a 9rem column, fields held to a 36rem sheet width rather than stretched across the pane.
+
+### Named Rules
+**The Desk Density Rule.** The workbench is set at 13px with tight rows; slip heads, key caps and small marks at 11px. Never larger text or roomier spacing.
+
+**The Square Sheet Rule.** Square corners everywhere; no shadows, gradients or pills.
+
+**The Wayfinding Colour Rule.** Colour marks the frame (top bar, cover, kraft, stock, seams) and where you are (the ochre underline and bar), nothing else. States (filled, half, open; checked, unchecked) stay drawn marks in ink.
+
+**The One Mono Rule.** Monospace is for the section editor's Markdown text, keys typed as code, and the navigator's filled, half and open marks (so they keep one width); everything else is Archivo, and scientific names the serif italic.
+
+**The No Tracked Caps Rule.** Headings are sentence case, Archivo 700 13px (a pane's title 16px); no uppercase or letter-spaced labels.
 
 ## Do's and Don'ts
 
