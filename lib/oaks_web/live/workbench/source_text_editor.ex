@@ -317,7 +317,7 @@ defmodule OaksWeb.Workbench.SourceTextEditor do
       id={"text-#{@row.source_id}"}
       class={[
         "mb-3 border bg-paper px-2 py-1.5",
-        if(@focused, do: "border-ink", else: "border-[#b9a77c]")
+        if(@focused, do: "border-ink", else: Style.seam())
       ]}
       data-source-text={@row.source_id}
       data-focused={@focused && "true"}
