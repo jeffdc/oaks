@@ -32,7 +32,7 @@ defmodule Oaks.EditorScopeTest do
   alias Oaks.Taxonomy
   alias Oaks.Taxonomy.Taxon
   alias Oaks.Vocabulary
-  alias Oaks.Vocabulary.{Character, Part, Term}
+  alias Oaks.Vocabulary.{Character, Part, Property, Term}
   alias Oaks.Workbench.Editing
 
   setup do
@@ -68,6 +68,7 @@ defmodule Oaks.EditorScopeTest do
       kept_term: term_fixture(property_id: character.property_id),
       part: part_fixture(),
       unused_character: character_fixture(),
+      unused_property: property_fixture(),
       unused_source: source_fixture()
     }
   end
@@ -103,6 +104,8 @@ defmodule Oaks.EditorScopeTest do
       }),
       &Vocabulary.rename_character(&1, ctx.character, "renamed"),
       &Vocabulary.delete_character(&1, ctx.unused_character),
+      &Vocabulary.delete_term(&1, ctx.kept_term),
+      &Vocabulary.delete_property(&1, ctx.unused_property),
       &Sections.create_section(&1, {:species, ctx.species.id}, %{kind: "bark"}),
       &Sections.update_text(&1, ctx.section.id, "changed", 1),
       &Sections.append_text(&1, ctx.section.id, "more"),
@@ -162,6 +165,7 @@ defmodule Oaks.EditorScopeTest do
     assert Repo.get!(Part, ctx.part.id).name == ctx.part.name
     assert Repo.get!(Character, ctx.character.id).label == ctx.character.label
     assert Repo.get(Character, ctx.unused_character.id)
+    assert Repo.get(Property, ctx.unused_property.id)
     assert Sources.get_source(ctx.source.id) == ctx.source
     assert Sources.get_source(ctx.unused_source.id)
     refute Enum.any?(Sources.list_sources(), &(&1.name == "new source"))

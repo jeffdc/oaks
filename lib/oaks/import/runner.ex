@@ -22,7 +22,7 @@ defmodule Oaks.Import.Runner do
   alias Oaks.Import.Tables
   alias Oaks.Repo
 
-  @type action :: :create | :update | :unchanged | :merge
+  @type action :: :create | :update | :unchanged | :merge | :delete
   @type result :: %{
           table: String.t(),
           index: non_neg_integer(),
@@ -79,14 +79,14 @@ defmodule Oaks.Import.Runner do
   @doc """
   The digest of what a run did: each record's table, index, action, updated
   row id and changes, leaving out the ids of new rows (an apply can get
-  different ones) and of merged terms (one can be new; its changes name it
-  as the body does). An apply must produce the digest its dry run did.
+  different ones) and of merged and deleted rows (one can be new; their
+  changes name them). An apply must produce the digest its dry run did.
   """
   @spec plan_digest([result()]) :: binary()
   def plan_digest(results) do
     plan =
       Enum.map(results, fn result ->
-        id = if result.action in [:create, :merge], do: nil, else: result.id
+        id = if result.action in [:create, :merge, :delete], do: nil, else: result.id
         {result.table, result.index, result.action, id, result.changes}
       end)
 
@@ -131,41 +131,26 @@ defmodule Oaks.Import.Runner do
          {:ok, row, action} <- resolve_target(record, state, error) do
       changeset = changeset(record, row, action, fk_ids)
 
-      if Map.has_key?(record.table, :merge),
-        do: merge(changeset, record, fk_shown, state, error),
+      if Map.has_key?(record.table, :op),
+        do: run_op(changeset, record, fk_shown, state, error),
         else: write(changeset, record, row, action, fk_shown, state, error)
     else
       {:error, errors} -> fail(state, record, errors)
     end
   end
 
-  # A term merge (`term_merges`): reported by what it moved, under the
-  # merged term's id. Its terms show as the body names them, as a write's
-  # foreign keys do, so a term made in the body shows the same in the dry
-  # run and the apply.
-  defp merge(%Ecto.Changeset{valid?: false} = changeset, record, _shown, state, error),
+  # A term merge or a delete (`Oaks.Import.Tables` `op`), on the record's
+  # checked ids, reported as the op says.
+  defp run_op(%Ecto.Changeset{valid?: false} = changeset, record, _shown, state, error),
     do: fail(state, record, changeset_errors(changeset, error))
 
-  defp merge(changeset, record, shown, state, error) do
-    %{from_id: from_id, into_id: into_id} = Ecto.Changeset.apply_changes(changeset)
+  defp run_op(changeset, record, shown, state, error) do
+    {action, op} = record.table.op
 
-    case record.table.merge.(from_id, into_id) do
-      {:ok, merged} ->
-        changes = %{
-          "from" => %{"id" => shown.from_id, "name" => merged.old.name},
-          "into" => %{"id" => shown.into_id, "name" => merged.kept.name},
-          "claim_values_moved" => merged.values_moved,
-          "claim_values_merged" => merged.values_merged,
-          "term_mappings_moved" => merged.mappings,
-          "narrower_terms_moved" => merged.narrower,
-          "wording_added" => merged.wording_added,
-          "definition_taken" => merged.definition_taken
-        }
-
-        succeed(state, record, from_id, :merge, changes)
-
-      {:error, message} ->
-        fail(state, record, [error.(nil, message)])
+    case op.(Ecto.Changeset.apply_changes(changeset), shown) do
+      {:ok, id, changes} -> succeed(state, record, id, action, changes)
+      {:error, %Ecto.Changeset{} = failed} -> fail(state, record, changeset_errors(failed, error))
+      {:error, message} -> fail(state, record, [error.(nil, message)])
     end
   end
 
@@ -194,7 +179,7 @@ defmodule Oaks.Import.Runner do
   defp resolve_fk(:null, _target, _state), do: {:ok, nil, nil}
 
   defp resolve_fk({:id, id}, target, _state) do
-    schema = table(target).schema
+    schema = Tables.get(target).schema
 
     if Repo.exists?(from(r in schema, where: r.id == ^id)),
       do: {:ok, id, id},
@@ -411,6 +396,4 @@ defmodule Oaks.Import.Runner do
 
   defp put_ref(refs, nil, _value), do: refs
   defp put_ref(refs, ref, value), do: Map.put(refs, ref, value)
-
-  defp table(name), do: Enum.find(Tables.all(), &(&1.name == name))
 end

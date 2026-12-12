@@ -249,6 +249,14 @@ defmodule Oaks.Claims do
   def count_for_character(character_id),
     do: Repo.aggregate(from(c in Claim, where: c.character_id == ^character_id), :count)
 
+  @doc """
+  How many claim values, any claim's, hold a term. Deleting one is refused
+  while any do (`Oaks.Vocabulary.term_usage/1`).
+  """
+  @spec count_values_for_term(integer()) :: non_neg_integer()
+  def count_values_for_term(term_id),
+    do: Repo.aggregate(from(v in ClaimValue, where: v.term_id == ^term_id), :count)
+
   # -- Writing claims --
 
   @doc """

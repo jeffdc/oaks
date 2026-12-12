@@ -7,7 +7,7 @@ defmodule Oaks.Sections.Kinds do
   Each kind has a key (stored in `sections.kind`), a label, a subject
   (`:species` or `:taxon`) and its traits: root part keys (`"leaf"`), whose
   every character belongs to the kind, and single character keys
-  (`"plant.habitat"`), since the plant part is a grab bag. `notes` has every
+  (`"plant.hardiness"`), since the plant part is a grab bag. `notes` has every
   trait; `range` and `overview` have none. Traits are vocabulary keys, so a
   new character under a mapped part joins its kind with no change here.
   """
@@ -66,7 +66,11 @@ defmodule Oaks.Sections.Kinds do
       key: "hardiness_habitat",
       label: "Hardiness and habitat",
       subject: :species,
-      traits: %{parts: [], characters: ~w(plant.habitat plant.hardiness plant.hardiness-zone)}
+      traits: %{
+        parts: [],
+        characters: ~w(plant.habitat-landform plant.habitat-moisture plant.habitat-soil
+                       plant.habitat-community plant.hardiness)
+      }
     },
     %{
       key: "phenology",
@@ -163,7 +167,7 @@ defmodule Oaks.Sections.Kinds do
       iex> Oaks.Sections.Kinds.traits?("leaves", "plant.fall-color")
       true
 
-      iex> Oaks.Sections.Kinds.traits?("growth_habit", "plant.habitat")
+      iex> Oaks.Sections.Kinds.traits?("growth_habit", "plant.habitat-soil")
       false
   """
   @spec traits?(key(), String.t()) :: boolean()
