@@ -23,7 +23,8 @@ iNaturalist observations as Jeff's research evidence in the workbench: each one 
 - **Of** exactly one taxon, at any rank: a species, a hybrid, or a higher taxon when it can't be placed lower. iNat's taxon, matched to one of ours, is chosen by default and accepted with one key; Jeff's own iNat ID, when it differs, is the second choice; picking another taxon is the exception, not the main flow. Matching is by name and synonym until taxa carry iNat ids ([Taxonomy](taxonomy.md)), behind one function so the switch changes nothing else.
 - **Shows** any number of traits or parts.
 - **Looks like** any number of other taxa.
-- **Tags:** free words, suggested from the ones already used, each on the whole observation or on one trait or part it shows ("exemplar" on leaf underside domatia). Tags are normalised as claim value tags are. A tag that needs more structure is promoted later.
+- **Tags:** free words, suggested from the ones already used, each on the whole observation or on any trait or part, whether or not the observation is marked as showing it ("exemplar" on leaf underside domatia). Tags are normalised as claim value tags are. A tag that needs more structure is promoted later.
+- **Looks like** never names the observation's own taxon.
 - Evidence for a range or a conclusion is a citation of the observation, as today.
 
 ### Set aside

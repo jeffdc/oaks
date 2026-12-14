@@ -76,8 +76,12 @@ config :ex_aws, :retries, max_attempts: 1
 # (Oban.Testing), as a restart would find them.
 config :oaks, Oban, testing: :manual
 
-# iNaturalist is a Req.Test stub (Oaks.INaturalistFixtures), with no retries.
-config :oaks, Oaks.INaturalist, req_options: [plug: {Req.Test, Oaks.INaturalist}, retry: false]
+# iNaturalist is a Req.Test stub (Oaks.INaturalistFixtures), with no Req
+# retries; its requests aren't paced, and its own retries don't wait.
+config :oaks, Oaks.INaturalist,
+  req_options: [plug: {Req.Test, Oaks.INaturalist}, retry: false],
+  pace_ms: 0,
+  max_backoff_ms: 0
 
 # Record page views inline so no analytics insert outlives its test.
 config :oaks, :analytics_async, false

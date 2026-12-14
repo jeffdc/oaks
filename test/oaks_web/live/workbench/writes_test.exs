@@ -49,6 +49,7 @@ defmodule OaksWeb.Workbench.WritesTest do
     "kind" => "notes",
     "agent_text" => "false",
     "material" => "1",
+    "aside" => "true",
     "species" => %{"scientific_name" => "renamed", "is_hybrid" => "false"},
     "field" => "author",
     "synonyms" => "a, b",
@@ -191,7 +192,7 @@ defmodule OaksWeb.Workbench.WritesTest do
     setup :register_and_log_in_user
 
     test "the ? list shows the editors' and the writing view's keys", %{conn: conn} do
-      for key <- ~w(c u e # @ w p),
+      for key <- ~w(c u e # @ w p x),
           do: assert(Enum.any?(Keys.listed(:page), &(key in &1.keys)), key)
 
       {:ok, view, _html} = live(conn, ~p"/workbench")
@@ -202,7 +203,8 @@ defmodule OaksWeb.Workbench.WritesTest do
             "use the focused source claim",
             "Open the cite picker",
             "the writing view",
-            "pin or unpin the focused item"
+            "pin or unpin the focused item",
+            "Set the focused material aside"
           ] do
         assert has_element?(view, "#key-list", does)
       end

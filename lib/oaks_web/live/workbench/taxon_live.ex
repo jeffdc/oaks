@@ -95,15 +95,17 @@ defmodule OaksWeb.Workbench.TaxonLive do
 
   @doc """
   Reloads what a write changes (`Oaks.Workbench.reload/2`: the taxon's
-  sections, or its record) and works out the writing view again:
+  sections, its material, or its record) and works out the writing view
+  again:
   `OaksWeb.Workbench.Writes` calls it after a write, and the page on
   another tab's. A rename or a move patches the page to the new path; a
   delete leaves for the parent's workspace.
   """
-  @spec refresh(Phoenix.LiveView.Socket.t(), :sections | :record) :: Phoenix.LiveView.Socket.t()
-  def refresh(socket, :sections) do
+  @spec refresh(Phoenix.LiveView.Socket.t(), :sections | :material | :record) ::
+          Phoenix.LiveView.Socket.t()
+  def refresh(socket, changed) when changed in [:sections, :material] do
     socket
-    |> assign(:workspace, Workbench.reload(socket.assigns.workspace, :sections))
+    |> assign(:workspace, Workbench.reload(socket.assigns.workspace, changed))
     |> Writing.derive()
   end
 
@@ -266,6 +268,7 @@ defmodule OaksWeb.Workbench.TaxonLive do
             id="material-all"
             items={@workspace.material}
             filter={@material_filter}
+            set_aside
             limit={@material_limit}
             home={{:taxon, @workspace.path}}
             keys={@material_keys}

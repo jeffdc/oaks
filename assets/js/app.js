@@ -324,6 +324,10 @@ const Hooks = {
       else if (action === "pin") {
         if (document.getElementById("pinboard") && this.pin(document.activeElement?.closest("[data-pin]")?.dataset.pin)) e.preventDefault()
       }
+      else if (action === "set_aside") {
+        const button = document.activeElement?.closest("[data-material]")?.querySelector("[data-set-aside]")
+        if (button) { e.preventDefault(); button.click() }
+      }
     },
     // Types `text` at the caret the section's text had when the picker
     // opened, and lets LiveView see the change.

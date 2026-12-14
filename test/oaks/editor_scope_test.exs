@@ -22,6 +22,7 @@ defmodule Oaks.EditorScopeTest do
   alias Oaks.Citations.Citation
   alias Oaks.Claims
   alias Oaks.Claims.{Claim, ClaimValue, ValueTag}
+  alias Oaks.Materials
   alias Oaks.Observations
   alias Oaks.Observations.{Lookalike, Observation, Tag, Trait}
   alias Oaks.Repo
@@ -130,6 +131,7 @@ defmodule Oaks.EditorScopeTest do
       &Editing.use_claim(&1, ctx.species.id, ctx.character.id, ctx.source_claim.id),
       &Editing.delete_claim(&1, ctx.source_claim.id),
       &Editing.section_from_material(&1, {:species, ctx.species.id}, ctx.material.id, "bark"),
+      &Materials.set_aside(&1, [ctx.material.id], true),
       &Editing.save_section_text(&1, ctx.section.id, "Shape lobed.", 1, [
         %{claim_id: ctx.conclusion.id, text: "Shape lobed.", draft: true}
       ]),
@@ -182,6 +184,7 @@ defmodule Oaks.EditorScopeTest do
              Oaks.Repo.get!(SpeciesSource, ctx.species_source.id)
 
     assert Species.get_species(ctx.species.id).author == ctx.species.author
+    refute Materials.get_material(ctx.material.id).set_aside
     assert Repo.get!(Part, ctx.part.id).name == ctx.part.name
     assert Repo.get!(Character, ctx.character.id).label == ctx.character.label
     assert Repo.get(Character, ctx.unused_character.id)

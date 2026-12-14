@@ -29,21 +29,21 @@ defmodule OaksWeb.Workbench.Keys do
       keys: ["↓", "j"],
       match: ["ArrowDown", "j"],
       action: "next",
-      does: "Select the next row in the navigator"
+      does: "Select the next row in the navigator or the sections list"
     },
     %{
       in: :page,
       keys: ["↑", "k"],
       match: ["ArrowUp", "k"],
       action: "prev",
-      does: "Select the previous row in the navigator"
+      does: "Select the previous row in the navigator or the sections list"
     },
     %{
       in: :page,
       keys: ["Enter"],
       match: ["Enter"],
       action: "select",
-      does: "Select the focused navigator row"
+      does: "Select the focused navigator or sections row"
     },
     %{
       in: :page,
@@ -115,6 +115,13 @@ defmodule OaksWeb.Workbench.Keys do
       match: ["p"],
       action: "pin",
       does: "Writing view: pin or unpin the focused item"
+    },
+    %{
+      in: :page,
+      keys: ["x"],
+      match: ["x"],
+      action: "set_aside",
+      does: "Set the focused material aside, or back, with its duplicates"
     },
     %{
       in: :page,
