@@ -107,6 +107,12 @@ defmodule OaksWeb.Workbench.WritingTest do
       assert has_element?(view, "#sections-list [aria-current]", "Leaves")
     end
 
+    test "the sections are navigator rows, so j and k move through them", ctx do
+      {:ok, view, _html} = write(ctx)
+
+      assert has_element?(view, "#sections-list a[data-nav-row][aria-current]", "Leaves")
+    end
+
     test "the text saves as typed, and a fresh mount shows it", ctx do
       {:ok, view, _html} = write(ctx)
       text_form(view, ctx.section, "\nLeaves **obovate**, hairy below.\r\n")
