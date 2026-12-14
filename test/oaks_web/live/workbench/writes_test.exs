@@ -57,6 +57,7 @@ defmodule OaksWeb.Workbench.WritesTest do
     "trait" => "1",
     "lookalike" => "1",
     "on" => "",
+    "choice" => "inat",
     "species" => %{"scientific_name" => "renamed", "is_hybrid" => "false"},
     "field" => "author",
     "synonyms" => "a, b",
@@ -217,7 +218,9 @@ defmodule OaksWeb.Workbench.WritesTest do
           {"w:obs_tag", %{"tag" => "new", "new" => "true"}},
           {"w:obs_remove", %{"trait" => to_string(trait.id)}},
           {"w:obs_remove", %{"lookalike" => to_string(lookalike.id)}},
-          {"w:obs_remove", %{"tag" => to_string(tag.id)}}
+          {"w:obs_remove", %{"tag" => to_string(tag.id)}},
+          {"w:obs_place", %{"choice" => "inat"}},
+          {"w:obs_add", %{"choice" => "none"}}
         ] do
       params = Map.put(params, "observation", id)
       assert {:halt, socket} = forge(event, params, Map.put(page, :current_scope, scope)), event
@@ -236,7 +239,7 @@ defmodule OaksWeb.Workbench.WritesTest do
     setup :register_and_log_in_user
 
     test "the ? list shows the editors' and the writing view's keys", %{conn: conn} do
-      for key <- ~w(c u e # @ w p x),
+      for key <- ~w(c u e # @ w p x 1 2),
           do: assert(Enum.any?(Keys.listed(:page), &(key in &1.keys)), key)
 
       {:ok, view, _html} = live(conn, ~p"/workbench")
@@ -250,7 +253,8 @@ defmodule OaksWeb.Workbench.WritesTest do
             "pin or unpin the focused item",
             "Set the focused material (with its duplicates) or observation aside",
             "classify the focused observation",
-            "tag field of the focused value or open observation"
+            "tag field of the focused value or open observation",
+            "place it at iNat's taxon (1) or Jeff's ID (2)"
           ] do
         assert has_element?(view, "#key-list", does)
       end

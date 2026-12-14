@@ -361,9 +361,15 @@ defmodule Oaks.Observations.Build do
 
   # -- Jeff's remarks --
 
-  # His comments and the identifications he wrote a remark on, not hidden,
-  # oldest first (undated last).
-  defp jeff_remarks(observation, login) do
+  @doc """
+  The words `login` wrote on an observation: their comments and the
+  identifications they wrote a remark on, not hidden, oldest first
+  (undated last).
+  """
+  @spec jeff_remarks(INaturalist.Observation.t(), String.t()) :: [
+          Comment.t() | Identification.t()
+        ]
+  def jeff_remarks(observation, login) do
     (observation.comments ++ observation.identifications)
     |> Enum.filter(&(&1.user_login == login and is_binary(&1.body) and not &1.hidden))
     |> Enum.sort_by(&{&1.created_at && DateTime.to_unix(&1.created_at, :microsecond), key(&1)})

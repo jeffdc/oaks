@@ -5,7 +5,9 @@ defmodule OaksWeb.Workbench.ObservationEditor do
   what it is of, shows, looks like and is tagged, and his comments on it
   as material items; and the writes to them, which
   `OaksWeb.Workbench.Writes` routes here: setting one aside or back
-  (`"w:obs_aside"`), placing it (`"w:obs_place"`), and adding a trait,
+  (`"w:obs_aside"`), placing it (`"w:obs_place"`: picked, or, while it is
+  placed nowhere, at iNat's taxon or Jeff's ID as stored with one key,
+  `1` or `2`), and adding a trait,
   a look-alike or a tag (`"w:obs_trait"`, `"w:obs_lookalike"`,
   `"w:obs_tag"`) or removing one (`"w:obs_remove"`).
 
@@ -50,9 +52,20 @@ defmodule OaksWeb.Workbench.ObservationEditor do
            |> done(socket, item, :place, nil)
   end
 
+  def handle_write("w:obs_place", %{"observation" => id, "choice" => choice}, socket)
+      when choice in ["inat", "jeff"] do
+    with {:ok, item} <- here(socket, id),
+         {:ok, subject} <- choice(item.choices, choice, key(item, :place)) do
+      socket
+      |> scope()
+      |> Observations.place(item.observation.id, subject)
+      |> done(socket, item, :place, nil)
+    end
+  end
+
   def handle_write("w:obs_place", %{"observation" => id} = params, socket) do
     with {:ok, item} <- here(socket, id),
-         {:ok, subject} <- picked(socket, params, "subject", item, :place) do
+         {:ok, subject} <- picked(socket, params, "subject", key(item, :place)) do
       socket
       |> scope()
       |> Observations.place(item.observation.id, subject)
@@ -62,7 +75,7 @@ defmodule OaksWeb.Workbench.ObservationEditor do
 
   def handle_write("w:obs_lookalike", %{"observation" => id} = params, socket) do
     with {:ok, item} <- here(socket, id),
-         {:ok, subject} <- picked(socket, params, "subject", item, :lookalike) do
+         {:ok, subject} <- picked(socket, params, "subject", key(item, :lookalike)) do
       socket
       |> scope()
       |> Observations.add_lookalike(item.observation.id, subject)
@@ -72,7 +85,7 @@ defmodule OaksWeb.Workbench.ObservationEditor do
 
   def handle_write("w:obs_trait", %{"observation" => id} = params, socket) do
     with {:ok, item} <- here(socket, id),
-         {:ok, trait} <- picked(socket, params, "trait", item, :trait) do
+         {:ok, trait} <- picked(socket, params, "trait", key(item, :trait)) do
       socket
       |> scope()
       |> Observations.add_trait(item.observation.id, trait)
@@ -83,7 +96,7 @@ defmodule OaksWeb.Workbench.ObservationEditor do
   def handle_write("w:obs_tag", %{"observation" => id} = params, socket) do
     with {:ok, item} <- here(socket, id),
          {:ok, on} <- tag_on(params["on"], item),
-         {:ok, tag} <- picked(socket, params, "observation_tag", item, :tag) do
+         {:ok, tag} <- picked(socket, params, "observation_tag", key(item, :tag)) do
       socket
       |> scope()
       |> Observations.add_tag(item.observation.id, tag, on)
@@ -102,15 +115,41 @@ defmodule OaksWeb.Workbench.ObservationEditor do
 
   # The observation on this page with `id`.
   defp here(socket, id) do
-    case Enum.find(socket.assigns.workspace.observations, &(to_string(&1.observation.id) == id)) do
+    case Enum.find(on_page(socket.assigns.workspace), &(to_string(&1.observation.id) == id)) do
       nil -> {:error, :observation, "isn't an observation on this page"}
       item -> {:ok, item}
     end
   end
 
-  # What the picker in `params` picked among its kind's options, as what
-  # the write takes. Nothing picked writes nothing; a tag may be new.
-  defp picked(socket, params, kind, item, field) do
+  @doc """
+  Every observation a page lists: those placed at its species or taxon,
+  and, on the genus' page, those placed nowhere yet.
+  """
+  @spec on_page(map()) :: [Oaks.Workbench.ObservationItems.item()]
+  def on_page(workspace), do: workspace.observations ++ Map.get(workspace, :unplaced, [])
+
+  @doc """
+  A one-key place (`"inat"` or `"jeff"`) among `choices`
+  (`%{inat: subject_ref, jeff: subject_ref}`), or why there is none, under
+  `key`.
+  """
+  @spec choice(map(), String.t(), String.t()) ::
+          {:ok, Observations.subject()} | {:error, String.t(), String.t()}
+  def choice(choices, which, key) do
+    case choices[if(which == "jeff", do: :jeff, else: :inat)] do
+      %{subject: subject} -> {:ok, subject}
+      nil -> {:error, key, "has no such taxon of ours to place it at"}
+    end
+  end
+
+  @doc """
+  What the picker in `params` picked among its `kind`'s options
+  (`picker_names/2`), as the write takes it; why it isn't one, under
+  `key`. Nothing picked writes nothing; a tag may be new.
+  """
+  @spec picked(Phoenix.LiveView.Socket.t(), map(), String.t(), String.t()) ::
+          {:ok, term()} | {:noop, Phoenix.LiveView.Socket.t()} | {:error, String.t(), String.t()}
+  def picked(socket, params, kind, key) do
     options = options(socket, kind)
     text = params[field_name(kind)] || ""
 
@@ -124,11 +163,11 @@ defmodule OaksWeb.Workbench.ObservationEditor do
       label when is_binary(label) ->
         case List.keyfind(options, label, 0) do
           {_label, value} -> {:ok, value}
-          nil -> {:error, key(item, field), "#{label} isn't #{noun(kind)}"}
+          nil -> {:error, key, "#{label} isn't #{noun(kind)}"}
         end
 
       {:new, text} ->
-        {:error, key(item, field), "#{text} isn't #{noun(kind)}"}
+        {:error, key, "#{text} isn't #{noun(kind)}"}
     end
   end
 
@@ -299,11 +338,7 @@ defmodule OaksWeb.Workbench.ObservationEditor do
   defp observation(assigns) do
     o = assigns.item.observation
 
-    assigns =
-      assign(assigns,
-        o: o,
-        url: "https://www.inaturalist.org/observations/#{o.inat_id}"
-      )
+    assigns = assign(assigns, o: o)
 
     ~H"""
     <article
@@ -315,16 +350,7 @@ defmodule OaksWeb.Workbench.ObservationEditor do
         Style.slip(["mb-1 focus:outline-pencil", @o.set_aside && "border-dashed bg-transparent"])
       }
     >
-      <p class={Style.slip_head()}>
-        <a href={@url} target="_blank" rel="noopener noreferrer" class="tabular-nums">
-          iNat {@o.inat_id} ↗
-        </a>
-        <span :if={@o.observed_on}>· {@o.observed_on}</span>
-        <span :if={@o.place_guess}>· {@o.place_guess}</span>
-        <span :if={@o.quality_grade}>· {grade(@o.quality_grade)}</span>
-        <span :if={@o.inat_taxon_name}>· iNat <i>{@o.inat_taxon_name}</i></span>
-        <span :if={@o.jeff_taxon_name}>· Jeff's ID <i>{@o.jeff_taxon_name}</i></span>
-        <span :if={@o.observer_login}>· by {@o.observer_login}</span>
+      <.head observation={@o}>
         <span :if={@o.set_aside} class="text-ink-2">· set aside</span>
         <span
           :if={@o.set_aside and @item.new_comments > 0}
@@ -333,7 +359,7 @@ defmodule OaksWeb.Workbench.ObservationEditor do
         >
           · new comments ({@item.new_comments})
         </span>
-      </p>
+      </.head>
       <p class="text-[12px]">
         <button
           type="button"
@@ -357,27 +383,28 @@ defmodule OaksWeb.Workbench.ObservationEditor do
         <TraitEditor.cite_button :if={@cite} cited={"observation:#{@o.inat_id}"} label="cite" />
       </p>
       <TraitEditor.field_error save_error={@save_error} field={key(@item, :set_aside)} />
-      <p :if={@o.photos != []} class="mt-1 flex flex-wrap gap-1">
-        <a
-          :for={{photo, i} <- Enum.with_index(@o.photos, 1)}
-          href={@url}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <img
-            src={photo.url}
-            alt={"Photo #{i} of iNat #{@o.inat_id}"}
-            title={photo.attribution}
-            loading="lazy"
-            class={["size-16 border object-cover", Style.seam()]}
-          />
-        </a>
-      </p>
+      <.photos inat_id={@o.inat_id} photos={Enum.map(@o.photos, &{&1.url, &1.attribution})} />
       <dl class="mt-1 grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-2 text-[12.5px]">
         <dt class="text-ink-3">Of</dt>
         <dd>
           <.subject :if={@item.of} ref={@item.of} />
           <span :if={!@item.of} class="text-ink-3">not placed</span>
+          <.choice_button
+            :if={!@item.of and @item.choices.inat}
+            key="1"
+            ref={@item.choices.inat}
+            values={%{"observation" => @o.id, "choice" => "inat"}}
+            event="w:obs_place"
+            label="place at iNat's"
+          />
+          <.choice_button
+            :if={!@item.of and @item.choices.jeff}
+            key="2"
+            ref={@item.choices.jeff}
+            values={%{"observation" => @o.id, "choice" => "jeff"}}
+            event="w:obs_place"
+            label="place at Jeff's ID"
+          />
           <button
             :if={@open and @item.of}
             type="button"
@@ -390,14 +417,14 @@ defmodule OaksWeb.Workbench.ObservationEditor do
           </button>
           <.picker_form
             :if={@open}
-            item={@item}
+            id={key(@item, :place) <> "-input"}
+            observation={@o.id}
             kind="subject"
-            field={:place}
             event="w:obs_place"
             noun="taxon"
             placeholder="place at: a species or taxon"
             picker={@picker}
-            first
+            first={!@item.of}
           />
           <TraitEditor.field_error save_error={@save_error} field={key(@item, :place)} />
         </dd>
@@ -415,13 +442,14 @@ defmodule OaksWeb.Workbench.ObservationEditor do
           <span :if={@item.shows == [] and !@open} class="text-ink-3">nothing yet</span>
           <.picker_form
             :if={@open}
-            item={@item}
+            id={key(@item, :trait) <> "-input"}
+            observation={@o.id}
             kind="trait"
-            field={:trait}
             event="w:obs_trait"
             noun="part or character"
             placeholder="a part or character: type, or ↓ for all"
             picker={@picker}
+            first={@item.of != nil}
           />
           <TraitEditor.field_error save_error={@save_error} field={key(@item, :trait)} />
         </dd>
@@ -439,9 +467,9 @@ defmodule OaksWeb.Workbench.ObservationEditor do
           <span :if={@item.looks_like == [] and !@open} class="text-ink-3">nothing yet</span>
           <.picker_form
             :if={@open}
-            item={@item}
+            id={key(@item, :lookalike) <> "-input"}
+            observation={@o.id}
             kind="subject"
-            field={:lookalike}
             event="w:obs_lookalike"
             noun="taxon"
             placeholder="looks like: a species or taxon"
@@ -463,9 +491,9 @@ defmodule OaksWeb.Workbench.ObservationEditor do
           <span :if={@item.tags == [] and !@open} class="text-ink-3">none</span>
           <.picker_form
             :if={@open}
-            item={@item}
+            id={key(@item, :tag) <> "-input"}
+            observation={@o.id}
             kind="observation_tag"
-            field={:tag}
             event="w:obs_tag"
             noun="tag"
             placeholder="# tag"
@@ -507,20 +535,23 @@ defmodule OaksWeb.Workbench.ObservationEditor do
     """
   end
 
-  attr :item, :map, required: true
+  @doc """
+  One of an observation's pickers (`TraitEditor.picker_field/1`), in its
+  own form: Enter picks, sending `event` with the observation's id, when
+  there is one (adding one has none yet). The `first` takes the focus as
+  it appears, and the `e` key goes to it.
+  """
+  attr :id, :string, required: true, doc: "the input's id, also the picker's"
+  attr :observation, :integer, default: nil
   attr :kind, :string, required: true
-  attr :field, :atom, required: true
   attr :event, :string, required: true
   attr :noun, :string, required: true
   attr :placeholder, :string, required: true
   attr :picker, :map, default: nil
-  attr :first, :boolean, default: false, doc: "the open observation's first field (the e key)"
+  attr :first, :boolean, default: false
   slot :inner_block
 
-  # One of the open observation's pickers, in its own form: Enter picks.
-  defp picker_form(assigns) do
-    assigns = assign(assigns, :id, key(assigns.item, assigns.field) <> "-input")
-
+  def picker_form(assigns) do
     ~H"""
     <form
       id={"#{@id}-form"}
@@ -530,12 +561,12 @@ defmodule OaksWeb.Workbench.ObservationEditor do
     >
       <input type="hidden" name="kind" value={@kind} />
       <input type="hidden" name="picker" value={@id} />
-      <input type="hidden" name="observation" value={@item.observation.id} />
+      <input :if={@observation} type="hidden" name="observation" value={@observation} />
       <TraitEditor.picker_field
         id={@id}
         name={field_name(@kind)}
         picker={@picker}
-        values={%{"observation" => @item.observation.id}}
+        values={if @observation, do: %{"observation" => @observation}, else: %{}}
         noun={@noun}
         event={@event}
         placeholder={@placeholder}
@@ -575,22 +606,114 @@ defmodule OaksWeb.Workbench.ObservationEditor do
     """
   end
 
+  @doc """
+  An observation's head line from what iNat gave (a stored observation, or
+  a map of a fetched one's with the same fields): its link
+  on iNat, observed date, place, quality grade, iNat's taxon, Jeff's ID
+  and observer; then anything the caller adds.
+  """
+  attr :observation, :map, required: true
+  slot :inner_block
+
+  def head(assigns) do
+    ~H"""
+    <p class={Style.slip_head()}>
+      <a
+        href={inat_url(@observation.inat_id)}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="tabular-nums"
+      >
+        iNat {@observation.inat_id} ↗
+      </a>
+      <span :if={@observation.observed_on}>· {@observation.observed_on}</span>
+      <span :if={@observation.place_guess}>· {@observation.place_guess}</span>
+      <span :if={@observation.quality_grade}>· {grade(@observation.quality_grade)}</span>
+      <span :if={@observation.inat_taxon_name}>· iNat <i>{@observation.inat_taxon_name}</i></span>
+      <span :if={@observation.jeff_taxon_name}>· Jeff's ID <i>{@observation.jeff_taxon_name}</i></span>
+      <span :if={@observation.observer_login}>· by {@observation.observer_login}</span>
+      {render_slot(@inner_block)}
+    </p>
+    """
+  end
+
+  @doc "An observation's photos as small thumbnails, each `{url, attribution}`, linked to it on iNat."
+  attr :inat_id, :integer, required: true
+  attr :photos, :list, required: true
+
+  def photos(assigns) do
+    ~H"""
+    <p :if={@photos != []} class="mt-1 flex flex-wrap gap-1">
+      <a
+        :for={{{url, attribution}, i} <- Enum.with_index(@photos, 1)}
+        href={inat_url(@inat_id)}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <img
+          src={url}
+          alt={"Photo #{i} of iNat #{@inat_id}"}
+          title={attribution}
+          loading="lazy"
+          class={["size-16 border object-cover", Style.seam()]}
+        />
+      </a>
+    </p>
+    """
+  end
+
+  defp inat_url(inat_id), do: "https://www.inaturalist.org/observations/#{inat_id}"
+
+  @doc """
+  A one-key place: a button that sends `event` with `values`, its `label`
+  and the species or taxon (`ref`), which its key (`1` or `2`) presses.
+  """
+  attr :key, :string, required: true
+  attr :ref, :map, required: true
+  attr :event, :string, required: true
+  attr :values, :map, required: true
+  attr :label, :string, required: true
+  attr :rest, :global
+
+  def choice_button(assigns) do
+    ~H"""
+    <button
+      type="button"
+      phx-click={@event}
+      {for {name, value} <- @values, do: {"phx-value-#{name}", value}}
+      data-choice={@key}
+      class={Style.button("ml-1")}
+      {@rest}
+    >
+      {@label}: <.subject_name ref={@ref} />
+      <OaksWeb.Workbench.Layouts.kbd>{@key}</OaksWeb.Workbench.Layouts.kbd>
+    </button>
+    """
+  end
+
+  @doc "A species or taxon (`Oaks.Workbench.ObservationItems.subject_ref/0`), linked to its workbench page."
   attr :ref, :map, required: true
 
-  # A species or taxon, linked to its workbench page.
-  defp subject(%{ref: %{level: "species"}} = assigns) do
+  def subject(%{ref: %{level: "species"}} = assigns) do
     ~H"""
-    <.link navigate={Paths.species_path(@ref.name, nil)}><Components.sci name={@ref.name} /></.link>
+    <.link navigate={Paths.species_path(@ref.name, nil)}><.subject_name ref={@ref} /></.link>
     """
   end
 
-  defp subject(assigns) do
+  def subject(assigns) do
     ~H"""
-    <.link navigate={Paths.taxon_path(@ref.path)}>
-      <Components.taxon_name taxon={%{level: @ref.level, name: @ref.name}} />
-    </.link>
+    <.link navigate={Paths.taxon_path(@ref.path)}><.subject_name ref={@ref} /></.link>
     """
   end
+
+  @doc "A species or taxon (`Oaks.Workbench.ObservationItems.subject_ref/0`) by name, as the workbench writes it."
+  attr :ref, :map, required: true
+
+  def subject_name(%{ref: %{level: "species"}} = assigns),
+    do: ~H"<Components.sci name={@ref.name} />"
+
+  def subject_name(assigns),
+    do: ~H"<Components.taxon_name taxon={%{level: @ref.level, name: @ref.name}} />"
 
   # A tag's "on" value for a trait the observation shows.
   defp on_value({type, key}, outline) do

@@ -285,6 +285,54 @@ defmodule Oaks.ObservationsTest do
     end
   end
 
+  describe "placing what a load left unplaced" do
+    test "lists and counts the observations placed nowhere" do
+      species = species_fixture()
+      unplaced = observation_fixture()
+      placed = observation_fixture(species_id: species.id)
+      before = Observations.count_unplaced()
+
+      ids = Enum.map(Observations.list_unplaced(), & &1.id)
+      assert unplaced.id in ids
+      refute placed.id in ids
+
+      observation_fixture()
+      assert Observations.count_unplaced() == before + 1
+    end
+
+    test "match what was stored of iNat's taxon and Jeff's ID to ours" do
+      species = species_fixture()
+      taxon = taxon_fixture(level: "section")
+
+      assert %{inat: {:species, species_id}, jeff: {:taxon, taxon_id}} =
+               Observations.stored_choices(
+                 observation_fixture(
+                   inat_taxon_name: "Quercus #{species.scientific_name}",
+                   jeff_taxon_name: taxon.name
+                 )
+               )
+
+      assert {species_id, taxon_id} == {species.id, taxon.id}
+
+      assert %{inat: nil, jeff: nil} =
+               Observations.stored_choices(
+                 observation_fixture(inat_taxon_name: "Neuroterus umbilicatus")
+               )
+    end
+
+    test "pick out Jeff's own words on a fetched observation" do
+      {:ok, fetched} =
+        Oaks.INaturalist.parse_observation_response(
+          Oaks.INaturalistFixtures.results_json([
+            Oaks.INaturalistFixtures.observation_raw(900_002)
+          ])
+        )
+
+      assert [_ | _] = remarks = Observations.jeff_remarks(fetched)
+      assert Enum.all?(remarks, &(&1.user_login == "jeffdc"))
+    end
+  end
+
   describe "Jeff's writes" do
     setup do
       %{scope: editor_scope_fixture(), observation: observation_fixture()}

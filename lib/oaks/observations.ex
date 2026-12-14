@@ -24,7 +24,7 @@ defmodule Oaks.Observations do
 
   alias Oaks.Accounts.Scope
   alias Oaks.INaturalist
-  alias Oaks.Observations.{Load, LoadWorker, Lookalike, Observation, Tag, Trait}
+  alias Oaks.Observations.{Build, Load, LoadWorker, Lookalike, Observation, Tag, Trait}
   alias Oaks.Repo
   alias Oaks.Species
   alias Oaks.Taxonomy
@@ -88,6 +88,19 @@ defmodule Oaks.Observations do
   @doc "The observations placed at a higher taxon, as `list_for_species/1`."
   @spec list_for_taxon(integer()) :: [Observation.t()]
   def list_for_taxon(taxon_id), do: list_placed(dynamic([o], o.taxon_id == ^taxon_id))
+
+  @doc """
+  The observations placed nowhere yet, as `list_for_species/1`: those a
+  load couldn't place, for Jeff to place.
+  """
+  @spec list_unplaced() :: [Observation.t()]
+  def list_unplaced, do: list_placed(unplaced())
+
+  @doc "How many observations are placed nowhere yet."
+  @spec count_unplaced() :: non_neg_integer()
+  def count_unplaced, do: from(o in Observation, where: ^unplaced()) |> Repo.aggregate(:count)
+
+  defp unplaced, do: dynamic([o], is_nil(o.species_id) and is_nil(o.taxon_id))
 
   defp list_placed(placed) do
     from(o in Observation,
@@ -330,6 +343,48 @@ defmodule Oaks.Observations do
       jeff: jeff && match_inat_taxon(%{name: jeff.taxon_name, rank: jeff.taxon_rank})
     }
   end
+
+  @doc """
+  The taxa a stored observation can be placed at with one key: iNat's
+  taxon and Jeff's ID as they were stored, each matched to ours
+  (`match_inat_taxon/1`), nil where there is none or no match. The rank
+  isn't stored, so a name of two words or more is matched as a species,
+  and one word as the genus or the one higher taxon of that name.
+  """
+  @spec stored_choices(Observation.t()) :: %{inat: subject() | nil, jeff: subject() | nil}
+  def stored_choices(%Observation{} = observation) do
+    %{
+      inat: match_stored_name(observation.inat_taxon_name),
+      jeff: match_stored_name(observation.jeff_taxon_name)
+    }
+  end
+
+  defp match_stored_name(name) when is_binary(name) do
+    if String.contains?(String.trim(name), " ") do
+      match_inat_taxon(%{name: name, rank: "species"})
+    else
+      ~w(genus subgenus section subsection complex)
+      |> Enum.map(&match_inat_taxon(%{name: name, rank: &1}))
+      |> Enum.reject(&is_nil/1)
+      |> case do
+        [subject] -> subject
+        _none_or_several -> nil
+      end
+    end
+  end
+
+  defp match_stored_name(_name), do: nil
+
+  @doc """
+  Jeff's own words on a fetched observation: his comments and the
+  identifications he wrote a remark on, not hidden, oldest first, as a
+  load stores them.
+  """
+  @spec jeff_remarks(INaturalist.Observation.t()) :: [
+          INaturalist.Comment.t() | INaturalist.Identification.t()
+        ]
+  def jeff_remarks(%INaturalist.Observation{} = observation),
+    do: Build.jeff_remarks(observation, inat_login())
 
   @doc "Jeff's current identification of a fetched observation, or nil."
   @spec jeff_identification(INaturalist.Observation.t()) ::

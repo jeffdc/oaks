@@ -12,7 +12,10 @@ defmodule OaksWeb.Workbench.TaxonLive do
   to the taxon itself, with the Shell's filters (`?m=<key>` finds one item),
   each citable into the open section or added to the taxon's one section, its
   overview; above it, Jeff's observations placed at the taxon
-  (`OaksWeb.Workbench.ObservationEditor`).
+  (`OaksWeb.Workbench.ObservationEditor`), with a field to add one by its
+  iNat URL (`OaksWeb.Workbench.ObservationAdd`). The genus' page also
+  lists the observations placed nowhere yet (`#unplaced`), each with its
+  one-key places, for Jeff to place.
 
   Writing events (`w:`) pass `OaksWeb.Workbench.Writes`, which calls
   `refresh/2` after each write and broadcasts it on the taxon's topic. A
@@ -28,6 +31,7 @@ defmodule OaksWeb.Workbench.TaxonLive do
 
   alias OaksWeb.Workbench.{
     Components,
+    ObservationAdd,
     ObservationEditor,
     Shell,
     Style,
@@ -40,6 +44,7 @@ defmodule OaksWeb.Workbench.TaxonLive do
   on_mount OaksWeb.Workbench.Shell
   on_mount OaksWeb.Workbench.Writes
   on_mount OaksWeb.Workbench.Writing
+  on_mount OaksWeb.Workbench.ObservationAdd
 
   @impl true
   def mount(_params, _session, socket) do
@@ -280,6 +285,7 @@ defmodule OaksWeb.Workbench.TaxonLive do
           <Components.heading title="Observations">
             <:note>{length(@workspace.observations)}</:note>
           </Components.heading>
+          <ObservationAdd.add_field obs_add={@obs_add} save_error={@save_error} picker={@picker} />
           <ObservationEditor.observation_list
             id="observations"
             items={@workspace.observations}
@@ -292,6 +298,22 @@ defmodule OaksWeb.Workbench.TaxonLive do
             cite={@section_editor != nil}
             empty="No observation is placed at this taxon."
           />
+          <%= if @workspace.path == [] do %>
+            <Components.heading title="Not placed yet" class="mt-4">
+              <:note>{length(@workspace.unplaced)}</:note>
+            </Components.heading>
+            <ObservationEditor.observation_list
+              id="unplaced"
+              items={@workspace.unplaced}
+              open={@observation_open}
+              outline={@workspace.outline}
+              picker={@picker}
+              save_error={@save_error}
+              home={{:taxon, @workspace.path}}
+              keys={@material_keys}
+              empty="Every observation is placed."
+            />
+          <% end %>
 
           <Components.heading title="Material">
             <:note>{length(@workspace.material)}</:note>

@@ -5,7 +5,8 @@ defmodule OaksWeb.Workbench.IndexLive do
   sources make claims about them, or his material is about them), sorted by
   what each has or by each count (claims, Oak Compendium's sections,
   material), with a toggle for all of them and a filter by name; below,
-  the higher taxa with their section and material counts. Each row opens its workspace; the palette (`S`) is the main
+  the higher taxa with their section and material counts, and, when any
+  observation is placed nowhere yet, a link to them on the genus' page. Each row opens its workspace; the palette (`S`) is the main
   way to jump. A fuller design for this page is still to come (Jeff,
   2026-12-08).
 
@@ -41,6 +42,7 @@ defmodule OaksWeb.Workbench.IndexLive do
        page_title: "Workbench",
        species: index.species,
        taxa: index.taxa,
+       unplaced: index.unplaced,
        filter: "",
        show: :mine,
        sort: :has,
@@ -95,6 +97,11 @@ defmodule OaksWeb.Workbench.IndexLive do
       <SpeciesEditor.new_form :if={@new_species} options={@new_species} save_error={@save_error} />
       <p :if={!@new_species} class="mb-2">
         <button type="button" phx-click="new_species" class={Style.button()}>+ New species</button>
+      </p>
+      <p :if={@unplaced > 0} id="unplaced-observations" class="mb-2">
+        <.link navigate={Paths.taxon_path([]) <> "#unplaced"}>
+          {@unplaced} {if @unplaced == 1, do: "observation", else: "observations"} not placed yet
+        </.link>
       </p>
 
       <section :if={@recent != []} id="recent" class="mb-4">

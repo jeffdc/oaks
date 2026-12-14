@@ -6,7 +6,8 @@ defmodule OaksWeb.Workbench.Shell do
     * `"wb:palette"` opens the palette, `"wb:keys"` toggles the key list.
     * `"wb:escape"` closes the palette, the key list, the cite picker, a
       material dialog, an inline confirm (keeping what it asked about), an
-      open observation or a peek, in that order; with none open, it goes to the page's
+      observation being added, an open observation or a peek, in that
+      order; with none open, it goes to the page's
       `:escape_path` (a species page's path without its selection), if it
       has one. `"wb:keep"` keeps what an inline confirm asked about.
     * The palette's choice arrives as `{OaksWeb.Workbench.Palette, action,
@@ -43,6 +44,7 @@ defmodule OaksWeb.Workbench.Shell do
     cite_picker: nil,
     material_dialog: nil,
     confirm: nil,
+    obs_add: nil,
     observation_open: nil,
     peek: nil
   ]

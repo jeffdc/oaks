@@ -221,6 +221,16 @@ const Hooks = {
       this.remember()
       if (this.el.hasAttribute("data-wants-recent")) this.pushEvent("wb:recent", {names: this.recent()})
       if (this.el.dataset.pins) this.pushEvent("wb:pins", {refs: this.pins()})
+      // An observation the page opens for Jeff (one he pasted that is
+      // already stored): shown, though it is in a folded group, and focused.
+      // After the patch, which keeps the focus where it was (the field).
+      this.handleEvent("wb:focus", ({id}) => setTimeout(() => {
+        const el = document.getElementById(id)
+        if (!el) return
+        el.closest("details")?.setAttribute("open", "")
+        el.focus()
+        el.scrollIntoView({block: "nearest"})
+      }))
     },
     updated() { this.remember() },
     recent() {
@@ -329,6 +339,11 @@ const Hooks = {
       }
       else if (action === "pin") {
         if (document.getElementById("pinboard") && this.pin(document.activeElement?.closest("[data-pin]")?.dataset.pin)) e.preventDefault()
+      }
+      else if (action === "choice") {
+        const scope = document.activeElement?.closest("[data-observation]") || document.getElementById("observation-add")
+        const button = scope?.querySelector(`[data-choice="${e.key}"]`)
+        if (button) { e.preventDefault(); button.click() }
       }
       else if (action === "set_aside") {
         const button = document.activeElement?.closest("[data-material], [data-observation]")?.querySelector("[data-set-aside]")

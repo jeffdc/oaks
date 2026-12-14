@@ -39,8 +39,10 @@ defmodule Oaks.Workbench.ObservationItems do
   until placed); each trait it shows and each tag (`place` and `title`, the
   navigator's, for a tag on a part or character; nil on the whole
   observation) and look-alike, by its row's id, for removing it; Jeff's
-  comments on it; and how many of them are new, which flag a set-aside
-  observation.
+  comments on it; how many of them are new, which flag a set-aside
+  observation; and, while it is placed nowhere, the taxa it can be placed
+  at with one key (`choices`: iNat's and Jeff's ID, as stored, matched to
+  ours, `Oaks.Observations.stored_choices/1`; nil each when none).
   """
   @type item :: %{
           observation: Observation.t(),
@@ -56,7 +58,8 @@ defmodule Oaks.Workbench.ObservationItems do
             }
           ],
           comments: [Workbench.material_item()],
-          new_comments: non_neg_integer()
+          new_comments: non_neg_integer(),
+          choices: %{inat: subject_ref() | nil, jeff: subject_ref() | nil}
         }
 
   @doc """
@@ -70,7 +73,7 @@ defmodule Oaks.Workbench.ObservationItems do
   def items([], _subject, _tree, _outline), do: []
 
   def items(observations, subject, tree, outline) do
-    refs = Map.new(Workbench.subjects(), &{&1.subject, &1})
+    refs = refs()
     rows = Map.new(outline, &{{&1.type, &1.item.id}, &1})
 
     comments =
@@ -98,10 +101,20 @@ defmodule Oaks.Workbench.ObservationItems do
         new_comments:
           Enum.count(
             for c <- comments, m <- [c.material | c.duplicates], m.triage_state == "new", do: m
-          )
+          ),
+        choices: choices(o, refs)
       }
     end)
   end
+
+  # One-key places for an observation placed nowhere: Jeff's ID only
+  # where it differs from iNat's.
+  defp choices(%{species_id: nil, taxon_id: nil} = o, refs) do
+    %{inat: inat, jeff: jeff} = Observations.stored_choices(o)
+    %{inat: refs[inat], jeff: if(jeff != inat, do: refs[jeff])}
+  end
+
+  defp choices(_placed, _refs), do: %{inat: nil, jeff: nil}
 
   # A tag on the whole observation, or on a part or character the
   # vocabulary still has.
@@ -127,6 +140,14 @@ defmodule Oaks.Workbench.ObservationItems do
         end
     end
   end
+
+  @doc "Every species and higher taxon (`Oaks.Workbench.subjects/0`), keyed by what it is."
+  @spec refs() :: %{subject() => subject_ref()}
+  def refs, do: Map.new(Workbench.subjects(), &{&1.subject, &1})
+
+  @doc "Where an observation is placed: a species or taxon, or nil."
+  @spec placed_at(Observation.t()) :: subject() | nil
+  def placed_at(observation), do: subject_of(observation)
 
   defp subject_of(%{species_id: id}) when not is_nil(id), do: {:species, id}
   defp subject_of(%{taxon_id: id}) when not is_nil(id), do: {:taxon, id}

@@ -17,7 +17,8 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   then the rest one click away (the material entry), with the Shell's
   filters; `?m=<key>` on the material entry finds one item. Jeff's
   observations of the species (`OaksWeb.Workbench.ObservationEditor`) are
-  the observations entry, and a part's or character's view shows those
+  the observations entry, which adds one by its iNat URL
+  (`OaksWeb.Workbench.ObservationAdd`), and a part's or character's view shows those
   that show it or are tagged on it, beside its material.
 
   The writing view (`?v=write`, `OaksWeb.Workbench.Writing`) is a mode of
@@ -52,6 +53,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
 
   alias OaksWeb.Workbench.{
     Components,
+    ObservationAdd,
     ObservationEditor,
     Shell,
     SourceTextEditor,
@@ -66,6 +68,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   on_mount OaksWeb.Workbench.Shell
   on_mount OaksWeb.Workbench.Writes
   on_mount OaksWeb.Workbench.Writing
+  on_mount OaksWeb.Workbench.ObservationAdd
 
   @impl true
   def mount(_params, _session, socket) do
@@ -459,6 +462,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
             material_limit={@material_limit}
             material_keys={@material_keys}
             observation_open={@observation_open}
+            obs_add={@obs_add}
             writing={
               %{
                 editor: @editor,
@@ -858,6 +862,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   attr :material_limit, :integer, required: true
   attr :material_keys, :any, required: true
   attr :observation_open, :any, default: nil
+  attr :obs_add, :map, default: nil
   attr :writing, :map, default: %{editor: nil}
 
   defp panel(%{context: %{selection: {type, _key}, row: row}} = assigns)
@@ -1036,6 +1041,11 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     <h2 class={[Style.title(), "mb-2"]}>
       Observations <span class="font-normal text-ink-3">{length(@context.observations)}</span>
     </h2>
+    <ObservationAdd.add_field
+      obs_add={@obs_add}
+      save_error={@writing.save_error}
+      picker={@writing.picker}
+    />
     <.observations
       items={@context.observations}
       workspace={@workspace}

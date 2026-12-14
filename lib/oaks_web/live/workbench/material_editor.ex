@@ -8,7 +8,7 @@ defmodule OaksWeb.Workbench.MaterialEditor do
   """
 
   alias Oaks.Materials
-  alias OaksWeb.Workbench.Writes
+  alias OaksWeb.Workbench.{ObservationEditor, Writes}
 
   @doc "Handles one of the material's writing events, for the page in `socket`."
   @spec handle_write(String.t(), map(), Phoenix.LiveView.Socket.t()) ::
@@ -31,10 +31,10 @@ defmodule OaksWeb.Workbench.MaterialEditor do
 
   # The item on this page whose original is the material `id`.
   defp item_here(socket, id) do
-    %{material: material, observations: observations} = socket.assigns.workspace
-    comments = Enum.flat_map(observations, & &1.comments)
+    workspace = socket.assigns.workspace
+    comments = workspace |> ObservationEditor.on_page() |> Enum.flat_map(& &1.comments)
 
-    case Enum.find(material ++ comments, &(to_string(&1.material.id) == id)) do
+    case Enum.find(workspace.material ++ comments, &(to_string(&1.material.id) == id)) do
       nil -> {:error, :set_aside, "isn't material on this page"}
       item -> {:ok, item}
     end

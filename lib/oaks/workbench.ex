@@ -171,9 +171,10 @@ defmodule Oaks.Workbench do
   (`mine`: Oak Compendium describes it, his own sources make claims about
   it, or material is about it); and every higher taxon in tree order, with its path below the
   genus (as `taxon_workspace/1` takes it), its depth, its species count,
-  its section count and its material counts.
+  its section count and its material counts; and how many observations
+  are placed nowhere yet (`unplaced`).
   """
-  @spec index() :: %{species: [map()], taxa: [map()]}
+  @spec index() :: %{species: [map()], taxa: [map()], unplaced: non_neg_integer()}
   def index do
     counts = Sources.count_descriptions_by_species()
     mine = Sources.species_ids_described_by("oak_compendium")
@@ -213,7 +214,7 @@ defmodule Oaks.Workbench do
         })
       end)
 
-    %{species: species, taxa: taxa}
+    %{species: species, taxa: taxa, unplaced: Observations.count_unplaced()}
   end
 
   # Every taxon in tree order, with its path below the genus and its depth.
@@ -288,7 +289,7 @@ defmodule Oaks.Workbench do
         sections: sections,
         section_citations: section_citations(sections)
       }
-      |> Map.merge(evidence({:species, species.id}, tree, outline))
+      |> Map.merge(evidence({:species, species.id}, tree, outline, false))
       |> Map.merge(record(species))
       |> then(&Map.put(&1, :markers, markers(outline, &1.descriptions, claims)))
     end
@@ -342,7 +343,7 @@ defmodule Oaks.Workbench do
 
   def reload(%{subject: subject, tree: tree, outline: outline} = workspace, changed)
       when changed in [:material, :observations],
-      do: Map.merge(workspace, evidence(subject, tree, outline))
+      do: Map.merge(workspace, evidence(subject, tree, outline, workspace[:path] == []))
 
   def reload(%{subject: subject} = workspace, :sections) do
     sections = Sections.list_for(subject)
@@ -800,8 +801,10 @@ defmodule Oaks.Workbench do
 
   # A species' or taxon's material and observations, which `reload/2`
   # reloads together: an observation set aside hides its comments among
-  # the material. A taxon's material has no navigator to place it in.
-  defp evidence(subject, tree, outline) do
+  # the material. A taxon's material has no navigator to place it in. The
+  # genus' page also lists the observations placed nowhere yet
+  # (`unplaced?`), for Jeff to place.
+  defp evidence(subject, tree, outline, unplaced?) do
     {materials, observations} =
       case subject do
         {:species, id} -> {Materials.list_for_species(id), Observations.list_for_species(id)}
@@ -810,9 +813,12 @@ defmodule Oaks.Workbench do
 
     material = materials |> material_items(subject, tree) |> ObservationItems.mark_aside()
 
+    unplaced = if unplaced?, do: Observations.list_unplaced(), else: []
+
     %{
       material: material,
-      observations: ObservationItems.items(observations, subject, tree, outline)
+      observations: ObservationItems.items(observations, subject, tree, outline),
+      unplaced: ObservationItems.items(unplaced, subject, tree, outline)
     }
     |> Map.merge(
       case subject do
@@ -999,9 +1005,10 @@ defmodule Oaks.Workbench do
   the taxa above it (the genus first), its child taxa with their species
   counts, the species placed directly in it, the material linked to it
   (`material_item/0`s; not its species' material, which is on theirs), the
-  observations placed at it, with the vocabulary as an outline (`tree`,
-  `outline`) for what they show, and Oak Compendium's sections on it with
-  their citations.
+  observations placed at it (and, for the genus, those placed nowhere yet,
+  `unplaced`), with the vocabulary as an outline (`tree`, `outline`) for
+  what they show, and Oak Compendium's sections on it with their
+  citations.
   """
   @spec taxon_workspace([String.t()]) :: map() | nil
   def taxon_workspace(path) do
@@ -1019,7 +1026,7 @@ defmodule Oaks.Workbench do
         sections: sections,
         section_citations: section_citations(sections)
       }
-      |> Map.merge(evidence({:taxon, taxon.id}, tree, outline))
+      |> Map.merge(evidence({:taxon, taxon.id}, tree, outline, path == []))
       |> Map.merge(taxon_record(taxon, Enum.reverse(above), path))
     else
       _ -> nil

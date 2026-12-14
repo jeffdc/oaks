@@ -127,11 +127,19 @@ defmodule OaksWeb.Workbench.Keys do
     },
     %{
       in: :page,
+      keys: ["1", "2"],
+      match: ["1", "2"],
+      action: "choice",
+      does:
+        "Adding an observation, or the focused one placed nowhere: place it at iNat's taxon (1) or Jeff's ID (2)"
+    },
+    %{
+      in: :page,
       keys: ["Esc"],
       match: ["Escape"],
       action: "escape",
       does:
-        "Leave a field; close the palette, the cite picker or this list; keep on a confirm; or clear the selection"
+        "Leave a field; close the palette, the cite picker or this list; keep on a confirm; cancel adding an observation; close an observation; or clear the selection"
     },
     %{in: :palette, keys: ["↓"], match: ["ArrowDown"], action: "down", does: "Next result"},
     %{in: :palette, keys: ["↑"], match: ["ArrowUp"], action: "up", does: "Previous result"},
