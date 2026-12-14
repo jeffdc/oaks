@@ -31,7 +31,7 @@ Decided:
 - No more bulk exports from iNat: the daily sync, capture and, later, ID mode tie individual observations to the database.
 - New material arrives as new and is triaged daily; the 2026-11 sorting was a one-time pass, not a model for the inbox.
 
-The work: a daily Oban job fetches Jeff's new iNat comments and ID remarks (`Oaks.INaturalist`, from his last sync) into material, as new; capture by iNat URL, and typed notes; the triage screen, with suggested links (named taxa, his ID, similar earlier links), a notice when a text contradicts one of his conclusions, and one key per decision, undoable. "Make a claim" turns a selected passage into a claim of his research source.
+The work: a daily sync of Jeff's new iNat comments and ID remarks into material, as new: the [Observations](observations.md) job on a schedule, with a search for what changed since his last sync; typed notes; the triage screen, with suggested links (named taxa, his ID, similar earlier links), a notice when a text contradicts one of his conclusions, and one key per decision, undoable. "Make a claim" turns a selected passage into a claim of his research source.
 
 Done when a comment Jeff writes on iNat in the morning is in his inbox the next day, and triaging 20 items takes a few minutes.
 
@@ -42,7 +42,6 @@ Done when a comment Jeff writes on iNat in the morning is in his inbox the next 
 
 ## Open
 
-- Whether the daily sync also brings in Jeff's observations' photos as candidate exemplars. Observation roles beyond exemplar photos (evidence, illustrating a character) wait until use shows they're needed.
 - The workbench index page's larger design pass; today's is a stopgap.
 
 A reader's suggestion for the public side: compare similar species side by side like the source compare page's table, as bplant.org does (https://bplant.org/compare/187-188), without a hand-made page per pair.

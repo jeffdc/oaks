@@ -10,13 +10,14 @@ Known bugs and ideas that belong to no plan. When one is picked up it moves into
 
 The plans, in order:
 
-1. [Taxonomy](plans/taxonomy.md): species and higher taxa as one tree linked to iNaturalist.
-2. [Taxon pages](plans/taxon-pages.md): the public taxon pages from the prototypes, on real data.
-3. [The ID tool](plans/id-tool.md): the trait filter, the hybrid helper and ID mode.
-4. [Ranges and maps](plans/ranges-and-maps.md): range claims per place, then the map.
-5. [Comparisons and the inbox](plans/comparisons-and-inbox.md): the workbench's comparisons, inbox, open questions and problems list.
-6. [Search](plans/search.md): after Taxon pages.
-7. [Source extraction](plans/source-extraction.md): ongoing, source by source, beside the rest.
+1. [Observations](plans/observations.md): iNat observations as Jeff's evidence in the workbench, and the loading a daily sync reuses.
+2. [Taxonomy](plans/taxonomy.md): species and higher taxa as one tree linked to iNaturalist.
+3. [Taxon pages](plans/taxon-pages.md): the public taxon pages from the prototypes, on real data.
+4. [The ID tool](plans/id-tool.md): the trait filter, the hybrid helper and ID mode.
+5. [Ranges and maps](plans/ranges-and-maps.md): range claims per place, then the map.
+6. [Comparisons and the inbox](plans/comparisons-and-inbox.md): the workbench's comparisons, inbox, open questions and problems list.
+7. [Search](plans/search.md): after Taxon pages.
+8. [Source extraction](plans/source-extraction.md): ongoing, source by source, beside the rest.
 
 ## Bugs
 
