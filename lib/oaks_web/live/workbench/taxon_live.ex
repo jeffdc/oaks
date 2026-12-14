@@ -79,7 +79,8 @@ defmodule OaksWeb.Workbench.TaxonLive do
        save_error: %{}
      )
      |> Writing.derive()
-     |> Shell.find_material(params["m"])}
+     |> Shell.find_material(params["m"])
+     |> ObservationAdd.from_params(params["add"])}
   end
 
   defp load(socket, path) do

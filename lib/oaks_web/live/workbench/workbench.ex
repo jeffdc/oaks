@@ -77,6 +77,26 @@ defmodule OaksWeb.Workbench do
   defp with_query(path, query), do: path <> "?" <> URI.encode_query(query)
 
   @doc """
+  Where an observation is added or found from the palette: the
+  observations of a species or taxon (`Oaks.Workbench.ObservationItems`'
+  subject ref), or the genus page's for nil, with `add`, the observation
+  number the page's add field starts on (`""`: the field, focused).
+  """
+  @spec observations_path(map() | nil, String.t() | integer()) :: String.t()
+  def observations_path(ref, add) do
+    path =
+      case ref do
+        nil -> taxon_path([])
+        %{level: "species", name: name} -> species_path(name, {:entry, "observations"})
+        %{path: path} -> taxon_path(path)
+      end
+
+    %URI{query: query} = uri = URI.parse(path)
+    params = URI.decode_query(query || "") |> Map.put("add", to_string(add))
+    URI.to_string(%{uri | query: URI.encode_query(params)})
+  end
+
+  @doc """
   The sources page's path: the list (`nil`), a source selected
   (`?src=<id>`), or the new source form (`:new`).
 

@@ -1,7 +1,8 @@
 defmodule OaksWeb.Workbench.ObservationAdd do
   @moduledoc """
   Adding an observation by its iNat URL or number, at the top of a species'
-  or taxon's observations, as an `on_mount` hook on those pages.
+  or taxon's observations, as an `on_mount` hook on those pages, or from
+  the palette, whose choice opens the page with `?add=` (`from_params/2`).
 
   Enter in the field (`"wb:obs_fetch"`) fetches it from iNat once, in the
   background ("fetching…"), unless it is already stored: then it isn't
@@ -48,6 +49,22 @@ defmodule OaksWeb.Workbench.ObservationAdd do
   end
 
   defp handle_event(_event, _params, socket), do: {:cont, socket}
+
+  @doc """
+  Starts on the observation a page's `?add=` names (the palette's), as
+  Enter in the field does: an iNat URL or number; `""` goes to the field.
+  Only once connected, so it fetches once.
+  """
+  @spec from_params(Phoenix.LiveView.Socket.t(), String.t() | nil) :: Phoenix.LiveView.Socket.t()
+  def from_params(socket, add) when is_binary(add) do
+    cond do
+      not Phoenix.LiveView.connected?(socket) -> socket
+      String.trim(add) == "" -> push_event(socket, "wb:focus", %{id: "observation-add-input"})
+      true -> fetch(socket, String.trim(add), Workbench.observation_id(add))
+    end
+  end
+
+  def from_params(socket, _add), do: socket
 
   defp fetch(socket, input, nil), do: failed(socket, input, :invalid_input)
 

@@ -196,4 +196,69 @@ defmodule OaksWeb.Workbench.ObservationAddTest do
     assert Observations.get_observation(unplaced.id).species_id == ctx.inat.id
     refute has_element?(view, observation)
   end
+
+  describe "from the palette" do
+    defp palette(view, query) do
+      render_hook(view, "wb:palette", %{})
+      view |> element("#palette form") |> render_change(%{q: query})
+    end
+
+    defp choose(view),
+      do: view |> with_target("#palette") |> render_hook("choose", %{"peek" => false})
+
+    test "a pasted URL adds it here: the page opens on it, fetched once", %{conn: conn} = ctx do
+      serve("Quercus #{ctx.inat.scientific_name}", "Quercus #{ctx.inat.scientific_name}")
+      {:ok, view, _html} = observations(conn, ctx.jeff)
+
+      html = palette(view, "https://www.inaturalist.org/observations/900002")
+      assert html =~ "Add iNat 900002"
+      assert html =~ "here"
+
+      choose(view)
+      {path, _flash} = assert_redirect(view)
+
+      assert path ==
+               Workbench.observations_path(
+                 %{level: "species", name: ctx.jeff.scientific_name},
+                 900_002
+               )
+
+      {:ok, view, _html} = live(conn, path)
+      render_async(view)
+      assert has_element?(view, "#observation-add-preview", "Michigan")
+      assert fetches() == 1
+    end
+
+    test "a number already stored goes to it, unfetched", %{conn: conn} = ctx do
+      stored = observation_fixture(species_id: ctx.inat.id)
+      {:ok, view, _html} = live(conn, ~p"/workbench")
+
+      html = palette(view, to_string(stored.inat_id))
+      assert html =~ "Go to iNat #{stored.inat_id}"
+      assert html =~ "placed at"
+
+      choose(view)
+      {path, _flash} = assert_redirect(view)
+      {:ok, view, _html} = live(conn, path)
+
+      assert has_element?(view, "#observation-#{stored.id}")
+      assert has_element?(view, "[data-add-note]", "opened below")
+      assert fetches() == 0
+    end
+
+    test "words of \"add observation\" go to the field, on the genus page from elsewhere",
+         %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/workbench")
+
+      html = palette(view, "add obs")
+      assert html =~ "Add observation…"
+      assert html =~ "on the genus page"
+
+      choose(view)
+      assert {"/workbench/taxa?add=" = path, _flash} = assert_redirect(view)
+
+      {:ok, view, _html} = live(conn, path)
+      assert_push_event(view, "wb:focus", %{id: "observation-add-input"})
+    end
+  end
 end

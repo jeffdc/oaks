@@ -121,7 +121,8 @@ defmodule OaksWeb.Workbench.SpeciesLive do
        text_source: Params.int(params["src"])
      )
      |> derive()
-     |> Shell.find_material(params["m"])}
+     |> Shell.find_material(params["m"])
+     |> ObservationAdd.from_params(params["add"])}
   end
 
   # The context panel and the trait editor for the selection, the open
