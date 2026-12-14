@@ -360,6 +360,7 @@ defmodule OaksWeb.Workbench.ObservationEditor do
           · new comments ({@item.new_comments})
         </span>
       </.head>
+      <.about annotations={@o.annotations} description={@o.description} />
       <p class="text-[12px]">
         <button
           type="button"
@@ -633,6 +634,27 @@ defmodule OaksWeb.Workbench.ObservationEditor do
       <span :if={@observation.jeff_taxon_name}>· Jeff's ID <i>{@observation.jeff_taxon_name}</i></span>
       <span :if={@observation.observer_login}>· by {@observation.observer_login}</span>
       {render_slot(@inner_block)}
+    </p>
+    """
+  end
+
+  @doc """
+  What else iNat says of an observation: its annotations ("Leaves: Green
+  Leaves"), those with both labels, and the observer's description.
+  """
+  attr :annotations, :list, default: []
+  attr :description, :string, default: nil
+
+  def about(assigns) do
+    assigns =
+      assign(assigns, :annotations, Enum.filter(assigns.annotations, &(&1.attribute && &1.value)))
+
+    ~H"""
+    <p :if={@annotations != []} class={Style.slip_head()} data-annotations>
+      {Enum.map_join(@annotations, " · ", &"#{&1.attribute}: #{&1.value}")}
+    </p>
+    <p :if={@description} class="mt-0.5 whitespace-pre-wrap text-ink-2" data-description>
+      {@description}
     </p>
     """
   end

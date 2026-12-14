@@ -85,6 +85,7 @@ defmodule OaksWeb.Workbench.ObservationAddTest do
     assert has_element?(view, "#observation-add-preview", "Michigan")
     assert has_element?(view, "#observation-add-preview", "I would say for sure not Q velutina")
     assert has_element?(view, "#observation-add-preview img")
+    assert has_element?(view, "#observation-add-preview [data-description]")
 
     assert has_element?(
              view,

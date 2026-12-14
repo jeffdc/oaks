@@ -133,6 +133,8 @@ defmodule OaksWeb.Workbench.ObservationAdd do
         jeff_taxon_name: jeff && jeff.taxon_name,
         observer_login: observation.observer_login
       },
+      annotations: observation.annotations,
+      description: observation.description,
       photos: for(p <- observation.photos, p.square_url, do: {p.square_url, p.attribution}),
       remarks: Observations.jeff_remarks(observation)
     }
@@ -252,6 +254,10 @@ defmodule OaksWeb.Workbench.ObservationAdd do
       </p>
       <div :if={@state == :fetched} id="observation-add-preview" class={Style.slip("mt-1")}>
         <ObservationEditor.head observation={@obs_add.head} />
+        <ObservationEditor.about
+          annotations={@obs_add.annotations}
+          description={@obs_add.description}
+        />
         <ObservationEditor.photos inat_id={@obs_add.head.inat_id} photos={@obs_add.photos} />
         <div :if={@obs_add.remarks != []} class="mt-1">
           <p class={Style.slip_head()}>Jeff's comments · {length(@obs_add.remarks)}</p>

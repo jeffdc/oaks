@@ -37,6 +37,8 @@ defmodule OaksWeb.Workbench.ObservationEditorTest do
         place_guess: "Monroe Lake, IN",
         inat_taxon_name: "Quercus imbricaria",
         jeff_taxon_name: "Quercus × leana",
+        annotations: [%{attribute: "Leaves", value: "Green Leaves"}],
+        description: "Two trees by the dam.",
         photos: [
           %{
             inat_id: 7,
@@ -98,6 +100,19 @@ defmodule OaksWeb.Workbench.ObservationEditorTest do
       assert has_element?(view, ~s|#navigator a[href$="e=observations"]|, "2")
       assert has_element?(view, obs(ctx.observation), "Monroe Lake, IN")
       assert has_element?(view, obs(ctx.observation), "research grade")
+
+      assert has_element?(
+               view,
+               obs(ctx.observation) <> " [data-annotations]",
+               "Leaves: Green Leaves"
+             )
+
+      assert has_element?(
+               view,
+               obs(ctx.observation) <> " [data-description]",
+               "Two trees by the dam."
+             )
+
       assert has_element?(view, obs(ctx.observation), "Quercus imbricaria")
       assert has_element?(view, obs(ctx.observation), "Quercus × leana")
 
