@@ -185,6 +185,13 @@ defmodule Oaks.Observations do
   def inat_login, do: Application.fetch_env!(:oaks, __MODULE__)[:inat_login]
 
   @doc """
+  Jeff's time zone (`config :oaks, Oaks.Observations`): a load dates his
+  comments and remarks by his local day, not iNat's UTC one.
+  """
+  @spec time_zone() :: String.t()
+  def time_zone, do: Application.fetch_env!(:oaks, __MODULE__)[:time_zone]
+
+  @doc """
   Loads observations from iNat: fetches them once, builds the import bodies
   and applies them in the app, dry run first (`Oaks.Observations.Load`).
   Given iNat numbers, or a page already fetched. Options: `placements`, an

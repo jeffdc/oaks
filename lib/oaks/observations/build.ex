@@ -16,7 +16,9 @@ defmodule Oaks.Observations.Build do
     tags. **One set aside** isn't refreshed at all.
   - **Jeff's comments and identification remarks** not yet stored become
     material, by their iNat ids (`c…`, `i…`), hidden ones left out, each
-    linked `about` the observation's taxon once this load is applied. A
+    dated by Jeff's local day (`Oaks.Observations.time_zone/0`), with his
+    current ID on the observation, and linked `about` the observation's
+    taxon once this load is applied. A
     set-aside observation still gets its new ones: that is how the
     workbench flags it.
   - **What iNat didn't return** (deleted, or kept from the public) is
@@ -85,6 +87,7 @@ defmodule Oaks.Observations.Build do
 
     context = %{
       login: Observations.inat_login(),
+      time_zone: Observations.time_zone(),
       fetched_at: fetched_at,
       placements: Keyword.get(opts, :placements, %{})
     }
@@ -232,7 +235,7 @@ defmodule Oaks.Observations.Build do
     observation = plan.observation
     placement = keys[plan.placement]
 
-    materials = Enum.map(plan.remarks, &material(&1, observation, context.login))
+    materials = Enum.map(plan.remarks, &material(&1, observation, context.time_zone))
 
     links =
       if placement,
@@ -334,17 +337,19 @@ defmodule Oaks.Observations.Build do
 
   defp annotation(_annotation), do: []
 
-  defp material(remark, observation, login) do
+  defp material(remark, observation, time_zone) do
+    jeff = Observations.jeff_identification(observation)
+
     %{
       "$ref" => key(remark),
       "external_key" => key(remark),
       "kind" => kind(remark),
       "text" => remark.body,
-      "written_on" => remark.created_at && Date.to_iso8601(DateTime.to_date(remark.created_at)),
+      "written_on" => local_date(remark.created_at, time_zone),
       "url" => observation.url,
       "inat_observation_id" => observation.id,
       "location" => observation.place_guess,
-      "jeff_id_as_written" => jeff_id_as_written(remark, observation, login),
+      "jeff_id_as_written" => jeff && jeff.taxon_name,
       "community_id_as_written" => community_id_as_written(remark, observation),
       "authorship" => "jeff",
       "triage_state" => "new"
@@ -381,24 +386,12 @@ defmodule Oaks.Observations.Build do
   defp kind(%Comment{}), do: "inat_comment"
   defp kind(%Identification{}), do: "id_remark"
 
-  # An identification's remark is as of itself; a comment, as of the ID
-  # Jeff had when he wrote it, his latest made by then.
-  defp jeff_id_as_written(%Identification{taxon_name: name}, _observation, _login), do: name
+  # The day Jeff wrote it where he was: iNat gives comments' times in UTC
+  # and identifications' with an offset, both parsed to UTC.
+  defp local_date(nil, _time_zone), do: nil
 
-  defp jeff_id_as_written(%Comment{created_at: nil}, _observation, _login), do: nil
-
-  defp jeff_id_as_written(%Comment{created_at: written}, observation, login) do
-    observation.identifications
-    |> Enum.filter(fn identification ->
-      identification.user_login == login and identification.created_at != nil and
-        DateTime.compare(identification.created_at, written) != :gt
-    end)
-    |> Enum.max_by(& &1.created_at, DateTime, fn -> nil end)
-    |> case do
-      nil -> nil
-      identification -> identification.taxon_name
-    end
-  end
+  defp local_date(%DateTime{} = written, time_zone),
+    do: written |> DateTime.shift_zone!(time_zone) |> DateTime.to_date() |> Date.to_iso8601()
 
   # iNat gives the community's taxon by id; its name is on an
   # identification of it, or the observation's own taxon. An

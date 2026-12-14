@@ -131,7 +131,7 @@ defmodule Oaks.Observations.BuildTest do
 
       assert is_binary(attribution)
 
-      # Written before Jeff's identification, so with no ID of his.
+      # Jeff's current ID, though he made it after writing this.
       assert comment == %{
                "$ref" => "c13996092",
                "external_key" => "c13996092",
@@ -141,6 +141,7 @@ defmodule Oaks.Observations.BuildTest do
                "url" => "https://www.inaturalist.org/observations/900002",
                "inat_observation_id" => 900_002,
                "location" => "Michigan, US",
+               "jeff_id_as_written" => "Quercus rubra",
                "community_id_as_written" => "Quercus rubra",
                "authorship" => "jeff",
                "triage_state" => "new"
@@ -364,35 +365,65 @@ defmodule Oaks.Observations.BuildTest do
       assert Enum.map(materials, & &1["external_key"]) == ["c#{new["id"]}", "i#{remarked["id"]}"]
     end
 
-    test "carries the ID Jeff had when he wrote it, withdrawn since or not" do
-      first =
+    test "carries Jeff's current ID on the observation, whenever he wrote it" do
+      withdrawn =
         identification("jeffdc", taxon("Quercus alba", "species"), "2025-01-02T10:00:00Z", %{
-          "current" => false
+          "current" => false,
+          "body" => "Alba, I think."
         })
 
-      second =
+      current =
         identification("jeffdc", taxon("Quercus stellata", "species"), "2025-03-01T10:00:00Z")
 
       other =
-        identification("observer1", taxon("Quercus bicolor", "species"), "2025-01-03T10:00:00Z")
-
-      before = comment("jeffdc", "Before any ID.", "2025-01-01T10:00:00Z")
-      between = comment("jeffdc", "After the first.", "2025-02-01T10:00:00Z")
-      at_second = comment("jeffdc", "With the second.", "2025-03-01T10:00:00Z")
+        identification("observer1", taxon("Quercus bicolor", "species"), "2025-04-03T10:00:00Z")
 
       raw =
         raw(%{
-          "comments" => [between, at_second, before],
-          "identifications" => [first, second, other]
+          "comments" => [
+            comment("jeffdc", "Before any ID.", "2025-01-01T10:00:00Z"),
+            comment("jeffdc", "After them.", "2025-05-01T10:00:00Z")
+          ],
+          "identifications" => [withdrawn, current, other]
         })
 
       assert %{"materials" => materials} = body(build([raw]))
 
       assert Enum.map(materials, &{&1["text"], &1["jeff_id_as_written"]}) == [
-               {"Before any ID.", nil},
-               {"After the first.", "Quercus alba"},
-               {"With the second.", "Quercus stellata"}
+               {"Before any ID.", "Quercus stellata"},
+               {"Alba, I think.", "Quercus stellata"},
+               {"After them.", "Quercus stellata"}
              ]
+
+      # Withdrawn, his only ID is no current one.
+      raw = raw(%{"comments" => [comment("jeffdc", "No ID.", "2025-01-01T10:00:00Z")]})
+      raw = Map.put(raw, "identifications", [withdrawn])
+
+      assert %{"materials" => materials} = body(build([raw]))
+      assert Enum.all?(materials, &(not Map.has_key?(&1, "jeff_id_as_written")))
+    end
+
+    test "is dated by Jeff's local day, in the configured time zone" do
+      # 22:03 the evening before in New York; the identification's offset
+      # is converted too.
+      evening = comment("jeffdc", "Evening.", "2022-10-13T02:03:04+00:00")
+
+      remark =
+        identification("jeffdc", taxon("Quercus", "genus"), "2022-10-12T23:30:00-04:00", %{
+          "body" => "Late."
+        })
+
+      raw = raw(%{"comments" => [evening], "identifications" => [remark]})
+
+      assert %{"materials" => materials} = body(build([raw]))
+      assert Enum.map(materials, & &1["written_on"]) == ["2022-10-12", "2022-10-12"]
+
+      config = Application.fetch_env!(:oaks, Observations)
+      on_exit(fn -> Application.put_env(:oaks, Observations, config) end)
+      Application.put_env(:oaks, Observations, Keyword.put(config, :time_zone, "Asia/Tokyo"))
+
+      assert %{"materials" => materials} = body(build([raw]))
+      assert Enum.map(materials, & &1["written_on"]) == ["2022-10-13", "2022-10-13"]
     end
   end
 

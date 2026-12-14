@@ -79,8 +79,12 @@ config :oaks, :images,
   distribution_id: "E1GM6FGGDJPT7E"
 
 # Jeff's iNaturalist login: a load picks his comments, identification
-# remarks and current ID out of each observation it fetches by it.
-config :oaks, Oaks.Observations, inat_login: "jeffdc"
+# remarks and current ID out of each observation it fetches by it. His time
+# zone: the dates his words were written on are his local ones.
+config :oaks, Oaks.Observations, inat_login: "jeffdc", time_zone: "America/New_York"
+
+# Time zones from tz's bundled IANA data, never downloaded at runtime.
+config :elixir, :time_zone_database, Tz.TimeZoneDatabase
 
 # Durable background work in the app's SQLite database: species photo
 # imports and storage cleanup (Oaks.Images), and loads of iNat observations

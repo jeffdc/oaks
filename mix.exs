@@ -81,6 +81,9 @@ defmodule Oaks.MixProject do
       # Durable background work: species photo imports and storage cleanup
       # (Oaks.Images), on SQLite with Oban's Lite engine.
       {:oban, "~> 2.21"},
+      # Time zones (Jeff's local dates for iNat timestamps), with the IANA
+      # data bundled at compile time: no download at runtime.
+      {:tz, "~> 0.28"},
       # API Documentation
       {:open_api_spex, "~> 3.18"},
       # Shared UI components (the photo viewer), from heartwood

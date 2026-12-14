@@ -158,6 +158,8 @@ Every applied body is recorded. Sending the same bytes again, as a dry run or an
 
 The iNat observations behind Jeff's material are loaded by bodies built locally, from one fetch, and sent to production as files. Production never fetches them itself.
 
+The bodies hold the observations (`observations`) and Jeff's comments and identification remarks not yet stored (`materials`, keyed `c<comment id>` and `i<identification id>`, each linked `about` its observation's taxon in `material_links`). A new material's `written_on` is the day iNat's timestamp falls on in Jeff's time zone (`time_zone` in `config :oaks, Oaks.Observations`), and its `jeff_id_as_written` is his current identification on the observation, whenever he wrote it; none when he has none.
+
 1. Restore a fresh copy of production (`make download-db`) and migrate it (`mix ecto.migrate`), inside the Nix shell.
 2. `mix oaks.observations.backfill --out DIR` fetches every observation number Jeff's material holds from iNat, once, writes each body to `DIR/<import_id>.json` (several when they would pass 8 MB; `--import-id` names them, `observations-backfill-<date>` by default) and dry-runs them against the copy, writing nothing. Its report, printed and in `DIR/report.txt`, gives the observations to create and how each was placed (by its material's about links, by iNat's taxon, or unplaced, listed with iNat's taxon), the new materials, the numbers iNat no longer has, and each body's size, SHA-256 and dry-run summary.
 3. Once Jeff has read the report and the release with the observations tables has shipped, send each file to production byte for byte, dry run then apply, as above. A body applied already returns `already_applied`.
