@@ -84,6 +84,68 @@ defmodule Oaks.Materials do
     |> Map.new(&{&1.external_key, &1})
   end
 
+  # SQLite caps a statement's parameters; long lists are asked in chunks.
+  @chunk 500
+
+  @doc """
+  Which of these `external_key`s are stored: how a load of iNat comments
+  stores each one once.
+  """
+  @spec stored_external_keys([String.t()]) :: MapSet.t(String.t())
+  def stored_external_keys(keys) do
+    keys
+    |> Enum.uniq()
+    |> Enum.chunk_every(@chunk)
+    |> Enum.flat_map(fn chunk ->
+      from(m in Material, where: m.external_key in ^chunk, select: m.external_key)
+      |> Repo.all()
+    end)
+    |> MapSet.new()
+  end
+
+  @doc """
+  Every iNat observation number Jeff's material is on, once each, in
+  order: the observations the backfill loads.
+  """
+  @spec list_inat_observation_ids() :: [pos_integer()]
+  def list_inat_observation_ids do
+    from(m in Material,
+      where: not is_nil(m.inat_observation_id),
+      distinct: true,
+      order_by: m.inat_observation_id,
+      select: m.inat_observation_id
+    )
+    |> Repo.all()
+  end
+
+  @doc """
+  For each of these iNat observation numbers, the species and taxa its
+  material is linked `about`, each once, set-aside material included:
+  where Jeff's own sorting put the observation. A number with none is
+  absent.
+  """
+  @spec about_by_observation([pos_integer()]) :: %{pos_integer() => [subject()]}
+  def about_by_observation(inat_ids) do
+    inat_ids
+    |> Enum.uniq()
+    |> Enum.chunk_every(@chunk)
+    |> Enum.flat_map(fn chunk ->
+      from(l in Link,
+        join: m in Material,
+        on: m.id == l.material_id,
+        where: l.role == "about" and m.inat_observation_id in ^chunk,
+        distinct: true,
+        order_by: [m.inat_observation_id, l.species_id, l.taxon_id],
+        select: {m.inat_observation_id, l.species_id, l.taxon_id}
+      )
+      |> Repo.all()
+    end)
+    |> Enum.group_by(&elem(&1, 0), fn
+      {_inat_id, nil, taxon_id} -> {:taxon, taxon_id}
+      {_inat_id, species_id, _taxon_id} -> {:species, species_id}
+    end)
+  end
+
   @doc """
   For each species with material about it, how much: about it, new,
   set aside and never reviewed. Keyed by species id; a species with none is

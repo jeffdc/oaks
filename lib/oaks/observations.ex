@@ -11,16 +11,23 @@ defmodule Oaks.Observations do
   Jeff's comments on an observation are material (`Oaks.Materials`),
   joined by `inat_observation_id`.
 
-  Observations arrive from iNat by import; `create_observation/1` serves
-  the fixtures. Jeff's writes take his scope first and refuse without an
+  Observations arrive from iNat by import: a load (`load/2`,
+  `add_from_inat/3`, `Oaks.Observations.LoadWorker`) fetches them once,
+  builds the import bodies (`Oaks.Observations.Build`) and applies them in
+  the app; the backfill writes the same bodies to files
+  (`mix oaks.observations.backfill`). `create_observation/1` serves the
+  fixtures. Jeff's writes take his scope first and refuse without an
   editor's.
   """
 
   import Ecto.Query
 
   alias Oaks.Accounts.Scope
-  alias Oaks.Observations.{Lookalike, Observation, Tag, Trait}
+  alias Oaks.INaturalist
+  alias Oaks.Observations.{Load, LoadWorker, Lookalike, Observation, Tag, Trait}
   alias Oaks.Repo
+  alias Oaks.Species
+  alias Oaks.Taxonomy
 
   @typedoc "A species or a higher taxon by id: what an observation is of or looks like."
   @type subject :: {:species, integer()} | {:taxon, integer()}
@@ -59,8 +66,14 @@ defmodule Oaks.Observations do
   def get_by_inat_ids([]), do: %{}
 
   def get_by_inat_ids(inat_ids) do
-    from(o in Observation, where: o.inat_id in ^inat_ids, preload: ^@preload)
-    |> Repo.all()
+    # In chunks: SQLite caps a statement's parameters, and a backfill asks
+    # for thousands.
+    inat_ids
+    |> Enum.uniq()
+    |> Enum.chunk_every(500)
+    |> Enum.flat_map(fn chunk ->
+      from(o in Observation, where: o.inat_id in ^chunk, preload: ^@preload) |> Repo.all()
+    end)
     |> Map.new(&{&1.inat_id, &1})
   end
 
@@ -135,6 +148,184 @@ defmodule Oaks.Observations do
   @spec create_observation(map()) :: {:ok, Observation.t()} | {:error, Ecto.Changeset.t()}
   def create_observation(attrs),
     do: %Observation{} |> Observation.changeset(attrs) |> Repo.insert()
+
+  # -- Loading from iNat --
+
+  @doc """
+  Jeff's iNaturalist login (`config :oaks, Oaks.Observations`): what picks
+  his comments, identification remarks and current ID out of a fetched
+  observation. The fetch itself picks out no one.
+  """
+  @spec inat_login() :: String.t()
+  def inat_login, do: Application.fetch_env!(:oaks, __MODULE__)[:inat_login]
+
+  @doc """
+  Loads observations from iNat: fetches them once, builds the import bodies
+  and applies them in the app, dry run first (`Oaks.Observations.Load`).
+  Given iNat numbers, or a page already fetched. Options: `placements`, an
+  iNat number's taxon for a new observation (`t:subject/0`, or nil to leave
+  it unplaced), and `import_id`, the bodies' name.
+  """
+  @spec load([pos_integer()] | INaturalist.Page.t(), keyword()) ::
+          {:ok, Load.summary()} | {:error, Load.error()}
+  defdelegate load(source, opts \\ []), to: Load
+
+  @doc """
+  Queues a load of these iNat numbers (`Oaks.Observations.LoadWorker`): how
+  a sync loads what changed.
+  """
+  @spec enqueue_load([pos_integer()]) :: {:ok, Oban.Job.t()} | {:error, term()}
+  def enqueue_load(inat_ids), do: inat_ids |> LoadWorker.new_load() |> Oban.insert()
+
+  @doc """
+  Adds one observation from iNat, as Jeff's pasting its URL does, and
+  returns its id. Given its iNat number, or the observation already fetched
+  (so the one fetch that showed Jeff its taxa is the one stored). A new
+  observation is placed at `placement`: a species or taxon, nil for none,
+  or `:auto` for what a load picks (`Oaks.Observations.Build`). One already
+  stored is refreshed and keeps its place.
+
+  Errors: `:unauthorized` without an editor's scope, `:not_found` when iNat
+  has no such observation (deleted, or kept from the public),
+  `:unknown_placement` for a placement that isn't one of ours, or the
+  load's (`load/2`).
+  """
+  @spec add_from_inat(
+          Scope.t() | nil,
+          pos_integer() | INaturalist.Observation.t(),
+          subject() | nil | :auto
+        ) ::
+          {:ok, integer()}
+          | {:error, :unauthorized | :not_found | :unknown_placement | Load.error()}
+  def add_from_inat(scope, observation, placement \\ :auto) do
+    with :ok <- Scope.require_editor(scope),
+         :ok <- check_placement(placement),
+         {:ok, inat_id, source} <- load_source(observation),
+         {:ok, summary} <- load(source, placements: placements(inat_id, placement)) do
+      case summary.observations do
+        %{^inat_id => id} -> {:ok, id}
+        _missing -> {:error, :not_found}
+      end
+    end
+  end
+
+  defp check_placement(placement) when placement in [nil, :auto], do: :ok
+
+  defp check_placement({:species, id}) when is_integer(id),
+    do: if(Species.get_species(id), do: :ok, else: {:error, :unknown_placement})
+
+  defp check_placement({:taxon, id}) when is_integer(id),
+    do: if(Taxonomy.get_taxon_by_id(id), do: :ok, else: {:error, :unknown_placement})
+
+  defp check_placement(_placement), do: {:error, :unknown_placement}
+
+  defp load_source(%INaturalist.Observation{id: id} = observation),
+    do: {:ok, id, %INaturalist.Page{observations: [observation]}}
+
+  defp load_source(inat_id) when is_integer(inat_id) and inat_id > 0,
+    do: {:ok, inat_id, [inat_id]}
+
+  defp load_source(_input), do: {:error, :not_found}
+
+  defp placements(_inat_id, :auto), do: %{}
+  defp placements(inat_id, placement), do: %{inat_id => placement}
+
+  @doc """
+  The species or taxon of ours an iNat taxon is, by its name and rank:
+  a species, hybrid, subspecies or variety by its scientific name or a
+  synonym, the genus or a subgenus, section, subsection or complex by its
+  rank and name. Nil when none is: a gall wasp on an oak, or a name we
+  don't have. The one place a load and Jeff's choices match iNat's taxa,
+  so matching by iNat's ids, once taxa carry them, changes only this.
+  """
+  @spec match_inat_taxon(%{
+          optional(any()) => any(),
+          name: String.t() | nil,
+          rank: String.t() | nil
+        }) :: subject() | nil
+  def match_inat_taxon(%{name: name, rank: rank}) when is_binary(name) and is_binary(rank),
+    do: match_name(String.trim(name), rank)
+
+  def match_inat_taxon(_taxon), do: nil
+
+  @species_ranks ~w(species hybrid subspecies variety form)
+  @taxon_ranks ~w(subgenus section subsection complex)
+
+  defp match_name(name, "genus") do
+    case Taxonomy.get_genus() do
+      %{name: ^name, id: id} -> {:taxon, id}
+      _other -> nil
+    end
+  end
+
+  defp match_name(name, rank) when rank in @taxon_ranks do
+    case Taxonomy.get_taxon(rank, in_genus(name) || name) do
+      %{id: id} -> {:taxon, id}
+      nil -> nil
+    end
+  end
+
+  defp match_name(name, rank) when rank in @species_ranks do
+    case species_named(in_genus(name)) || Species.find_synonym(name) do
+      %{id: id} -> {:species, id}
+      nil -> nil
+    end
+  end
+
+  defp match_name(_name, _rank), do: nil
+
+  # Our hybrids are named with the sign set off by a space ("× bebbiana"),
+  # or, written in by hand, without it.
+  defp species_named(nil), do: nil
+
+  defp species_named(name) do
+    with nil <- Species.get_species_by_name(name),
+         true <- name =~ "× " do
+      Species.get_species_by_name(String.replace(name, "× ", "×"))
+    else
+      false -> nil
+      species -> species
+    end
+  end
+
+  # A name in our genus, as our species are named: without the genus, a
+  # hybrid's sign set off by one space ("Quercus ×bebbiana" is "× bebbiana").
+  defp in_genus(name) do
+    genus = Taxonomy.get_genus()
+
+    with %{name: genus_name} <- genus,
+         [^genus_name, rest] <- String.split(name, " ", parts: 2) do
+      rest |> String.replace(~r/×\s*/u, "× ") |> String.trim()
+    else
+      _ -> nil
+    end
+  end
+
+  @doc """
+  The taxa Jeff chooses a new observation's place from: iNat's taxon and
+  Jeff's own current ID, each matched to ours (`match_inat_taxon/1`), nil
+  where there is none or no match.
+  """
+  @spec placement_choices(INaturalist.Observation.t()) :: %{
+          inat: subject() | nil,
+          jeff: subject() | nil
+        }
+  def placement_choices(%INaturalist.Observation{} = observation) do
+    jeff = jeff_identification(observation)
+
+    %{
+      inat: match_inat_taxon(%{name: observation.taxon_name, rank: observation.taxon_rank}),
+      jeff: jeff && match_inat_taxon(%{name: jeff.taxon_name, rank: jeff.taxon_rank})
+    }
+  end
+
+  @doc "Jeff's current identification of a fetched observation, or nil."
+  @spec jeff_identification(INaturalist.Observation.t()) ::
+          INaturalist.Identification.t() | nil
+  def jeff_identification(%INaturalist.Observation{identifications: identifications}) do
+    login = inat_login()
+    Enum.find(identifications, &(&1.current and &1.user_login == login))
+  end
 
   # -- Jeff's writes --
 

@@ -153,3 +153,11 @@ Errors (422) list every problem found, one entry per message, and nothing is wri
 ## Re-sending and import_id
 
 Every applied body is recorded. Sending the same bytes again, as a dry run or an apply, does nothing and returns `already_applied`. Give an `import_id` (a string of up to 200 bytes) to name an import: a body with an `import_id` that was already applied with different bytes is refused with 409, so a corrected batch needs a new `import_id`.
+
+## The observations backfill
+
+The iNat observations behind Jeff's material are loaded by bodies built locally, from one fetch, and sent to production as files. Production never fetches them itself.
+
+1. Restore a fresh copy of production (`make download-db`) and migrate it (`mix ecto.migrate`), inside the Nix shell.
+2. `mix oaks.observations.backfill --out DIR` fetches every observation number Jeff's material holds from iNat, once, writes each body to `DIR/<import_id>.json` (several when they would pass 8 MB; `--import-id` names them, `observations-backfill-<date>` by default) and dry-runs them against the copy, writing nothing. Its report, printed and in `DIR/report.txt`, gives the observations to create and how each was placed (by its material's about links, by iNat's taxon, or unplaced, listed with iNat's taxon), the new materials, the numbers iNat no longer has, and each body's size, SHA-256 and dry-run summary.
+3. Once Jeff has read the report and the release with the observations tables has shipped, send each file to production byte for byte, dry run then apply, as above. A body applied already returns `already_applied`.

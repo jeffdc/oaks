@@ -165,7 +165,8 @@ defmodule Oaks.EditorScopeTest do
       &Observations.add_lookalike(&1, ctx.observation.id, {:species, ctx.species.id}),
       &Observations.remove_lookalike(&1, ctx.lookalike.id),
       &Observations.add_tag(&1, ctx.observation.id, "another"),
-      &Observations.remove_tag(&1, ctx.observation_tag.id)
+      &Observations.remove_tag(&1, ctx.observation_tag.id),
+      &Observations.add_from_inat(&1, 900_004, {:species, ctx.species.id})
     ]
 
     before = counts()
