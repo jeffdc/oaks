@@ -274,7 +274,6 @@ defmodule Oaks.Observations.Build do
   # Everything a load refreshes, blanks included, so what iNat no longer
   # gives is cleared.
   defp fetched(observation, context) do
-    jeff = Observations.jeff_identification(observation)
     coordinates? = is_number(observation.latitude) and is_number(observation.longitude)
 
     %{
@@ -292,12 +291,23 @@ defmodule Oaks.Observations.Build do
         ),
       "inat_taxon_id" => observation.taxon_id,
       "inat_taxon_name" => observation.taxon_name,
-      "jeff_taxon_id" => jeff && jeff.taxon_id,
-      "jeff_taxon_name" => jeff && jeff.taxon_name,
+      "inat_taxon_rank" => observation.taxon_rank,
       "description" => observation.description,
       "photos" => Enum.flat_map(observation.photos, &photo/1),
       "annotations" => Enum.flat_map(observation.annotations, &annotation/1),
       "fetched_at" => DateTime.to_iso8601(context.fetched_at)
+    }
+    |> Map.merge(jeff_taxon(Observations.jeff_identification(observation)))
+  end
+
+  defp jeff_taxon(nil),
+    do: %{"jeff_taxon_id" => nil, "jeff_taxon_name" => nil, "jeff_taxon_rank" => nil}
+
+  defp jeff_taxon(jeff) do
+    %{
+      "jeff_taxon_id" => jeff.taxon_id,
+      "jeff_taxon_name" => jeff.taxon_name,
+      "jeff_taxon_rank" => jeff.taxon_rank
     }
   end
 

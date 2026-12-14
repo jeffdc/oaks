@@ -9,7 +9,7 @@ defmodule Oaks.Repo.Migrations.CreateObservations do
     fetched: the observed date, coordinates (both or neither) with their
     accuracy in metres and whether iNat obscured them, the place, the
     observer, the quality grade, iNat's taxon and Jeff's current iNat ID
-    (each an iNat taxon id and name, not a link), the description, the
+    (each an iNat taxon id, name and rank, not a link), the description, the
     photos and iNat's annotations (JSON arrays belonging to the row, never
     queried: D4), and when it was last fetched. `set_aside` is Jeff's.
     Jeff's comments on it stay in `materials`, joined by
@@ -71,8 +71,10 @@ defmodule Oaks.Repo.Migrations.CreateObservations do
           CHECK (quality_grade IN ('research', 'needs_id', 'casual')),
         inat_taxon_id INTEGER,
         inat_taxon_name TEXT,
+        inat_taxon_rank TEXT,
         jeff_taxon_id INTEGER,
         jeff_taxon_name TEXT,
+        jeff_taxon_rank TEXT,
         description TEXT,
         photos TEXT NOT NULL DEFAULT '[]',
         annotations TEXT NOT NULL DEFAULT '[]',

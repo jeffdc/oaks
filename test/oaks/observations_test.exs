@@ -32,8 +32,10 @@ defmodule Oaks.ObservationsTest do
           quality_grade: "needs_id",
           inat_taxon_id: 54_779,
           inat_taxon_name: "Quercus prinoides",
+          inat_taxon_rank: "species",
           jeff_taxon_id: 47_851,
           jeff_taxon_name: "Quercus",
+          jeff_taxon_rank: "genus",
           description: "A dwarf chinquapin oak.",
           photos: [
             %{
@@ -54,6 +56,7 @@ defmodule Oaks.ObservationsTest do
       assert stored.obscured
       assert stored.place_guess == "Monroe Lake, IN"
       assert stored.fetched_at == fetched_at
+      assert {stored.inat_taxon_rank, stored.jeff_taxon_rank} == {"species", "genus"}
       refute stored.set_aside
 
       assert [%Photo{inat_id: 101, license_code: "cc-by-nc"}, %Photo{license_code: nil}] =
@@ -300,23 +303,30 @@ defmodule Oaks.ObservationsTest do
       assert Observations.count_unplaced() == before + 1
     end
 
-    test "match what was stored of iNat's taxon and Jeff's ID to ours" do
+    test "match what was stored of iNat's taxon and Jeff's ID to ours, by name and rank" do
       species = species_fixture()
-      taxon = taxon_fixture(level: "section")
+      section = taxon_fixture(level: "section")
+      subsection = taxon_fixture(level: "subsection", name: section.name, parent: section)
 
       assert %{inat: {:species, species_id}, jeff: {:taxon, taxon_id}} =
                Observations.stored_choices(
                  observation_fixture(
                    inat_taxon_name: "Quercus #{species.scientific_name}",
-                   jeff_taxon_name: taxon.name
+                   inat_taxon_rank: "species",
+                   jeff_taxon_name: section.name,
+                   jeff_taxon_rank: "subsection"
                  )
                )
 
-      assert {species_id, taxon_id} == {species.id, taxon.id}
+      assert {species_id, taxon_id} == {species.id, subsection.id}
 
       assert %{inat: nil, jeff: nil} =
                Observations.stored_choices(
-                 observation_fixture(inat_taxon_name: "Neuroterus umbilicatus")
+                 observation_fixture(
+                   inat_taxon_name: "Neuroterus umbilicatus",
+                   inat_taxon_rank: "species",
+                   jeff_taxon_name: section.name
+                 )
                )
     end
 

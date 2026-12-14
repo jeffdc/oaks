@@ -177,7 +177,9 @@ defmodule OaksWeb.Workbench.ObservationAddTest do
     unplaced =
       observation_fixture(
         inat_taxon_name: "Quercus #{ctx.inat.scientific_name}",
-        jeff_taxon_name: "Quercus #{ctx.jeff.scientific_name}"
+        inat_taxon_rank: "species",
+        jeff_taxon_name: "Quercus #{ctx.jeff.scientific_name}",
+        jeff_taxon_rank: "species"
       )
 
     {:ok, index, _html} = live(conn, ~p"/workbench")

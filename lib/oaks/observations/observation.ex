@@ -13,8 +13,8 @@ defmodule Oaks.Observations.Observation do
   (`fetched_at`), all optional: the observed date, the coordinates (both
   or neither) with their accuracy in metres and whether iNat obscured
   them, the place, the observer, the quality grade, iNat's taxon and
-  Jeff's current iNat ID (each an iNat taxon id and name as iNat gave
-  them, not a link to ours), the description, the photos
+  Jeff's current iNat ID (each an iNat taxon id, name and rank as iNat
+  gave them, not a link to ours), the description, the photos
   (`Oaks.Observations.Photo`) and iNat's annotations
   (`Oaks.Observations.Annotation`). `set_aside` is Jeff's: an observation
   of no use to him, kept so it isn't loaded again.
@@ -46,8 +46,10 @@ defmodule Oaks.Observations.Observation do
           quality_grade: String.t() | nil,
           inat_taxon_id: integer() | nil,
           inat_taxon_name: String.t() | nil,
+          inat_taxon_rank: String.t() | nil,
           jeff_taxon_id: integer() | nil,
           jeff_taxon_name: String.t() | nil,
+          jeff_taxon_rank: String.t() | nil,
           description: String.t() | nil,
           photos: [Photo.t()],
           annotations: [Annotation.t()],
@@ -77,8 +79,10 @@ defmodule Oaks.Observations.Observation do
     field :quality_grade, :string
     field :inat_taxon_id, :integer
     field :inat_taxon_name, :string
+    field :inat_taxon_rank, :string
     field :jeff_taxon_id, :integer
     field :jeff_taxon_name, :string
+    field :jeff_taxon_rank, :string
     field :description, :string
     embeds_many :photos, Photo, on_replace: :delete
     embeds_many :annotations, Annotation, on_replace: :delete
@@ -98,7 +102,8 @@ defmodule Oaks.Observations.Observation do
 
   @fields ~w(inat_id species_id taxon_id observed_on latitude longitude positional_accuracy
              obscured place_guess observer_login observer_name quality_grade inat_taxon_id
-             inat_taxon_name jeff_taxon_id jeff_taxon_name description fetched_at set_aside)a
+             inat_taxon_name inat_taxon_rank jeff_taxon_id jeff_taxon_name jeff_taxon_rank
+             description fetched_at set_aside)a
 
   @spec changeset(t(), map()) :: Ecto.Changeset.t()
   def changeset(observation, attrs) do

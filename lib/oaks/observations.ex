@@ -353,34 +353,19 @@ defmodule Oaks.Observations do
 
   @doc """
   The taxa a stored observation can be placed at with one key: iNat's
-  taxon and Jeff's ID as they were stored, each matched to ours
-  (`match_inat_taxon/1`), nil where there is none or no match. The rank
-  isn't stored, so a name of two words or more is matched as a species,
-  and one word as the genus or the one higher taxon of that name.
+  taxon and Jeff's ID as they were stored, each matched to ours by its
+  name and rank (`match_inat_taxon/1`), nil where there is none or no
+  match.
   """
   @spec stored_choices(Observation.t()) :: %{inat: subject() | nil, jeff: subject() | nil}
   def stored_choices(%Observation{} = observation) do
     %{
-      inat: match_stored_name(observation.inat_taxon_name),
-      jeff: match_stored_name(observation.jeff_taxon_name)
+      inat:
+        match_inat_taxon(%{name: observation.inat_taxon_name, rank: observation.inat_taxon_rank}),
+      jeff:
+        match_inat_taxon(%{name: observation.jeff_taxon_name, rank: observation.jeff_taxon_rank})
     }
   end
-
-  defp match_stored_name(name) when is_binary(name) do
-    if String.contains?(String.trim(name), " ") do
-      match_inat_taxon(%{name: name, rank: "species"})
-    else
-      ~w(genus subgenus section subsection complex)
-      |> Enum.map(&match_inat_taxon(%{name: name, rank: &1}))
-      |> Enum.reject(&is_nil/1)
-      |> case do
-        [subject] -> subject
-        _none_or_several -> nil
-      end
-    end
-  end
-
-  defp match_stored_name(_name), do: nil
 
   @doc """
   Jeff's own words on a fetched observation: his comments and the
