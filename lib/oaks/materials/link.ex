@@ -13,6 +13,7 @@ defmodule Oaks.Materials.Link do
   """
   use Ecto.Schema
   import Ecto.Changeset
+  import Oaks.ChangesetHelpers, only: [validate_one_of: 4]
 
   alias Oaks.Materials.Material
 
@@ -50,8 +51,11 @@ defmodule Oaks.Materials.Link do
     |> cast(attrs, [:material_id, :species_id, :taxon_id, :role, :character_id, :part_id])
     |> validate_required([:material_id, :role])
     |> validate_inclusion(:role, @roles)
-    |> validate_subject()
-    |> validate_detail()
+    |> validate_one_of(:species_id, :taxon_id,
+      none: "needs a species or a taxon",
+      both: "can't be set with a taxon"
+    )
+    |> validate_one_of(:part_id, :character_id, both: "can't be set with a character")
     |> check_constraint(:role, name: :material_links_role)
     |> check_constraint(:species_id, name: :material_links_subject)
     |> check_constraint(:part_id, name: :material_links_detail)
@@ -64,20 +68,5 @@ defmodule Oaks.Materials.Link do
       name: :idx_material_links_unique,
       message: "already has this link"
     )
-  end
-
-  defp validate_subject(changeset) do
-    case {get_field(changeset, :species_id), get_field(changeset, :taxon_id)} do
-      {nil, nil} -> add_error(changeset, :species_id, "needs a species or a taxon")
-      {_species, nil} -> changeset
-      {nil, _taxon} -> changeset
-      _both -> add_error(changeset, :species_id, "can't be set with a taxon")
-    end
-  end
-
-  defp validate_detail(changeset) do
-    if get_field(changeset, :character_id) && get_field(changeset, :part_id),
-      do: add_error(changeset, :part_id, "can't be set with a character"),
-      else: changeset
   end
 end

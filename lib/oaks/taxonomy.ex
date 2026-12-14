@@ -11,6 +11,7 @@ defmodule Oaks.Taxonomy do
 
   alias Oaks.Accounts.Scope
   alias Oaks.Materials
+  alias Oaks.Observations
   alias Oaks.Repo
   alias Oaks.Sections
   alias Oaks.Species.Species, as: SpeciesSchema
@@ -397,13 +398,14 @@ defmodule Oaks.Taxonomy do
 
   @doc """
   Returns how many species and direct child taxa are in the taxon's
-  subtree, and whether Jeff's material is linked to, or Oak Compendium
-  sections are about, the taxon itself.
+  subtree, and whether Jeff's material is linked to, observations are of
+  or look like, or Oak Compendium sections are about, the taxon itself.
   """
   @spec taxon_usage(Taxon.t()) :: %{
           species: non_neg_integer(),
           children: non_neg_integer(),
           material: boolean(),
+          observations: boolean(),
           sections: boolean()
         }
   def taxon_usage(%Taxon{} = taxon) do
@@ -413,14 +415,15 @@ defmodule Oaks.Taxonomy do
       species: Repo.aggregate(from(s in SpeciesSchema, where: s.taxon_id in ^ids), :count),
       children: Repo.aggregate(from(t in Taxon, where: t.parent_id == ^taxon.id), :count),
       material: Materials.linked?({:taxon, taxon.id}),
+      observations: Observations.linked?({:taxon, taxon.id}),
       sections: Sections.about?({:taxon, taxon.id})
     }
   end
 
   @doc """
   Deletes a taxon, for an editor's `scope`, refusing while species, child
-  taxa, material or sections still refer to it. Deleting is for mistakes;
-  material and sections are never lost to it.
+  taxa, material, observations or sections still refer to it. Deleting is
+  for mistakes; material, observations and sections are never lost to it.
   """
   @spec delete_taxon(Scope.t() | nil, Taxon.t()) ::
           {:ok, Taxon.t()}
@@ -432,7 +435,7 @@ defmodule Oaks.Taxonomy do
 
   defp delete_unused(taxon) do
     case taxon_usage(taxon) do
-      %{species: 0, children: 0, material: false, sections: false} ->
+      %{species: 0, children: 0, material: false, observations: false, sections: false} ->
         delete_or_rollback(taxon)
 
       usage ->

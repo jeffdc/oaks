@@ -181,6 +181,30 @@ defmodule Oaks.ChangesetHelpersTest do
     end
   end
 
+  describe "validate_one_of/4" do
+    defp one_of(attrs, messages) do
+      %TestSchema{}
+      |> Changeset.cast(attrs, [:name, :count])
+      |> validate_one_of(:name, :count, messages)
+    end
+
+    test "refuses both, on the first field" do
+      cs = one_of(%{name: "a", count: 1}, both: "can't be set with a count")
+      assert cs.errors == [name: {"can't be set with a count", []}]
+    end
+
+    test "requires one only when told what to say" do
+      assert one_of(%{}, both: "x").valid?
+      cs = one_of(%{}, none: "needs a name or a count", both: "x")
+      assert cs.errors == [name: {"needs a name or a count", []}]
+    end
+
+    test "accepts either one alone" do
+      assert one_of(%{name: "a"}, none: "x", both: "y").valid?
+      assert one_of(%{count: 1}, none: "x", both: "y").valid?
+    end
+  end
+
   describe "schema changesets" do
     test "Species trims the scientific name" do
       cs =

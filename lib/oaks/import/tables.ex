@@ -26,6 +26,8 @@ defmodule Oaks.Import.Tables do
   alias Oaks.Claims.{Claim, ClaimValue, ValueTag}
   alias Oaks.Materials
   alias Oaks.Materials.{Link, Material}
+  alias Oaks.Observations
+  alias Oaks.Observations.{Lookalike, Observation, Tag, Trait}
   alias Oaks.Sections
   alias Oaks.Sections.Section
   alias Oaks.Sources.Source
@@ -200,6 +202,40 @@ defmodule Oaks.Import.Tables do
         },
         immutable_on_update: [:material_id],
         prepare: nil
+      },
+      %{
+        name: "observations",
+        schema: Observation,
+        changeset: &Observation.changeset/2,
+        refs: %{species_id: "species", taxon_id: "taxa"},
+        immutable_on_update: [:inat_id],
+        prepare: nil
+      },
+      # A trait is its character or part: one shown by mistake is removed
+      # in the workbench, which takes its tags with it.
+      %{
+        name: "observation_traits",
+        schema: Trait,
+        changeset: &Trait.changeset/2,
+        refs: %{observation_id: "observations", character_id: "characters", part_id: "parts"},
+        immutable_on_update: [:observation_id, :character_id, :part_id],
+        prepare: nil
+      },
+      %{
+        name: "observation_lookalikes",
+        schema: Lookalike,
+        changeset: &Lookalike.changeset/2,
+        refs: %{observation_id: "observations", species_id: "species", taxon_id: "taxa"},
+        immutable_on_update: [:observation_id],
+        prepare: nil
+      },
+      %{
+        name: "observation_tags",
+        schema: Tag,
+        changeset: &Tag.changeset/2,
+        refs: %{observation_id: "observations", character_id: "characters", part_id: "parts"},
+        immutable_on_update: [:observation_id],
+        prepare: fn changeset, _action -> Observations.validate_shown(changeset) end
       },
       %{
         name: "sections",

@@ -14,6 +14,7 @@ defmodule Oaks.DeleteChecksTest do
   import Oaks.AccountsFixtures, only: [editor_scope_fixture: 0]
   import Oaks.ClaimsFixtures
   import Oaks.MaterialsFixtures
+  import Oaks.ObservationsFixtures
   import Oaks.SectionsFixtures
   import Oaks.SourcesFixtures
   import Oaks.SpeciesFixtures
@@ -47,6 +48,16 @@ defmodule Oaks.DeleteChecksTest do
         material_link_fixture(species_id: species.id)
         species
       end,
+      {"observations", "species_id", "species"} => fn ->
+        species = species_fixture()
+        observation_fixture(species_id: species.id)
+        species
+      end,
+      {"observation_lookalikes", "species_id", "species"} => fn ->
+        species = species_fixture()
+        observation_lookalike_fixture({:species, species.id})
+        species
+      end,
       {"claims", "species_id", "species"} => fn ->
         species = species_fixture()
         claim_fixture(species_id: species.id)
@@ -78,6 +89,16 @@ defmodule Oaks.DeleteChecksTest do
       {"material_links", "taxon_id", "taxa"} => fn ->
         taxon = taxon_fixture()
         material_link_fixture(taxon_id: taxon.id)
+        taxon
+      end,
+      {"observations", "taxon_id", "taxa"} => fn ->
+        taxon = taxon_fixture()
+        observation_fixture(taxon_id: taxon.id)
+        taxon
+      end,
+      {"observation_lookalikes", "taxon_id", "taxa"} => fn ->
+        taxon = taxon_fixture()
+        observation_lookalike_fixture({:taxon, taxon.id})
         taxon
       end,
       {"sections", "taxon_id", "taxa"} => fn ->
@@ -152,7 +173,7 @@ defmodule Oaks.DeleteChecksTest do
 
   defp refused?("taxa", taxon) do
     usage = Taxonomy.taxon_usage(taxon)
-    usage.species + usage.children > 0 or usage.material or usage.sections
+    usage.species + usage.children > 0 or usage.material or usage.observations or usage.sections
   end
 
   defp refused?("sources", source),
