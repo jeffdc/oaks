@@ -78,15 +78,19 @@ config :oaks, :images,
   cdn_url: "https://images.oakcompendium.org",
   distribution_id: "E1GM6FGGDJPT7E"
 
+# Jeff's iNaturalist login: a load picks his comments, identification
+# remarks and current ID out of each observation it fetches by it.
+config :oaks, Oaks.Observations, inat_login: "jeffdc"
+
 # Durable background work in the app's SQLite database: species photo
-# imports and storage cleanup (Oaks.Images). Imports stop at 5 minutes
-# (Oaks.Images.ImportWorker), so Lifeline only rescues runs a restart
-# orphaned; the recovery sweep re-enqueues any unfinished work at boot and
-# every 15 minutes.
+# imports and storage cleanup (Oaks.Images), and loads of iNat observations
+# (Oaks.Observations.LoadWorker). Both stop well within 10 minutes, so
+# Lifeline only rescues runs a restart orphaned; the recovery sweep
+# re-enqueues any unfinished photo work at boot and every 15 minutes.
 config :oaks, Oban,
   engine: Oban.Engines.Lite,
   repo: Oaks.Repo,
-  queues: [images: 2],
+  queues: [images: 2, observations: 1],
   pruner: [max_age: 7 * 24 * 60 * 60],
   lifeline: [rescue_after: {10, :minutes}],
   cron: [
