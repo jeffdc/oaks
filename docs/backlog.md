@@ -30,6 +30,7 @@ The plans, in order:
 
 ## Ideas
 
+- **The workbench palette on the public site.** When Jeff is logged in, the palette (`s`) should open from any page of the site, not only the workbench's, so he can look something up or add an observation from wherever he is.
 - **Passkeys for editor login.** WebAuthn passkeys (for example the `wax_` library) alongside password and TOTP: phishing-resistant and quicker on a phone. Discussed and deferred when the login was built.
 - **Oak disease tolerance by species.** From someone who consults on oaks: which species struggle with which diseases. Red oaks in their area struggle with bacterial leaf scorch, but willow oak is much more tolerant, like the white oaks; *Q. lyrata* is reportedly highly tolerant of oak wilt. There is a good deal of misinformation about oak diseases, which often leads people to avoid planting oaks.
 - **The USDA Oak Field Guide as a data source.** Find it (likely plants.usda.gov or fs.usda.gov), assess its species coverage, morphology and range data, decide whether it complements or duplicates Oaks of the World, and judge whether it can be scraped. `scrapers/usda_symbols.py` (USDA PLANTS symbols) already exists but points at a database that was deleted.
