@@ -77,13 +77,13 @@ defmodule OaksWeb.Workbench do
   defp with_query(path, query), do: path <> "?" <> URI.encode_query(query)
 
   @doc """
-  Where an observation is added or found from the palette: the
-  observations of a species or taxon (`Oaks.Workbench.ObservationItems`'
-  subject ref), or the genus page's for nil, with `add`, the observation
-  number the page's add field starts on (`""`: the field, focused).
+  Where an observation is: the observations of the species or taxon it is
+  placed at (`Oaks.Workbench.ObservationItems`' subject ref), or the
+  genus page's for nil (placed nowhere), with `open`, its iNat number, to
+  open it there for classifying.
   """
-  @spec observations_path(map() | nil, String.t() | integer()) :: String.t()
-  def observations_path(ref, add) do
+  @spec observations_path(map() | nil, pos_integer()) :: String.t()
+  def observations_path(ref, inat_id) do
     path =
       case ref do
         nil -> taxon_path([])
@@ -92,7 +92,7 @@ defmodule OaksWeb.Workbench do
       end
 
     %URI{query: query} = uri = URI.parse(path)
-    params = URI.decode_query(query || "") |> Map.put("add", to_string(add))
+    params = URI.decode_query(query || "") |> Map.put("open", to_string(inat_id))
     URI.to_string(%{uri | query: URI.encode_query(params)})
   end
 

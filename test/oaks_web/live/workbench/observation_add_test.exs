@@ -1,9 +1,11 @@
 defmodule OaksWeb.Workbench.ObservationAddTest do
   @moduledoc """
-  Adding an observation by its iNat URL in the workbench, with iNat
-  stubbed: fetched once, previewed, added at iNat's taxon with one key (or
-  Jeff's ID, or one picked), opened for classifying; one already stored
-  opens instead; and the observations placed nowhere, placed with one key.
+  Adding an observation by its iNat URL in the workbench, from any page,
+  in a dialog over it, with iNat stubbed: fetched once, previewed, added
+  at iNat's taxon with one key (or Jeff's ID, or one picked), then open
+  for classifying where it landed, here or on its page; one already
+  stored opens, or the dialog says where; and the observations placed
+  nowhere, placed with one key.
   """
   use OaksWeb.ConnCase
 
@@ -61,116 +63,143 @@ defmodule OaksWeb.Workbench.ObservationAddTest do
   defp observations(conn, species),
     do: live(conn, Workbench.species_path(species.scientific_name, {:entry, "observations"}))
 
+  # Opens the add dialog with the list's button, and pastes `input` in it.
   defp paste(view, input) do
+    unless has_element?(view, "#observation-add-form") do
+      view |> element("[data-add-observation]") |> render_click()
+    end
+
     view |> form("#observation-add-form", %{"url" => input}) |> render_submit()
     render_async(view)
   end
 
   defp fetches, do: Enum.count(inat_requests(), &match?({"/v1/observations/" <> _, _}, &1))
 
-  test "a pasted URL is fetched once and previewed, and Enter adds it at iNat's taxon, open",
-       %{conn: conn} = ctx do
-    serve("Quercus #{ctx.inat.scientific_name}", "Quercus #{ctx.inat.scientific_name}")
-    {:ok, view, _html} = observations(conn, ctx.inat)
+  defp species_ref(species), do: %{level: "species", name: species.scientific_name}
 
-    view
-    |> form("#observation-add-form", %{
-      "url" => "https://www.inaturalist.org/observations/900002"
-    })
-    |> render_submit()
-
-    assert has_element?(view, "[data-fetching]")
-    render_async(view)
-
-    assert has_element?(view, "#observation-add-preview", "Michigan")
-    assert has_element?(view, "#observation-add-preview", "I would say for sure not Q velutina")
-    assert has_element?(view, "#observation-add-preview img")
-    assert has_element?(view, "#observation-add-preview [data-description]")
-
-    assert has_element?(
-             view,
-             ~s|#observation-add-preview [data-choice="1"]|,
-             ctx.inat.scientific_name
-           )
-
-    refute has_element?(view, ~s|#observation-add-preview [data-choice="2"]|)
-
-    view |> element(~s|#observation-add-preview [data-choice="1"]|) |> render_click()
-
-    assert %{id: id, species_id: species_id} = Observations.get_by_inat_id(900_002)
-    assert species_id == ctx.inat.id
-    assert fetches() == 1
-    refute has_element?(view, "#observation-add-preview")
-    assert has_element?(view, "#observation-#{id}-trait-input[data-observation-first]")
+  # Follows a navigation the page made, to the page it went to.
+  defp follow({:error, {:live_redirect, %{to: path}}}, conn) do
+    {:ok, view, _html} = live(conn, path)
+    {path, view}
   end
 
-  test "Jeff's ID, when it differs, is the second choice; added elsewhere, it says where",
-       %{conn: conn} = ctx do
-    serve("Quercus #{ctx.inat.scientific_name}", "Quercus #{ctx.jeff.scientific_name}")
-    {:ok, view, _html} = observations(conn, ctx.inat)
-    paste(view, "900002")
+  describe "the dialog on a species page" do
+    test "fetches a pasted URL once and previews it; Enter adds it here at iNat's taxon, open",
+         %{conn: conn} = ctx do
+      serve("Quercus #{ctx.inat.scientific_name}", "Quercus #{ctx.inat.scientific_name}")
+      {:ok, view, _html} = observations(conn, ctx.inat)
+      view |> element("[data-add-observation]") |> render_click()
+      assert has_element?(view, "#observation-add-dialog #observation-add-input")
 
-    view |> element(~s|#observation-add-preview [data-choice="2"]|) |> render_click()
+      view
+      |> form("#observation-add-form", %{
+        "url" => "https://www.inaturalist.org/observations/900002"
+      })
+      |> render_submit()
 
-    assert Observations.get_by_inat_id(900_002).species_id == ctx.jeff.id
-    assert has_element?(view, "[data-add-note]", "Added, placed at")
-    assert has_element?(view, "[data-add-note] a", ctx.jeff.scientific_name)
-  end
+      assert has_element?(view, "[data-fetching]")
+      render_async(view)
 
-  test "with iNat's taxon not one of ours, nothing is chosen and another is picked",
-       %{conn: conn} = ctx do
-    serve(nil, nil)
-    {:ok, view, _html} = observations(conn, ctx.inat)
-    paste(view, "900003")
+      assert has_element?(view, "#observation-add-preview", "Michigan")
+      assert has_element?(view, "#observation-add-preview", "I would say for sure not Q velutina")
+      assert has_element?(view, "#observation-add-preview img")
+      assert has_element?(view, "#observation-add-preview [data-description]")
 
-    refute has_element?(view, "#observation-add-preview [data-choice]")
-    assert has_element?(view, "#observation-add-preview", "isn't one of ours")
-    assert has_element?(view, "#observation-add-subject[data-observation-first]")
+      assert has_element?(
+               view,
+               ~s|#observation-add-preview [data-choice="1"]|,
+               ctx.inat.scientific_name
+             )
 
-    view
-    |> form("#observation-add-subject-form", %{"subject" => "Q. #{ctx.inat.scientific_name}"})
-    |> render_submit()
+      refute has_element?(view, ~s|#observation-add-preview [data-choice="2"]|)
 
-    assert Observations.get_by_inat_id(900_003).species_id == ctx.inat.id
-  end
+      view |> element(~s|#observation-add-preview [data-choice="1"]|) |> render_click()
 
-  test "one already stored isn't fetched: it opens, or the field says where it is",
-       %{conn: conn} = ctx do
-    serve(nil, nil)
-    here = observation_fixture(inat_id: 900_002, species_id: ctx.inat.id)
-    observation_fixture(inat_id: 900_001, species_id: ctx.jeff.id)
-    {:ok, view, _html} = observations(conn, ctx.inat)
+      assert %{id: id, species_id: species_id} = Observations.get_by_inat_id(900_002)
+      assert species_id == ctx.inat.id
+      assert fetches() == 1
+      refute has_element?(view, "#observation-add-dialog")
+      assert has_element?(view, "#observation-#{id}-trait-input[data-observation-first]")
+    end
 
-    paste(view, "https://www.inaturalist.org/observations/900002")
-    assert has_element?(view, "[data-add-note]", "opened below")
-    assert has_element?(view, "#observation-#{here.id}-trait-input")
+    test "adds at Jeff's ID, when it differs, and goes there, open", %{conn: conn} = ctx do
+      serve("Quercus #{ctx.inat.scientific_name}", "Quercus #{ctx.jeff.scientific_name}")
+      {:ok, view, _html} = observations(conn, ctx.inat)
+      paste(view, "900002")
 
-    paste(view, "900001")
-    assert has_element?(view, "[data-add-note]", "placed at")
-    assert has_element?(view, "[data-add-note] a", ctx.jeff.scientific_name)
-    assert fetches() == 0
-  end
+      {path, view} =
+        view
+        |> element(~s|#observation-add-preview [data-choice="2"]|)
+        |> render_click()
+        |> follow(conn)
 
-  test "fetch errors show under the field, and Esc cancels a preview", %{conn: conn} = ctx do
-    {:ok, view, _html} = observations(conn, ctx.inat)
+      assert path == Workbench.observations_path(species_ref(ctx.jeff), 900_002)
+      assert %{id: id, species_id: species_id} = Observations.get_by_inat_id(900_002)
+      assert species_id == ctx.jeff.id
+      assert has_element?(view, "#observation-#{id}-trait-input")
+    end
 
-    paste(view, "nigra")
-    assert has_element?(view, "[data-field-error=observation-add]", "address or number")
+    test "with iNat's taxon not one of ours, nothing is chosen and another is picked",
+         %{conn: conn} = ctx do
+      serve(nil, nil)
+      {:ok, view, _html} = observations(conn, ctx.inat)
+      paste(view, "900003")
 
-    stub_api(fn _path, _params -> results_json([]) end)
-    paste(view, "900009")
-    assert has_element?(view, "[data-field-error=observation-add]", "no observation")
+      refute has_element?(view, "#observation-add-preview [data-choice]")
+      assert has_element?(view, "#observation-add-preview", "isn't one of ours")
+      assert has_element?(view, "#observation-add-subject[data-observation-first]")
 
-    stub_api(fn _path, _params -> 500 end)
-    paste(view, "900009")
-    assert has_element?(view, "[data-field-error=observation-add]", "Couldn't reach")
+      view
+      |> form("#observation-add-subject-form", %{"subject" => "Q. #{ctx.inat.scientific_name}"})
+      |> render_submit()
 
-    serve(nil, nil)
-    paste(view, "900003")
-    assert has_element?(view, "#observation-add-preview")
-    render_hook(view, "wb:escape", %{})
-    refute has_element?(view, "#observation-add-preview")
-    refute Observations.get_by_inat_id(900_003)
+      assert Observations.get_by_inat_id(900_003).species_id == ctx.inat.id
+    end
+
+    test "one already stored isn't fetched: it opens here, or the dialog says where",
+         %{conn: conn} = ctx do
+      serve(nil, nil)
+      here = observation_fixture(inat_id: 900_002, species_id: ctx.inat.id)
+      observation_fixture(inat_id: 900_001, species_id: ctx.jeff.id)
+      {:ok, view, _html} = observations(conn, ctx.inat)
+
+      paste(view, "https://www.inaturalist.org/observations/900002")
+      refute has_element?(view, "#observation-add-dialog")
+      assert has_element?(view, "#observation-#{here.id}-trait-input")
+
+      paste(view, "900001")
+      assert has_element?(view, "[data-add-note]", "Already have it, placed at")
+      assert has_element?(view, "[data-add-note]", ctx.jeff.scientific_name)
+
+      assert has_element?(
+               view,
+               ~s|[data-go-stored][href="#{Workbench.observations_path(species_ref(ctx.jeff), 900_001)}"]|
+             )
+
+      assert fetches() == 0
+    end
+
+    test "fetch errors show under the field, and Esc closes the dialog", %{conn: conn} = ctx do
+      {:ok, view, _html} = observations(conn, ctx.inat)
+
+      paste(view, "nigra")
+      assert has_element?(view, "[data-field-error=observation-add]", "address or number")
+
+      stub_api(fn _path, _params -> results_json([]) end)
+      paste(view, "900009")
+      assert has_element?(view, "[data-field-error=observation-add]", "no observation")
+
+      stub_api(fn _path, _params -> 500 end)
+      paste(view, "900009")
+      assert has_element?(view, "[data-field-error=observation-add]", "Couldn't reach")
+
+      serve(nil, nil)
+      paste(view, "900003")
+      assert has_element?(view, "#observation-add-preview")
+      render_hook(view, "wb:escape", %{})
+      refute has_element?(view, "#observation-add-dialog")
+      refute Observations.get_by_inat_id(900_003)
+    end
   end
 
   test "observations placed nowhere are listed on the genus' page, and placed with one key",
@@ -206,30 +235,70 @@ defmodule OaksWeb.Workbench.ObservationAddTest do
     defp choose(view),
       do: view |> with_target("#palette") |> render_hook("choose", %{"peek" => false})
 
-    test "a pasted URL adds it here: the page opens on it, fetched once", %{conn: conn} = ctx do
+    test "on the index, a pasted URL opens the dialog there, and the add lands on its page",
+         %{conn: conn} = ctx do
       serve("Quercus #{ctx.inat.scientific_name}", "Quercus #{ctx.inat.scientific_name}")
-      {:ok, view, _html} = observations(conn, ctx.jeff)
+      {:ok, view, _html} = live(conn, ~p"/workbench")
 
       html = palette(view, "https://www.inaturalist.org/observations/900002")
       assert html =~ "Add iNat 900002"
-      assert html =~ "here"
+      refute html =~ "on the genus page"
 
       choose(view)
-      {path, _flash} = assert_redirect(view)
-
-      assert path ==
-               Workbench.observations_path(
-                 %{level: "species", name: ctx.jeff.scientific_name},
-                 900_002
-               )
-
-      {:ok, view, _html} = live(conn, path)
       render_async(view)
       assert has_element?(view, "#observation-add-preview", "Michigan")
+
+      {path, view} =
+        view
+        |> element(~s|#observation-add-preview [data-choice="1"]|)
+        |> render_click()
+        |> follow(conn)
+
+      assert path == Workbench.observations_path(species_ref(ctx.inat), 900_002)
+      %{id: id} = Observations.get_by_inat_id(900_002)
+      assert has_element?(view, "#observation-#{id}-trait-input")
       assert fetches() == 1
     end
 
-    test "a number already stored goes to it, unfetched", %{conn: conn} = ctx do
+    test "on a species page, one added elsewhere lands on its own page", %{conn: conn} = ctx do
+      serve("Quercus #{ctx.inat.scientific_name}", "Quercus #{ctx.inat.scientific_name}")
+      {:ok, view, _html} = live(conn, Workbench.species_path(ctx.jeff.scientific_name, nil))
+
+      palette(view, "900002")
+      choose(view)
+      render_async(view)
+
+      {path, view} =
+        view
+        |> element(~s|#observation-add-preview [data-choice="1"]|)
+        |> render_click()
+        |> follow(conn)
+
+      assert path == Workbench.observations_path(species_ref(ctx.inat), 900_002)
+      %{id: id} = Observations.get_by_inat_id(900_002)
+      assert has_element?(view, "#context-panel #observation-#{id}-trait-input")
+    end
+
+    test "on the sources page, one added unplaced lands with the others", %{conn: conn} do
+      serve(nil, nil)
+      {:ok, view, _html} = live(conn, ~p"/workbench/sources")
+
+      palette(view, "900003")
+      choose(view)
+      render_async(view)
+
+      {path, view} =
+        view
+        |> element("#observation-add-preview button", "add unplaced")
+        |> render_click()
+        |> follow(conn)
+
+      assert path == Workbench.observations_path(nil, 900_003)
+      %{id: id} = Observations.get_by_inat_id(900_003)
+      assert has_element?(view, "#unplaced #observation-#{id}-place-input")
+    end
+
+    test "a number already stored goes to it, unfetched, open", %{conn: conn} = ctx do
       stored = observation_fixture(species_id: ctx.inat.id)
       {:ok, view, _html} = live(conn, ~p"/workbench")
 
@@ -241,24 +310,20 @@ defmodule OaksWeb.Workbench.ObservationAddTest do
       {path, _flash} = assert_redirect(view)
       {:ok, view, _html} = live(conn, path)
 
-      assert has_element?(view, "#observation-#{stored.id}")
-      assert has_element?(view, "[data-add-note]", "opened below")
+      assert has_element?(view, "#observation-#{stored.id}-trait-input")
       assert fetches() == 0
     end
 
-    test "words of \"add observation\" go to the field, on the genus page from elsewhere",
+    test "words of \"add observation\" open the dialog on its field, where you are",
          %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/workbench")
 
       html = palette(view, "add obs")
       assert html =~ "Add observation…"
-      assert html =~ "on the genus page"
 
       choose(view)
-      assert {"/workbench/taxa?add=" = path, _flash} = assert_redirect(view)
-
-      {:ok, view, _html} = live(conn, path)
-      assert_push_event(view, "wb:focus", %{id: "observation-add-input"})
+      assert has_element?(view, "#observation-add-dialog #observation-add-input")
+      refute has_element?(view, "#observation-add-preview")
     end
   end
 end

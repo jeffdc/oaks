@@ -176,6 +176,17 @@ defmodule OaksWeb.Workbench.WritesTest do
     assert counts() == before
   end
 
+  test "adding an observation is every page's, even one with no workspace", ctx do
+    scope = Oaks.AccountsFixtures.editor_scope_fixture()
+
+    for page <- [%{}, %{workspace: ctx.sources}, %{workspace: ctx.workspace}] do
+      assert {:halt, socket} =
+               forge("w:obs_add", %{"choice" => "inat"}, Map.put(page, :current_scope, scope))
+
+      assert %{"observation-add" => "fetch an observation first"} = socket.assigns.save_error
+    end
+  end
+
   test "no w: event is sent or handled outside the gate's list" do
     sent =
       for path <-

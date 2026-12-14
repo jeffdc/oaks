@@ -22,6 +22,7 @@ defmodule OaksWeb.Workbench.SourcesLive do
 
   on_mount OaksWeb.Workbench.Shell
   on_mount OaksWeb.Workbench.Writes
+  on_mount OaksWeb.Workbench.ObservationAdd
 
   @impl true
   def mount(_params, _session, socket) do

@@ -16,9 +16,9 @@ defmodule OaksWeb.Workbench.Writes do
   `OaksWeb.Workbench.TaxonEditor`, on a taxon page only; material set
   aside or back to `OaksWeb.Workbench.MaterialEditor`, and an
   observation set aside or back, placed, or given or rid of a trait, a
-  look-alike or a tag to `OaksWeb.Workbench.ObservationEditor`, and one
-  added from iNat to `OaksWeb.Workbench.ObservationAdd`, on a species or
-  taxon page; a part's or
+  look-alike or a tag to `OaksWeb.Workbench.ObservationEditor`, on a
+  species or taxon page; one added from iNat to
+  `OaksWeb.Workbench.ObservationAdd`, on any page; a part's or
   character's name, a new character and their deletes to
   `OaksWeb.Workbench.VocabularyEditor`, on a species page only; and a new species,
   from the index, to `SpeciesEditor`, and a new taxon, from the index or a
@@ -89,8 +89,7 @@ defmodule OaksWeb.Workbench.Writes do
   # changes.
   @evidence_routes Map.new(
                      Enum.map(@material_events, &{&1, {MaterialEditor, :material}}) ++
-                       Enum.map(@observation_events, &{&1, {ObservationEditor, :observations}}) ++
-                       Enum.map(@observation_add_events, &{&1, {ObservationAdd, :observations}})
+                       Enum.map(@observation_events, &{&1, {ObservationEditor, :observations}})
                    )
 
   # Parts and characters, from a species page's part or character view.
@@ -209,6 +208,7 @@ defmodule OaksWeb.Workbench.Writes do
       Map.has_key?(@create_events, event) -> {@create_events[event], nil}
       event in @section_events or section_target?(params) -> section_route(page)
       Map.has_key?(@evidence_routes, event) -> evidence_route(page, @evidence_routes[event])
+      event in @observation_add_events -> {ObservationAdd, evidence_changed(page)}
       true -> page_route(page, event)
     end
   end
@@ -220,6 +220,11 @@ defmodule OaksWeb.Workbench.Writes do
   # Only a species page and a taxon page show material and observations.
   defp evidence_route(page, route) when page in [:species, :taxon], do: route
   defp evidence_route(_page, _route), do: nil
+
+  # Adding an observation is every page's: a species or taxon page then
+  # reloads its observations, for the new one may be its own.
+  defp evidence_changed(page) when page in [:species, :taxon], do: :observations
+  defp evidence_changed(_page), do: nil
 
   defp page_route(:taxon, event), do: taxon_route(event)
   defp page_route(:species, event), do: species_route(event)

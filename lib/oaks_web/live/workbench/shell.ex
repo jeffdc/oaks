@@ -25,14 +25,17 @@ defmodule OaksWeb.Workbench.Shell do
   page to open (aimed only at an article), or that a page without a
   context panel peeks at, shows in `:material_dialog`. So is the
   observation open for classifying (`:observation_open`, its id), one at a
-  time: `"wb:observation_open"` opens one, or shuts it again.
+  time: `"wb:observation_open"` opens one, or shuts it again. An
+  observation the palette adds opens the add dialog over the page
+  (`OaksWeb.Workbench.ObservationAdd.start/2`). The pickers' own events
+  (`"wb:pick_*"`, with `:picker`) are handled here, for every page.
   """
 
   import Phoenix.Component, only: [assign: 2, assign: 3, update: 3]
   import Phoenix.LiveView
 
   alias Oaks.Workbench
-  alias OaksWeb.Workbench.Palette
+  alias OaksWeb.Workbench.{ObservationAdd, Palette, TraitEditor}
 
   @material_page 100
 
@@ -62,6 +65,8 @@ defmodule OaksWeb.Workbench.Shell do
        material_limit: @material_page,
        material_dialog: nil,
        observation_open: nil,
+       picker: nil,
+       picker_blurred: nil,
        top_page: if(socket.view == OaksWeb.Workbench.SourcesLive, do: :sources, else: :workbench)
      )
      |> attach_hook(:workbench_keys, :handle_event, &handle_event/3)
@@ -104,10 +109,19 @@ defmodule OaksWeb.Workbench.Shell do
     {:halt, assign(socket, observation_open: open, save_error: %{})}
   end
 
+  # The pickers' own events (`TraitEditor.handle_picker/3`): the trait
+  # editor's, the observations' and the add dialog's, which every page has.
+  defp handle_event("wb:pick_" <> _ = event, params, socket),
+    do: {:halt, TraitEditor.handle_picker(event, params, socket)}
+
   defp handle_event(_event, _params, socket), do: {:cont, socket}
 
   defp escape_to(socket, nil), do: socket
   defp escape_to(socket, path), do: push_patch(socket, to: path)
+
+  # Adding an observation opens the add dialog over this page, whatever it is.
+  defp handle_info({Palette, _action, %{type: :observation, action: :add} = item}, socket),
+    do: {:halt, socket |> assign(:palette_open, false) |> ObservationAdd.start(item.inat_id)}
 
   defp handle_info({Palette, action, item}, socket) do
     socket = assign(socket, :palette_open, false)
