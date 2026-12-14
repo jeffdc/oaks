@@ -1,24 +1,28 @@
 defmodule Oaks.INaturalist do
   @moduledoc """
-  The iNaturalist API client species photos are imported with: fetching an
-  observation and its photos, downloading a photo, and mapping iNat's license
-  codes and observer names to the values an image stores.
+  The iNaturalist API client: the one fetch observations are loaded with,
+  and what species photos are imported with.
 
-  Every request names the app, never a person, and goes through the
-  `:req_options` of `config :oaks, Oaks.INaturalist` (tests route them to a
-  `Req.Test` stub, so no test reaches iNaturalist).
+  - **Observations** come by URL or ID (`fetch_observation/2`), by their IDs
+    in batches (`fetch_observations/2`, `stream_observations/2`), or by a
+    search, walked a page at a time past iNat's 10,000-result cap
+    (`search_observations/2`). All parse to `Oaks.INaturalist.Observation`,
+    with everything iNat gives: who said what about it included, picked out
+    by no one.
+  - **Photos** are downloaded from iNat's photo hosts only
+    (`download_photo/1`), and their license codes and observers mapped to
+    the values an image stores.
 
-  Ported from gallformers' `Gallformers.INaturalist`, without the places and
-  observation field lookups oaks has no use for.
+  Every API request names the app, never a person, shares one pace with
+  every other, and is retried when iNat is busy or down
+  (`Oaks.INaturalist.Client`).
   """
 
-  require Logger
-
-  alias Oaks.INaturalist.{Observation, Photo}
+  alias Oaks.INaturalist.{Annotation, Client, Observation, Page, Parser}
   alias Oaks.Licenses
 
-  @api_base "https://api.inaturalist.org/v1"
-  @user_agent "OakCompendium/1.0 (oakcompendium.org)"
+  # iNat's most observations to a request.
+  @per_page 200
 
   @license_map %{
     "cc0" => "Public Domain / CC0",
@@ -88,15 +92,227 @@ defmodule Oaks.INaturalist do
   @doc """
   Fetches an iNaturalist observation by URL or ID.
 
+  Its annotations are labelled from `opts[:terms]`, or, when it has any,
+  from iNat's controlled terms, fetched for it.
+
   Errors: `:invalid_input`, `:not_found`, `:invalid_response`,
   `{:http_error, status}`, or the transport's exception.
   """
-  @spec fetch_observation(String.t()) :: {:ok, Observation.t()} | {:error, term()}
-  def fetch_observation(input) do
+  @spec fetch_observation(String.t(), keyword()) :: {:ok, Observation.t()} | {:error, term()}
+  def fetch_observation(input, opts \\ []) do
     with {:ok, id} <- parse_observation_id(input),
-         {:ok, json} <- get_json("observations/#{id}") do
-      parse_observation_response(json)
+         {:ok, json} <- Client.get_json("observations/#{id}"),
+         {:ok, results} <- results(json),
+         {:ok, terms} <- terms_for(results, opts[:terms]) do
+      parse_observation_response(json, terms)
     end
+  end
+
+  @doc """
+  Fetches observations by their iNat IDs, as one page: those iNat returned,
+  and the IDs it didn't (`missing`: deleted, or kept from the public). An
+  error in any batch is the result (`stream_observations/2` keeps the
+  batches fetched before it).
+
+  Options: `terms`, iNat's controlled terms, to label annotations with;
+  without them they are fetched once, when an observation has annotations.
+  """
+  @spec fetch_observations([pos_integer()], keyword()) :: {:ok, Page.t()} | {:error, term()}
+  def fetch_observations(ids, opts \\ []) do
+    ids
+    |> stream_observations(opts)
+    |> Enum.reduce_while({:ok, []}, fn
+      {:ok, page}, {:ok, pages} -> {:cont, {:ok, [page | pages]}}
+      {:error, _} = error, _pages -> {:halt, error}
+    end)
+    |> case do
+      {:ok, pages} ->
+        pages = Enum.reverse(pages)
+
+        {:ok,
+         %Page{
+           observations: Enum.flat_map(pages, & &1.observations),
+           missing: Enum.flat_map(pages, & &1.missing)
+         }}
+
+      error ->
+        error
+    end
+  end
+
+  @doc """
+  A lazy stream of observations by their iNat IDs, #{@per_page} to a request
+  (iNat's most), duplicates asked for once: `{:ok, page}` for each batch,
+  its `missing` the batch's IDs iNat didn't return. A batch that fails is
+  `{:error, reason}`, and ends the stream. Options as `fetch_observations/2`.
+
+  Raises `ArgumentError` for an ID that isn't a positive integer.
+  """
+  @spec stream_observations([pos_integer()], keyword()) ::
+          Enumerable.t({:ok, Page.t()} | {:error, term()})
+  def stream_observations(ids, opts \\ []) do
+    Enum.each(ids, fn
+      id when is_integer(id) and id > 0 -> :ok
+      id -> raise ArgumentError, "not an iNaturalist observation ID: #{inspect(id)}"
+    end)
+
+    ids
+    |> Enum.uniq()
+    |> Enum.chunk_every(@per_page)
+    |> Stream.transform({:ok, opts[:terms]}, fn
+      _batch, :halted ->
+        {:halt, :halted}
+
+      batch, {:ok, terms} ->
+        case fetch_batch(batch, terms) do
+          {:ok, page, terms} -> {[{:ok, page}], {:ok, terms}}
+          {:error, _} = error -> {[error], :halted}
+        end
+    end)
+  end
+
+  defp fetch_batch(ids, terms) do
+    with {:ok, json} <-
+           Client.get_json("observations", id: Enum.join(ids, ","), per_page: @per_page),
+         {:ok, results} <- results(json),
+         {:ok, terms} <- terms_for(results, terms) do
+      observations = parse_results(results, terms)
+      returned = MapSet.new(observations, & &1.id)
+
+      {:ok, %Page{observations: observations, missing: Enum.reject(ids, &(&1 in returned))},
+       terms}
+    end
+  end
+
+  @doc """
+  A lazy stream of the observations an iNat search finds, a page at a time:
+  `{:ok, page}` for each page that has any, or `{:error, reason}`, which
+  ends the stream. Reduce it, or take from it, to hold no more than a page.
+
+  `params` are iNat's observation search params (`taxon_id`, `user_login`,
+  `quality_grade`, `updated_since`, ...), as a map or keyword list, passed
+  as they are: a list is joined with commas, a date or time is sent in ISO
+  8601. The stream walks in observation ID order, each page starting above
+  the last one's highest ID (`id_above`), so it isn't held to the 10,000
+  results iNat pages to: an `id_above` param starts it after that ID, and
+  `per_page` (#{@per_page}, iNat's most) sets the page size. `order`,
+  `order_by` and `page` are the stream's own, and are ignored.
+
+  Options as `fetch_observations/2`.
+  """
+  @spec search_observations(map() | keyword(), keyword()) ::
+          Enumerable.t({:ok, Page.t()} | {:error, term()})
+  def search_observations(params, opts \\ []) do
+    {id_above, per_page, query} = search_query(params)
+
+    Stream.unfold({id_above, opts[:terms]}, fn
+      :done ->
+        nil
+
+      {id_above, terms} ->
+        case search_page(query, per_page, id_above, terms) do
+          {:ok, :empty} -> nil
+          {:ok, page, :last, _terms} -> {{:ok, page}, :done}
+          {:ok, page, :more, terms} -> {{:ok, page}, {page.last_id, terms}}
+          {:error, _} = error -> {error, :done}
+        end
+    end)
+  end
+
+  defp search_page(query, per_page, id_above, terms) do
+    params =
+      query ++ [order_by: "id", order: "asc", per_page: per_page, id_above: id_above]
+
+    with {:ok, json} <- Client.get_json("observations", params),
+         {:ok, results} <- results(json) do
+      ids = for %{"id" => id} <- results, is_integer(id), do: id
+
+      cond do
+        results == [] -> {:ok, :empty}
+        ids == [] or Enum.max(ids) <= id_above -> {:error, :invalid_response}
+        true -> search_result(json, results, Enum.max(ids), terms)
+      end
+    end
+  end
+
+  defp search_result(json, results, last_id, terms) do
+    with {:ok, terms} <- terms_for(results, terms) do
+      total = json["total_results"]
+
+      page = %Page{
+        observations: parse_results(results, terms),
+        last_id: last_id,
+        total_results: if(is_integer(total), do: total)
+      }
+
+      # With id_above, iNat counts what is left from this page on.
+      more = if is_integer(total) and total <= length(results), do: :last, else: :more
+      {:ok, page, more, terms}
+    end
+  end
+
+  @reserved_params ~w(order order_by page id_above per_page)
+
+  defp search_query(params) do
+    params = Map.new(params, fn {key, value} -> {to_string(key), value} end)
+
+    query =
+      for {key, value} <- Enum.sort(params),
+          key not in @reserved_params,
+          value = param_value(value),
+          value != nil,
+          do: {key, value}
+
+    id_above = count_param(params["id_above"], 0)
+    per_page = params["per_page"] |> count_param(@per_page) |> min(@per_page) |> max(1)
+    {id_above, per_page, query}
+  end
+
+  defp count_param(n, _default) when is_integer(n) and n >= 0, do: n
+
+  defp count_param(text, default) when is_binary(text) do
+    case Integer.parse(text) do
+      {n, ""} when n >= 0 -> n
+      _ -> default
+    end
+  end
+
+  defp count_param(_value, default), do: default
+
+  defp param_value(nil), do: nil
+  defp param_value([]), do: nil
+  defp param_value(list) when is_list(list), do: Enum.map_join(list, ",", &param_value/1)
+  defp param_value(%Date{} = date), do: Date.to_iso8601(date)
+  defp param_value(%DateTime{} = time), do: DateTime.to_iso8601(time)
+  defp param_value(%NaiveDateTime{} = time), do: NaiveDateTime.to_iso8601(time)
+  defp param_value(value), do: to_string(value)
+
+  @doc """
+  iNat's controlled terms, the labels of the attributes and values its
+  annotations name. Fetch them once for a run of fetches and pass them as
+  their `terms` option.
+  """
+  @spec fetch_annotation_terms() :: {:ok, Annotation.terms()} | {:error, term()}
+  def fetch_annotation_terms do
+    with {:ok, json} <- Client.get_json("controlled_terms") do
+      Parser.annotation_terms(json)
+    end
+  end
+
+  defp terms_for(_results, terms) when is_map(terms), do: {:ok, terms}
+
+  defp terms_for(results, nil) do
+    if Enum.any?(results, &match?(%{"annotations" => [_ | _]}, &1)),
+      do: fetch_annotation_terms(),
+      else: {:ok, nil}
+  end
+
+  defp results(%{"results" => results}) when is_list(results), do: {:ok, results}
+  defp results(_json), do: {:error, :invalid_response}
+
+  # An observation iNat gave without an ID is left out.
+  defp parse_results(results, terms) do
+    for raw <- results, {:ok, observation} <- [Parser.observation(raw, terms)], do: observation
   end
 
   @doc """
@@ -108,7 +324,7 @@ defmodule Oaks.INaturalist do
   @spec download_photo(String.t()) :: {:ok, binary()} | {:error, term()}
   def download_photo(url) when is_binary(url) do
     if photo_url?(url) do
-      case Req.get(url, request_options()) do
+      case Req.get(url, Client.request_options()) do
         {:ok, %Req.Response{status: 200, body: body}} when is_binary(body) and body != "" ->
           {:ok, body}
 
@@ -129,51 +345,19 @@ defmodule Oaks.INaturalist do
     match?(%URI{scheme: "https", host: host} when host in @photo_hosts, URI.parse(url))
   end
 
-  @doc "Parses the API's response for one observation."
-  @spec parse_observation_response(map()) ::
+  @doc """
+  Parses the API's response for one observation, its annotations labelled
+  from `terms` (`fetch_annotation_terms/0`).
+  """
+  @spec parse_observation_response(map(), Annotation.terms() | nil) ::
           {:ok, Observation.t()} | {:error, :not_found | :invalid_response}
-  def parse_observation_response(%{"results" => [%{"id" => id} = raw | _]}) when is_integer(id) do
-    {:ok,
-     %Observation{
-       id: id,
-       taxon_id: get_in(raw, ["taxon", "id"]),
-       taxon_name: get_in(raw, ["taxon", "name"]),
-       observer_login: get_in(raw, ["user", "login"]),
-       observer_name: get_in(raw, ["user", "name"]),
-       url: "https://www.inaturalist.org/observations/#{id}",
-       observed_on: observed_on(raw["observed_on"]),
-       place_guess: raw["place_guess"],
-       quality_grade: raw["quality_grade"],
-       photos:
-         for(%{"id" => photo_id} = p <- raw["photos"] || [], is_integer(photo_id), do: photo(p))
-     }}
-  end
+  def parse_observation_response(json, terms \\ nil)
 
-  def parse_observation_response(%{"results" => []}), do: {:error, :not_found}
-  def parse_observation_response(_json), do: {:error, :invalid_response}
+  def parse_observation_response(%{"results" => [raw | _]}, terms),
+    do: Parser.observation(raw, terms)
 
-  defp photo(raw) do
-    license = map_license(raw["license_code"])
-
-    %Photo{
-      id: raw["id"],
-      thumbnail_url: photo_size_url(raw["url"], "medium"),
-      original_url: photo_size_url(raw["url"], "original"),
-      license_code: raw["license_code"],
-      mapped_license: license,
-      needs_permission?: Licenses.needs_permission?(license),
-      unrecognized_license?: unrecognized_license?(raw["license_code"])
-    }
-  end
-
-  defp observed_on(text) when is_binary(text) do
-    case Date.from_iso8601(String.slice(text, 0, 10)) do
-      {:ok, date} -> date
-      {:error, _} -> nil
-    end
-  end
-
-  defp observed_on(_text), do: nil
+  def parse_observation_response(%{"results" => []}, _terms), do: {:error, :not_found}
+  def parse_observation_response(_json, _terms), do: {:error, :invalid_response}
 
   @doc """
   The creator an image credits: the observer's login, followed by their
@@ -188,41 +372,5 @@ defmodule Oaks.INaturalist do
       blank when blank in [nil, "", login] -> login
       name -> "#{login} - #{name}"
     end
-  end
-
-  # The API gives each photo's "square" URL; other sizes swap the name.
-  defp photo_size_url(url, size) when is_binary(url) do
-    String.replace(url, ~r{/square\.(jpe?g|png|webp)(?=\?|\z)}i, "/#{size}.\\1")
-  end
-
-  defp photo_size_url(_url, _size), do: nil
-
-  defp get_json(path) do
-    case Req.get("#{@api_base}/#{path}", request_options()) do
-      {:ok, %Req.Response{status: 200, body: body}} when is_map(body) ->
-        {:ok, body}
-
-      {:ok, %Req.Response{status: 404}} ->
-        {:error, :not_found}
-
-      {:ok, %Req.Response{status: 200}} ->
-        {:error, :invalid_response}
-
-      {:ok, %Req.Response{status: status}} ->
-        Logger.warning("iNaturalist API returned #{status} for #{path}")
-        {:error, {:http_error, status}}
-
-      {:error, exception} ->
-        Logger.warning(
-          "iNaturalist API request failed for #{path}: #{Exception.message(exception)}"
-        )
-
-        {:error, exception}
-    end
-  end
-
-  defp request_options do
-    [headers: [{"user-agent", @user_agent}], receive_timeout: 30_000] ++
-      Keyword.get(Application.get_env(:oaks, __MODULE__, []), :req_options, [])
   end
 end
