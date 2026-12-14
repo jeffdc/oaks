@@ -10,11 +10,13 @@ defmodule Oaks.Materials do
   by walking every route.
 
   Material arrives by import (`workbench-material-1`); the create functions
-  serve the fixtures until the workbench writes it.
+  serve the fixtures. The workbench sets material aside and back
+  (`set_aside/3`).
   """
 
   import Ecto.Query
 
+  alias Oaks.Accounts.Scope
   alias Oaks.Like
   alias Oaks.Materials.{Link, Material}
   alias Oaks.Repo
@@ -224,6 +226,34 @@ defmodule Oaks.Materials do
 
   defp duplicate?(id),
     do: Repo.exists?(from(m in Material, where: m.id == ^id and not is_nil(m.duplicate_of_id)))
+
+  # -- Setting aside --
+
+  @doc """
+  Sets the materials with `ids` aside, as Jeff's doing, or back. Setting
+  aside leaves one already set aside as it is, so a rule's mark stays the
+  rule's; setting back clears every mark. All are written or none.
+  """
+  @spec set_aside(Scope.t() | nil, [integer()], boolean()) ::
+          {:ok, non_neg_integer()} | {:error, :unauthorized | Ecto.Changeset.t()}
+  def set_aside(scope, ids, aside?) do
+    with :ok <- Scope.require_editor(scope) do
+      attrs =
+        if aside?,
+          do: %{set_aside: true, set_aside_by: "jeff"},
+          else: %{set_aside: false, set_aside_by: nil}
+
+      Repo.transaction(fn ->
+        from(m in Material, where: m.id in ^ids and m.set_aside != ^aside?)
+        |> Repo.all()
+        |> Enum.map(&(&1 |> Material.changeset(attrs) |> Repo.update()))
+        |> Enum.reduce(0, &count_update/2)
+      end)
+    end
+  end
+
+  defp count_update({:ok, _material}, count), do: count + 1
+  defp count_update({:error, changeset}, _count), do: Repo.rollback(changeset)
 
   @doc "Creates a material link."
   @spec create_link(map()) :: {:ok, Link.t()} | {:error, Ecto.Changeset.t()}

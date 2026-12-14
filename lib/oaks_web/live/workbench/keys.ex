@@ -118,6 +118,13 @@ defmodule OaksWeb.Workbench.Keys do
     },
     %{
       in: :page,
+      keys: ["x"],
+      match: ["x"],
+      action: "set_aside",
+      does: "Set the focused material aside, or back, with its duplicates"
+    },
+    %{
+      in: :page,
       keys: ["Esc"],
       match: ["Escape"],
       action: "escape",

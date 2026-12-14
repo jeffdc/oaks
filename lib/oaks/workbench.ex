@@ -294,17 +294,28 @@ defmodule Oaks.Workbench do
   (`:sections`), or the species record and its sources' text, with the
   markers the text sets, or a taxon's record with its path, ancestors,
   member taxa and species, after a rename or a move, or the sources and
-  their counts (`:record`; nil when the species or taxon is gone). Everything else, the material above all,
-  stays as loaded. A species' workspace loads whole again after a part or
+  their counts (`:record`; nil when the species or taxon is gone), or a
+  species' or taxon's material, with the places it is at (`:material`).
+  Everything else stays as loaded. A species' workspace loads whole again after a part or
   character changes (`:vocabulary`).
   """
-  @spec reload(map(), :claims | :sections | :record | :vocabulary) :: map() | nil
+  @spec reload(map(), :claims | :sections | :record | :vocabulary | :material) :: map() | nil
   # Every species page shows the whole vocabulary, in its outline, its
   # claims' and material's places and its markers: the workspace loads
   # anew.
   def reload(%{species: %{id: id}}, :vocabulary) do
     with %SpeciesSchema{scientific_name: name} <- Species.get_species(id),
          do: species_workspace(name)
+  end
+
+  def reload(%{subject: {:species, id}, tree: tree, outline: outline} = workspace, :material) do
+    material = material_items(Materials.list_for_species(id), {:species, id}, tree)
+    %{workspace | material: material, material_places: material_places(material, outline)}
+  end
+
+  def reload(%{subject: {:taxon, id}} = workspace, :material) do
+    material = material_items(Materials.list_for_taxon(id), {:taxon, id}, Vocabulary.tree())
+    %{workspace | material: material}
   end
 
   def reload(%{subject: subject} = workspace, :sections) do

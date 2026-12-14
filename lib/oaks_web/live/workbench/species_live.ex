@@ -158,13 +158,21 @@ defmodule OaksWeb.Workbench.SpeciesLive do
 
   @doc """
   Reloads what a write changes (`Oaks.Workbench.reload/2`: `:claims`,
-  `:sections` or `:record`) and works out the panel, editor and writing
-  view again,
+  `:sections`, `:record` or `:material`) and works out the panel, editor
+  and writing view again,
   keeping the peek and the material limit: `OaksWeb.Workbench.Writes`
   calls it after a write, and the page on another tab's.
   """
-  @spec refresh(Phoenix.LiveView.Socket.t(), :claims | :sections | :record | :vocabulary) ::
-          Phoenix.LiveView.Socket.t()
+  @spec refresh(
+          Phoenix.LiveView.Socket.t(),
+          :claims | :sections | :record | :vocabulary | :material
+        ) :: Phoenix.LiveView.Socket.t()
+  def refresh(socket, :material) do
+    socket
+    |> assign(:workspace, Workbench.reload(socket.assigns.workspace, :material))
+    |> derive()
+  end
+
   def refresh(socket, :claims) do
     socket
     |> assign(:workspace, Workbench.reload(socket.assigns.workspace, :claims))
@@ -899,6 +907,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
         id="material-here"
         items={@context.material.here}
         filter={@material_filter}
+        set_aside
         limit={@material_limit}
         home={{:species, @workspace.species.scientific_name}}
         keys={@material_keys}
@@ -913,6 +922,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
           id="material-above"
           items={@context.material.above}
           filter={@material_filter}
+          set_aside
           limit={@material_limit}
           home={{:species, @workspace.species.scientific_name}}
           keys={@material_keys}
@@ -986,6 +996,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       id="material-all"
       items={@context.material.here}
       filter={@material_filter}
+      set_aside
       limit={@material_limit}
       home={{:species, @workspace.species.scientific_name}}
       keys={@material_keys}

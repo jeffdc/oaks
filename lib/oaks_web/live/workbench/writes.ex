@@ -13,7 +13,9 @@ defmodule OaksWeb.Workbench.Writes do
   `OaksWeb.Workbench.SourceTextEditor`, on a species page only, as are the
   trait editor's, to `OaksWeb.Workbench.TraitEditor`; a taxon's record and
   site text, and a passage of it added to its overview section, to
-  `OaksWeb.Workbench.TaxonEditor`, on a taxon page only; a part's or
+  `OaksWeb.Workbench.TaxonEditor`, on a taxon page only; material set
+  aside or back to `OaksWeb.Workbench.MaterialEditor`, on a species or
+  taxon page; a part's or
   character's name, a new character and their deletes to
   `OaksWeb.Workbench.VocabularyEditor`, on a species page only; and a new species,
   from the index, to `SpeciesEditor`, and a new taxon, from the index or a
@@ -44,6 +46,7 @@ defmodule OaksWeb.Workbench.Writes do
   alias OaksWeb.Params
 
   alias OaksWeb.Workbench.{
+    MaterialEditor,
     SourceEditor,
     SourceTextEditor,
     SpeciesEditor,
@@ -70,6 +73,9 @@ defmodule OaksWeb.Workbench.Writes do
   @taxon_events ~w(w:taxon_place w:taxon_field w:taxon_links w:taxon_content w:taxon_delete)
   @taxon_section_events ~w(w:section_from_content)
 
+  # Material, on a species or taxon page.
+  @material_events ~w(w:set_aside)
+
   # Parts and characters, from a species page's part or character view.
   @vocabulary_events ~w(w:part_name w:part_add w:part_delete w:character_add w:character_label
                         w:character_delete)
@@ -86,6 +92,7 @@ defmodule OaksWeb.Workbench.Writes do
             @text_events ++
             @taxon_events ++
             @taxon_section_events ++
+            @material_events ++
             @vocabulary_events ++ @source_events ++ Map.keys(@create_events)
 
   @doc "Every writing event's name: the only `w:` events handled."
@@ -182,6 +189,7 @@ defmodule OaksWeb.Workbench.Writes do
     cond do
       Map.has_key?(@create_events, event) -> {@create_events[event], nil}
       event in @section_events or section_target?(params) -> section_route(page)
+      event in @material_events -> material_route(page)
       true -> page_route(page, event)
     end
   end
@@ -189,6 +197,10 @@ defmodule OaksWeb.Workbench.Writes do
   # Only a species page and a taxon page have sections.
   defp section_route(page) when page in [:species, :taxon], do: {Writing, :sections}
   defp section_route(_page), do: nil
+
+  # Only a species page and a taxon page show material.
+  defp material_route(page) when page in [:species, :taxon], do: {MaterialEditor, :material}
+  defp material_route(_page), do: nil
 
   defp page_route(:taxon, event), do: taxon_route(event)
   defp page_route(:species, event), do: species_route(event)

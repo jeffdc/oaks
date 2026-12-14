@@ -539,6 +539,7 @@ defmodule OaksWeb.Workbench.Components do
     doc: "offer to add each item's text to a section of a `:species` or `:taxon`"
 
   attr :pin, :boolean, default: false, doc: "offer to pin each item (the writing view)"
+  attr :set_aside, :boolean, default: false, doc: "offer to set each item aside or back"
 
   def material_list(assigns) do
     filtered = Workbench.filter_material(assigns.items, assigns.filter)
@@ -564,6 +565,7 @@ defmodule OaksWeb.Workbench.Components do
         cite={@cite}
         add_to={@add_to}
         pin={@pin}
+        set_aside={@set_aside}
       />
       <button
         :if={length(@live) > @limit}
@@ -591,6 +593,7 @@ defmodule OaksWeb.Workbench.Components do
           cite={@cite}
           add_to={@add_to}
           pin={@pin}
+          set_aside={@set_aside}
         />
         <button
           :if={length(@apart) > @limit}
@@ -608,7 +611,9 @@ defmodule OaksWeb.Workbench.Components do
   @doc """
   One material item: its key, kind, date, observation link, location and
   Jeff's ID, then its text as written, then its duplicates, folded. A
-  review note's references to material on this page link to it.
+  review note's references to material on this page link to it. Setting it
+  aside or back (the button, or `x` on the focused item) takes its
+  duplicates with it.
   """
   attr :item, :map, required: true
   attr :id, :string, default: nil, doc: "unique on the page: keeps its duplicates open or shut"
@@ -621,8 +626,11 @@ defmodule OaksWeb.Workbench.Components do
     doc: "offer to add its text to a section of a `:species` or `:taxon`"
 
   attr :pin, :boolean, default: false, doc: "offer to pin it (the writing view)"
+  attr :set_aside, :boolean, default: false, doc: "offer to set it aside or back"
 
   def material_item(assigns) do
+    assigns = assign(assigns, :aside, Workbench.set_aside?(assigns.item))
+
     ~H"""
     <article
       class={
@@ -632,12 +640,12 @@ defmodule OaksWeb.Workbench.Components do
         ])
       }
       data-material={@item.material.external_key || @item.material.id}
-      tabindex={(@cite or @pin) && "0"}
+      tabindex={(@cite or @pin or @set_aside) && "0"}
       data-cite={@cite && "material:#{@item.material.id}"}
       data-pin={@pin && "material:#{@item.material.id}"}
     >
       <.material_head material={@item.material} role={@item.role} places={@item.places} />
-      <p :if={@cite or @add_to != nil or @pin} class="text-[12px]">
+      <p :if={@cite or @add_to != nil or @pin or @set_aside} class="text-[12px]">
         <OaksWeb.Workbench.TraitEditor.cite_button
           :if={@cite}
           cited={"material:#{@item.material.id}"}
@@ -649,6 +657,17 @@ defmodule OaksWeb.Workbench.Components do
           label="cite observation"
         />
         <.pin_button :if={@pin} ref={"material:#{@item.material.id}"} />
+        <button
+          :if={@set_aside}
+          type="button"
+          phx-click="w:set_aside"
+          phx-value-material={@item.material.id}
+          phx-value-aside={to_string(not @aside)}
+          data-set-aside
+          class={Style.action()}
+        >
+          {if @aside, do: "restore", else: "set aside"}
+        </button>
         <.add_to_section :if={@add_to} item={@item} subject={@add_to} />
       </p>
       <.material_text material={@item.material} home={@home} keys={@keys} />

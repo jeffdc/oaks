@@ -14,6 +14,38 @@ defmodule Oaks.MaterialsTest do
   alias Oaks.Species
   alias Oaks.Taxonomy
 
+  describe "set_aside/3" do
+    test "sets materials aside as Jeff's doing, and back" do
+      scope = editor_scope_fixture()
+      a = material_fixture()
+      b = material_fixture()
+
+      assert {:ok, 2} = Materials.set_aside(scope, [a.id, b.id], true)
+      assert %{set_aside: true, set_aside_by: "jeff"} = Materials.get_material(a.id)
+
+      assert {:ok, 2} = Materials.set_aside(scope, [a.id, b.id], false)
+      assert %{set_aside: false, set_aside_by: nil} = Materials.get_material(b.id)
+    end
+
+    test "leaves a rule's mark as it is when setting aside, and clears it when setting back" do
+      scope = editor_scope_fixture()
+      by_rule = material_fixture(set_aside: true, set_aside_by: "rule")
+
+      assert {:ok, 0} = Materials.set_aside(scope, [by_rule.id], true)
+      assert Materials.get_material(by_rule.id).set_aside_by == "rule"
+
+      assert {:ok, 1} = Materials.set_aside(scope, [by_rule.id], false)
+      refute Materials.get_material(by_rule.id).set_aside
+    end
+
+    test "is refused without an editor's scope" do
+      material = material_fixture()
+
+      assert {:error, :unauthorized} = Materials.set_aside(nil, [material.id], true)
+      refute Materials.get_material(material.id).set_aside
+    end
+  end
+
   describe "materials" do
     test "keep their text exactly as sent, untrimmed, and never change it" do
       text = "  Bristle tips make this an oak in the Red Oak Section.\n\n  "
