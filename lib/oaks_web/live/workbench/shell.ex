@@ -5,8 +5,8 @@ defmodule OaksWeb.Workbench.Shell do
 
     * `"wb:palette"` opens the palette, `"wb:keys"` toggles the key list.
     * `"wb:escape"` closes the palette, the key list, the cite picker, a
-      material dialog, an inline confirm (keeping what it asked about) or a
-      peek, in that order; with none open, it goes to the page's
+      material dialog, an inline confirm (keeping what it asked about), an
+      open observation or a peek, in that order; with none open, it goes to the page's
       `:escape_path` (a species page's path without its selection), if it
       has one. `"wb:keep"` keeps what an inline confirm asked about.
     * The palette's choice arrives as `{OaksWeb.Workbench.Palette, action,
@@ -22,7 +22,9 @@ defmodule OaksWeb.Workbench.Shell do
   and `:material_limit`, how many items a list shows (100 at a time, more
   with `"wb:material_more"`). A material the palette chooses that has no
   page to open (aimed only at an article), or that a page without a
-  context panel peeks at, shows in `:material_dialog`.
+  context panel peeks at, shows in `:material_dialog`. So is the
+  observation open for classifying (`:observation_open`, its id), one at a
+  time: `"wb:observation_open"` opens one, or shuts it again.
   """
 
   import Phoenix.Component, only: [assign: 2, assign: 3, update: 3]
@@ -32,6 +34,18 @@ defmodule OaksWeb.Workbench.Shell do
   alias OaksWeb.Workbench.Palette
 
   @material_page 100
+
+  # What Esc closes, the first of them open, and what each is once closed:
+  # an inline confirm keeps what it asked about.
+  @escapes [
+    palette_open: false,
+    keys_open: false,
+    cite_picker: nil,
+    material_dialog: nil,
+    confirm: nil,
+    observation_open: nil,
+    peek: nil
+  ]
 
   def on_mount(:default, _params, _session, socket) do
     {:cont,
@@ -45,6 +59,7 @@ defmodule OaksWeb.Workbench.Shell do
        material_filter: Workbench.material_filter(),
        material_limit: @material_page,
        material_dialog: nil,
+       observation_open: nil,
        top_page: if(socket.view == OaksWeb.Workbench.SourcesLive, do: :sources, else: :workbench)
      )
      |> attach_hook(:workbench_keys, :handle_event, &handle_event/3)
@@ -58,17 +73,10 @@ defmodule OaksWeb.Workbench.Shell do
     do: {:halt, assign(socket, keys_open: !socket.assigns.keys_open, palette_open: false)}
 
   defp handle_event("wb:escape", _params, socket) do
-    %{palette_open: palette, keys_open: keys, peek: peek, escape_path: path} = socket.assigns
-
-    cond do
-      palette -> {:halt, assign(socket, :palette_open, false)}
-      keys -> {:halt, assign(socket, :keys_open, false)}
-      socket.assigns[:cite_picker] -> {:halt, assign(socket, :cite_picker, nil)}
-      socket.assigns.material_dialog -> {:halt, assign(socket, :material_dialog, nil)}
-      socket.assigns[:confirm] -> {:halt, assign(socket, confirm: nil, warning: nil)}
-      peek -> {:halt, assign(socket, :peek, nil)}
-      path -> {:halt, push_patch(socket, to: path)}
-      true -> {:halt, socket}
+    case Enum.find(@escapes, fn {open, _closed} -> socket.assigns[open] end) do
+      {:confirm, nil} -> {:halt, assign(socket, confirm: nil, warning: nil)}
+      {open, closed} -> {:halt, assign(socket, open, closed)}
+      nil -> {:halt, escape_to(socket, socket.assigns.escape_path)}
     end
   end
 
@@ -88,7 +96,16 @@ defmodule OaksWeb.Workbench.Shell do
   defp handle_event("wb:material_more", _params, socket),
     do: {:halt, update(socket, :material_limit, &(&1 + @material_page))}
 
+  defp handle_event("wb:observation_open", %{"observation" => id}, socket) do
+    id = OaksWeb.Params.int(id)
+    open = if id == socket.assigns.observation_open, do: nil, else: id
+    {:halt, assign(socket, observation_open: open, save_error: %{})}
+  end
+
   defp handle_event(_event, _params, socket), do: {:cont, socket}
+
+  defp escape_to(socket, nil), do: socket
+  defp escape_to(socket, path), do: push_patch(socket, to: path)
 
   defp handle_info({Palette, action, item}, socket) do
     socket = assign(socket, :palette_open, false)

@@ -31,12 +31,14 @@ defmodule OaksWeb.Workbench.Components do
     """
   end
 
-  defp rank("genus"), do: "genus"
-  defp rank("subgenus"), do: "subg."
-  defp rank("section"), do: "sect."
-  defp rank("subsection"), do: "subsect."
-  defp rank("complex"), do: "cplx."
-  defp rank(level), do: level
+  @doc "A rank as the workbench abbreviates it before a taxon's name (`sect.`)."
+  @spec rank(String.t()) :: String.t()
+  def rank("genus"), do: "genus"
+  def rank("subgenus"), do: "subg."
+  def rank("section"), do: "sect."
+  def rank("subsection"), do: "subsect."
+  def rank("complex"), do: "cplx."
+  def rank(level), do: level
 
   @doc """
   A source's name as the workbench labels it: Oak Compendium's site text
@@ -613,7 +615,9 @@ defmodule OaksWeb.Workbench.Components do
   Jeff's ID, then its text as written, then its duplicates, folded. A
   review note's references to material on this page link to it. Setting it
   aside or back (the button, or `x` on the focused item) takes its
-  duplicates with it.
+  duplicates with it, and goes by its own marks: an item whose observation
+  is set aside shows with the set-aside material and says so, but is set
+  aside or back as itself.
   """
   attr :item, :map, required: true
   attr :id, :string, default: nil, doc: "unique on the page: keeps its duplicates open or shut"
@@ -629,14 +633,14 @@ defmodule OaksWeb.Workbench.Components do
   attr :set_aside, :boolean, default: false, doc: "offer to set it aside or back"
 
   def material_item(assigns) do
-    assigns = assign(assigns, :aside, Workbench.set_aside?(assigns.item))
+    assigns = assign(assigns, :aside, Workbench.own_set_aside?(assigns.item))
 
     ~H"""
     <article
       class={
         Style.slip([
           "mb-0.5 focus:outline-pencil",
-          @item.material.set_aside && "border-dashed bg-transparent"
+          Workbench.set_aside?(@item) && "border-dashed bg-transparent"
         ])
       }
       data-material={@item.material.external_key || @item.material.id}
@@ -644,7 +648,12 @@ defmodule OaksWeb.Workbench.Components do
       data-cite={@cite && "material:#{@item.material.id}"}
       data-pin={@pin && "material:#{@item.material.id}"}
     >
-      <.material_head material={@item.material} role={@item.role} places={@item.places} />
+      <.material_head
+        material={@item.material}
+        role={@item.role}
+        places={@item.places}
+        observation_aside={@item.observation_aside}
+      />
       <p :if={@cite or @add_to != nil or @pin or @set_aside} class="text-[12px]">
         <OaksWeb.Workbench.TraitEditor.cite_button
           :if={@cite}
@@ -726,6 +735,7 @@ defmodule OaksWeb.Workbench.Components do
   attr :material, :map, required: true
   attr :role, :string, default: nil
   attr :places, :list, default: []
+  attr :observation_aside, :boolean, default: false
 
   defp material_head(assigns) do
     ~H"""
@@ -752,6 +762,7 @@ defmodule OaksWeb.Workbench.Components do
       <span :if={@material.set_aside} class="text-ink-2">
         · set aside{if @material.set_aside_by == "rule", do: " by the keyword filter"}
       </span>
+      <span :if={@observation_aside} class="text-ink-2">· its observation is set aside</span>
       <span :if={@material.triage_state == "unreviewed"} class="text-ink-2">· never reviewed</span>
       <span :if={@material.triage_state == "new"} class="font-semibold text-ink-2">· new</span>
     </p>

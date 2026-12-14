@@ -265,6 +265,15 @@ defmodule Oaks.ObservationsTest do
                ["#{prefix} a", "#{prefix} b"]
     end
 
+    test "say which iNat numbers are stored set aside", ctx do
+      {:ok, _} = Observations.set_aside(editor_scope_fixture(), ctx.old.id, true)
+
+      assert Observations.set_aside_among([ctx.old.inat_id, ctx.new.inat_id, unique()]) ==
+               [ctx.old.inat_id]
+
+      assert Observations.set_aside_among([]) == []
+    end
+
     test "say whether observations are of or like a species or taxon", ctx do
       assert Observations.linked?({:species, ctx.species.id})
       assert Observations.linked?({:taxon, ctx.taxon.id})

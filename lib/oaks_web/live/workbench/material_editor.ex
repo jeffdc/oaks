@@ -3,7 +3,8 @@ defmodule OaksWeb.Workbench.MaterialEditor do
   The writes to Jeff's material on a species or taxon page, which
   `OaksWeb.Workbench.Writes` routes here: setting an item aside or back
   (`"w:set_aside"`), with the duplicates folded under it, since the page
-  shows them as one item.
+  shows them as one item: one among the page's material, or among the
+  comments on its observations.
   """
 
   alias Oaks.Materials
@@ -30,7 +31,10 @@ defmodule OaksWeb.Workbench.MaterialEditor do
 
   # The item on this page whose original is the material `id`.
   defp item_here(socket, id) do
-    case Enum.find(socket.assigns.workspace.material, &(to_string(&1.material.id) == id)) do
+    %{material: material, observations: observations} = socket.assigns.workspace
+    comments = Enum.flat_map(observations, & &1.comments)
+
+    case Enum.find(material ++ comments, &(to_string(&1.material.id) == id)) do
       nil -> {:error, :set_aside, "isn't material on this page"}
       item -> {:ok, item}
     end

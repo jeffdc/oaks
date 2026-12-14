@@ -14,6 +14,23 @@ defmodule Oaks.MaterialsTest do
   alias Oaks.Species
   alias Oaks.Taxonomy
 
+  describe "list_for_observations/1" do
+    test "lists Jeff's comments on the observations, newest first, with their links" do
+      n = System.unique_integer([:positive])
+      species = species_fixture()
+      old = material_fixture(inat_observation_id: n, written_on: ~D[2024-01-01])
+      new = material_fixture(inat_observation_id: n, written_on: ~D[2025-01-01])
+      material_link_fixture(material_id: new.id, species_id: species.id)
+      material_fixture(inat_observation_id: n + 1)
+
+      assert [first, second] = Materials.list_for_observations([n])
+      assert {first.id, second.id} == {new.id, old.id}
+      assert [%{species_id: species_id}] = first.links
+      assert species_id == species.id
+      assert Materials.list_for_observations([]) == []
+    end
+  end
+
   describe "set_aside/3" do
     test "sets materials aside as Jeff's doing, and back" do
       scope = editor_scope_fixture()

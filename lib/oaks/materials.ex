@@ -66,6 +66,23 @@ defmodule Oaks.Materials do
     |> Repo.all()
   end
 
+  @doc """
+  Jeff's comments and identification remarks on these iNat observations
+  (by `inat_observation_id`), as `list_for_species/1` orders them, with
+  their links: what the workbench shows under each observation.
+  """
+  @spec list_for_observations([integer()]) :: [Material.t()]
+  def list_for_observations([]), do: []
+
+  def list_for_observations(inat_ids) do
+    from(m in Material,
+      where: m.inat_observation_id in ^inat_ids,
+      order_by: [desc_nulls_last: m.written_on, asc: m.id],
+      preload: :links
+    )
+    |> Repo.all()
+  end
+
   @doc "The material with `id`, or nil."
   @spec get_material(integer() | nil) :: Material.t() | nil
   def get_material(nil), do: nil

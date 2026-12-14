@@ -93,14 +93,16 @@ defmodule OaksWeb.Workbench.Keys do
       keys: ["e"],
       match: ["e"],
       action: "edit",
-      does: "Go to the open editor's first field (the value, or the section's text)"
+      does:
+        "Go to the open editor's first field (the value, or the section's text), or classify the focused observation"
     },
     %{
       in: :page,
       keys: ["#"],
       match: ["#"],
       action: "tag",
-      does: "Go to the tag field of the focused value, else of the open section"
+      does:
+        "Go to the tag field of the focused value or open observation, else of the open section"
     },
     %{
       in: :page,
@@ -121,7 +123,7 @@ defmodule OaksWeb.Workbench.Keys do
       keys: ["x"],
       match: ["x"],
       action: "set_aside",
-      does: "Set the focused material aside, or back, with its duplicates"
+      does: "Set the focused material (with its duplicates) or observation aside, or back"
     },
     %{
       in: :page,

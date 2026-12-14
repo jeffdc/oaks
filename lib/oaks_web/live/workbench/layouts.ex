@@ -160,7 +160,7 @@ defmodule OaksWeb.Workbench.Layouts do
       >
         <p class="mb-1 text-ink-3">From the palette · Esc closes</p>
         <OaksWeb.Workbench.Components.material_item item={
-          %{material: @material, role: nil, places: [], duplicates: []}
+          %{material: @material, role: nil, places: [], duplicates: [], observation_aside: false}
         } />
       </div>
     </div>

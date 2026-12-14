@@ -11,7 +11,8 @@ defmodule OaksWeb.Workbench.TaxonLive do
   placed in it, each opening its workspace; below it, Jeff's material linked
   to the taxon itself, with the Shell's filters (`?m=<key>` finds one item),
   each citable into the open section or added to the taxon's one section, its
-  overview.
+  overview; above it, Jeff's observations placed at the taxon
+  (`OaksWeb.Workbench.ObservationEditor`).
 
   Writing events (`w:`) pass `OaksWeb.Workbench.Writes`, which calls
   `refresh/2` after each write and broadcasts it on the taxon's topic. A
@@ -24,7 +25,17 @@ defmodule OaksWeb.Workbench.TaxonLive do
 
   alias Oaks.Workbench
   alias OaksWeb.Workbench, as: Paths
-  alias OaksWeb.Workbench.{Components, Shell, Style, TaxonEditor, Writes, Writing}
+
+  alias OaksWeb.Workbench.{
+    Components,
+    ObservationEditor,
+    Shell,
+    Style,
+    TaxonEditor,
+    TraitEditor,
+    Writes,
+    Writing
+  }
 
   on_mount OaksWeb.Workbench.Shell
   on_mount OaksWeb.Workbench.Writes
@@ -37,7 +48,9 @@ defmodule OaksWeb.Workbench.TaxonLive do
        workspace: nil,
        warning: nil,
        content_editing: false,
-       new_taxon: nil
+       new_taxon: nil,
+       picker: nil,
+       picker_blurred: nil
      )}
   end
 
@@ -95,15 +108,15 @@ defmodule OaksWeb.Workbench.TaxonLive do
 
   @doc """
   Reloads what a write changes (`Oaks.Workbench.reload/2`: the taxon's
-  sections, its material, or its record) and works out the writing view
-  again:
+  sections, its material, its observations, or its record) and works out
+  the writing view again:
   `OaksWeb.Workbench.Writes` calls it after a write, and the page on
   another tab's. A rename or a move patches the page to the new path; a
   delete leaves for the parent's workspace.
   """
-  @spec refresh(Phoenix.LiveView.Socket.t(), :sections | :material | :record) ::
+  @spec refresh(Phoenix.LiveView.Socket.t(), :sections | :material | :observations | :record) ::
           Phoenix.LiveView.Socket.t()
-  def refresh(socket, changed) when changed in [:sections, :material] do
+  def refresh(socket, changed) when changed in [:sections, :material, :observations] do
     socket
     |> assign(:workspace, Workbench.reload(socket.assigns.workspace, changed))
     |> Writing.derive()
@@ -147,6 +160,10 @@ defmodule OaksWeb.Workbench.TaxonLive do
 
   def handle_event("content_cancel", _params, socket),
     do: {:noreply, assign(socket, content_editing: false, save_error: %{})}
+
+  # The observations' pickers (`TraitEditor.handle_picker/3`).
+  def handle_event("wb:pick_" <> _ = event, params, socket),
+    do: {:noreply, TraitEditor.handle_picker(event, params, socket)}
 
   def handle_event("new_taxon", _params, socket),
     do:
@@ -258,6 +275,22 @@ defmodule OaksWeb.Workbench.TaxonLive do
             taxon={@workspace.taxon}
             editing={@content_editing}
             save_error={@save_error}
+          />
+
+          <Components.heading title="Observations">
+            <:note>{length(@workspace.observations)}</:note>
+          </Components.heading>
+          <ObservationEditor.observation_list
+            id="observations"
+            items={@workspace.observations}
+            open={@observation_open}
+            outline={@workspace.outline}
+            picker={@picker}
+            save_error={@save_error}
+            home={{:taxon, @workspace.path}}
+            keys={@material_keys}
+            cite={@section_editor != nil}
+            empty="No observation is placed at this taxon."
           />
 
           <Components.heading title="Material">

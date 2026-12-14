@@ -86,6 +86,18 @@ defmodule Oaks.Observations do
   end
 
   @doc """
+  Which of these iNat numbers are stored as set-aside observations: the
+  comments on them are hidden with them wherever material is listed.
+  """
+  @spec set_aside_among([integer()]) :: [integer()]
+  def set_aside_among([]), do: []
+
+  def set_aside_among(inat_ids) do
+    from(o in Observation, where: o.inat_id in ^inat_ids and o.set_aside, select: o.inat_id)
+    |> Repo.all()
+  end
+
+  @doc """
   Every tag in use on any observation, once each, in alphabetical order:
   the suggestions for a new one.
   """

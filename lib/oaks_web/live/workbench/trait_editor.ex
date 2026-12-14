@@ -32,7 +32,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
   alias Oaks.Workbench.Editing
   alias Oaks.Workbench.Traits
   alias OaksWeb.Params
-  alias OaksWeb.Workbench.{Components, Style, Writes}
+  alias OaksWeb.Workbench.{Components, ObservationEditor, Style, Writes}
 
   import Phoenix.LiveView, only: [push_event: 3]
 
@@ -140,7 +140,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
       tags = socket.assigns.value_tags
       picker = params["picker"]
 
-      case tag_picked(socket, params, tags, text) do
+      case pick(socket, params, tags, text) do
         nil -> {:noop, socket}
         {:new, text} -> new_tag(socket, value, text, tags, picker)
         tag -> add_tag(socket, value, tag, picker)
@@ -372,9 +372,6 @@ defmodule OaksWeb.Workbench.TraitEditor do
 
   defp chosen?(_socket, _target, _option), do: false
 
-  defp tag_picked(_socket, %{"pick" => _}, _tags, text), do: text
-  defp tag_picked(socket, params, tags, text), do: choice(socket, params, tags, text)
-
   # A new tag is added straight away unless tags close to it exist.
   defp new_tag(socket, value, text, tags, picker) do
     if Vocabulary.similar_names(tags, text) == [],
@@ -426,6 +423,10 @@ defmodule OaksWeb.Workbench.TraitEditor do
 
   # -- Pickers --
 
+  # An observation's pickers (`OaksWeb.Workbench.ObservationEditor`): its taxon
+  # or a look-alike, a trait, and a tag.
+  @observation_kinds ~w(subject trait observation_tag)
+
   @typedoc """
   The term or tag picker being typed in (the page's `picker`): its input's
   id, what is typed (trimmed), the options it matches (`Oaks.Vocabulary.match_names/2`:
@@ -468,7 +469,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
       do: socket
 
   def handle_picker("wb:pick_query", %{"picker" => id} = params, socket) do
-    text = String.trim(params["term"] || params["tag"] || "")
+    text = String.trim(Enum.find_value(~w(term tag subject trait), "", &params[&1]))
 
     case picker_names(socket, params) do
       {:ok, names} ->
@@ -524,23 +525,44 @@ defmodule OaksWeb.Workbench.TraitEditor do
   end
 
   defp picker_names(socket, %{"kind" => "tag"}), do: {:ok, socket.assigns.value_tags}
+
+  # An observation's taxon or look-alike, trait and tag.
+  defp picker_names(socket, %{"kind" => kind}) when kind in @observation_kinds,
+    do: {:ok, ObservationEditor.picker_names(socket, kind)}
+
   defp picker_names(_socket, _params), do: :error
 
   # What a picker lists: an empty term picker lists all of the property's
-  # terms, since no one can guess at a vocabulary they can't see; an empty
-  # tag picker lists nothing.
-  defp shown(names, "", "term"), do: names
-  defp shown(names, text, _kind), do: options(names, text)
+  # terms, since no one can guess at a vocabulary they can't see, and so
+  # do an observation's trait and tag pickers, the parts and characters
+  # and the tags in use; an empty tag picker or taxon picker lists nothing.
+  defp shown(names, "", kind) when kind in ~w(term trait observation_tag), do: names
+  defp shown(names, text, kind), do: options(names, text, kind)
 
-  defp options(_names, ""), do: []
+  defp options(_names, "", _kind), do: []
 
-  defp options(names, text) do
+  # Species, taxa, parts and characters are picked, never made here: no
+  # new one is offered.
+  defp options(names, text, kind) when kind in ~w(subject trait),
+    do: Vocabulary.match_names(names, text)
+
+  defp options(names, text, _kind) do
     matches = Vocabulary.match_names(names, text)
 
     if Enum.any?(matches, &Vocabulary.same_name?(&1, text)),
       do: matches,
       else: matches ++ [{:new, text}]
   end
+
+  @doc """
+  What a picker's Enter or click picks among `names`, from its event's
+  `params` and the `text` sent: a click on an option (`pick`) is the text
+  it sends; a click on the new one (`new`) is `{:new, text}`; Enter is the
+  highlighted option, or the first that matches. Nil when nothing is.
+  """
+  @spec pick(Phoenix.LiveView.Socket.t(), map(), [option()], String.t()) :: option() | nil
+  def pick(_socket, %{"pick" => _}, _names, text), do: text
+  def pick(socket, params, names, text), do: choice(socket, params, names, text)
 
   # What a picker's Enter or click picks: the new one, for a click on it
   # (`new`), else `picked/4`.
@@ -551,7 +573,8 @@ defmodule OaksWeb.Workbench.TraitEditor do
     end
   end
 
-  defp choice(socket, params, names, text), do: picked(socket, params["picker"], names, text)
+  defp choice(socket, params, names, text),
+    do: picked(socket, params["picker"], names, text, params["kind"])
 
   # What Enter picks: the new one again while it is offered; the highlighted
   # option when the picker shows what was sent (with nothing typed, only
@@ -560,7 +583,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
   # change not yet in). Only one of `names`, or the new one: the picker is
   # found by the id the event sent, so an option of another kind of picker
   # is nothing.
-  defp picked(socket, id, names, text) do
+  defp picked(socket, id, names, text, kind) do
     text = String.trim(text)
 
     option =
@@ -568,7 +591,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
         %{id: ^id, offer: %{name: ^text}} -> {:new, text}
         %{id: ^id, query: "", open: false} when text == "" -> nil
         %{id: ^id, query: ^text, options: options, cursor: cursor} -> Enum.at(options, cursor)
-        _other -> List.first(options(names, text))
+        _other -> List.first(options(names, text, kind))
       end
 
     if one_of?(option, names), do: option
@@ -590,10 +613,14 @@ defmodule OaksWeb.Workbench.TraitEditor do
     })
   end
 
-  # After a pick: the picker closes and its input empties, which the page
-  # can't do while the input is focused, so the `Picker` hook does it
-  # (`picker:clear`): the input the event came from, else the one open.
-  defp clear_picker(socket, id) do
+  @doc """
+  After a pick: the picker closes and its input empties, which the page
+  can't do while the input is focused, so the `Picker` hook does it
+  (`picker:clear`): the input `id` the event came from, else the one open.
+  """
+  @spec clear_picker(Phoenix.LiveView.Socket.t(), String.t() | nil) ::
+          Phoenix.LiveView.Socket.t()
+  def clear_picker(socket, id) do
     id = id || (socket.assigns.picker && socket.assigns.picker.id)
 
     socket = if id, do: push_event(socket, "picker:clear", %{id: id}), else: socket
@@ -982,19 +1009,30 @@ defmodule OaksWeb.Workbench.TraitEditor do
     """
   end
 
-  # A picker's input and, while it is the one typed in, the options it
-  # matches (the `Picker` hook: arrows move, Enter or a click picks, Esc
-  # closes). Picking the new one offers it rather than adding it.
+  @doc """
+  A picker's input and, while it is the one typed in, the options it
+  matches (the `Picker` hook: arrows move, Enter or a click picks, Esc
+  closes), inside a form whose `phx-change` is `wb:pick_query` with the
+  picker's `kind` and id (`picker`), and whose submit is the pick. A click
+  on an option sends `event` (by default the term or tag picker's) with
+  the option under `name`. Picking a new term or tag offers it rather than
+  adding it.
+  """
   attr :id, :string, required: true
   attr :name, :string, required: true
   attr :picker, :map, default: nil
   attr :values, :map, required: true, doc: "what an option's click sends besides the option"
   attr :noun, :string, required: true
+
+  attr :event, :string,
+    default: nil,
+    doc: "what a click on an option sends, if not w:term or w:tag_add"
+
   attr :placeholder, :string, required: true
   attr :class, :string, required: true
   attr :rest, :global
 
-  defp picker_field(assigns) do
+  def picker_field(assigns) do
     assigns =
       assign(
         assigns,
@@ -1033,7 +1071,7 @@ defmodule OaksWeb.Workbench.TraitEditor do
           id={"#{@id}-option-#{i}"}
           role="option"
           aria-selected={to_string(i == @picker.cursor)}
-          {option_click(@noun, option, @id, @values)}
+          {option_click({@event, @name}, @noun, option, @id, @values)}
           class="cursor-pointer whitespace-nowrap px-1.5 py-0.5 hover:bg-paper-2 aria-selected:bg-ochre/30"
         >
           <%= case option do %>
@@ -1052,13 +1090,15 @@ defmodule OaksWeb.Workbench.TraitEditor do
 
   # What a click on an option sends: the option itself, so it never waits
   # on the debounced query or picks among options that query has replaced.
-  defp option_click(noun, option, id, values) do
+  defp option_click({event, name}, noun, option, id, values) do
     event =
-      case {noun, option} do
-        {"term", {:new, text}} -> [{"phx-click", "w:term"}, {"term", text}, {"new", "true"}]
-        {"term", term} -> [{"phx-click", "w:term_pick"}, {"term_id", term.id}]
-        {"tag", {:new, text}} -> [{"phx-click", "w:tag_add"}, {"tag", text}, {"new", "true"}]
-        {"tag", tag} -> [{"phx-click", "w:tag_add"}, {"tag", tag}, {"pick", "true"}]
+      case {event, noun, option} do
+        {nil, "term", {:new, text}} -> [{"phx-click", "w:term"}, {"term", text}, {"new", "true"}]
+        {nil, "term", term} -> [{"phx-click", "w:term_pick"}, {"term_id", term.id}]
+        {nil, "tag", {:new, text}} -> [{"phx-click", "w:tag_add"}, {"tag", text}, {"new", "true"}]
+        {nil, "tag", tag} -> [{"phx-click", "w:tag_add"}, {"tag", tag}, {"pick", "true"}]
+        {event, _noun, {:new, text}} -> [{"phx-click", event}, {name, text}, {"new", "true"}]
+        {event, _noun, text} -> [{"phx-click", event}, {name, text}, {"pick", "true"}]
       end
 
     Enum.map(event ++ [{"picker", id} | Enum.to_list(values)], fn

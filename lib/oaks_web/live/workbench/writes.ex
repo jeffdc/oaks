@@ -14,8 +14,10 @@ defmodule OaksWeb.Workbench.Writes do
   trait editor's, to `OaksWeb.Workbench.TraitEditor`; a taxon's record and
   site text, and a passage of it added to its overview section, to
   `OaksWeb.Workbench.TaxonEditor`, on a taxon page only; material set
-  aside or back to `OaksWeb.Workbench.MaterialEditor`, on a species or
-  taxon page; a part's or
+  aside or back to `OaksWeb.Workbench.MaterialEditor`, and an
+  observation set aside or back, placed, or given or rid of a trait, a
+  look-alike or a tag to `OaksWeb.Workbench.ObservationEditor`, on a
+  species or taxon page; a part's or
   character's name, a new character and their deletes to
   `OaksWeb.Workbench.VocabularyEditor`, on a species page only; and a new species,
   from the index, to `SpeciesEditor`, and a new taxon, from the index or a
@@ -25,7 +27,8 @@ defmodule OaksWeb.Workbench.Writes do
   twice, as W1 and the contexts each require.
 
   After a write the page reloads what changed (its `refresh/2`, with
-  `:claims`, `:sections` or `:record`) and the gate broadcasts it on the
+  `:claims`, `:sections`, `:record`, `:material` or `:observations`) and
+  the gate broadcasts it on the
   species', taxon's or sources page's topic (`topic/1`), so another tab on
   the same page reloads too; a vocabulary write (`:vocabulary`) is every species page's,
   so it goes on the vocabulary's topic, which they all subscribe to. A new species or taxon has no page yet: its handler
@@ -47,6 +50,7 @@ defmodule OaksWeb.Workbench.Writes do
 
   alias OaksWeb.Workbench.{
     MaterialEditor,
+    ObservationEditor,
     SourceEditor,
     SourceTextEditor,
     SpeciesEditor,
@@ -73,8 +77,10 @@ defmodule OaksWeb.Workbench.Writes do
   @taxon_events ~w(w:taxon_place w:taxon_field w:taxon_links w:taxon_content w:taxon_delete)
   @taxon_section_events ~w(w:section_from_content)
 
-  # Material, on a species or taxon page.
+  # Material and observations, on a species or taxon page.
   @material_events ~w(w:set_aside)
+  @observation_events ~w(w:obs_aside w:obs_place w:obs_lookalike w:obs_trait w:obs_tag
+                         w:obs_remove)
 
   # Parts and characters, from a species page's part or character view.
   @vocabulary_events ~w(w:part_name w:part_add w:part_delete w:character_add w:character_label
@@ -93,6 +99,7 @@ defmodule OaksWeb.Workbench.Writes do
             @taxon_events ++
             @taxon_section_events ++
             @material_events ++
+            @observation_events ++
             @vocabulary_events ++ @source_events ++ Map.keys(@create_events)
 
   @doc "Every writing event's name: the only `w:` events handled."
@@ -189,7 +196,8 @@ defmodule OaksWeb.Workbench.Writes do
     cond do
       Map.has_key?(@create_events, event) -> {@create_events[event], nil}
       event in @section_events or section_target?(params) -> section_route(page)
-      event in @material_events -> material_route(page)
+      event in @material_events -> evidence_route(page, {MaterialEditor, :material})
+      event in @observation_events -> evidence_route(page, {ObservationEditor, :observations})
       true -> page_route(page, event)
     end
   end
@@ -198,9 +206,9 @@ defmodule OaksWeb.Workbench.Writes do
   defp section_route(page) when page in [:species, :taxon], do: {Writing, :sections}
   defp section_route(_page), do: nil
 
-  # Only a species page and a taxon page show material.
-  defp material_route(page) when page in [:species, :taxon], do: {MaterialEditor, :material}
-  defp material_route(_page), do: nil
+  # Only a species page and a taxon page show material and observations.
+  defp evidence_route(page, route) when page in [:species, :taxon], do: route
+  defp evidence_route(_page, _route), do: nil
 
   defp page_route(:taxon, event), do: taxon_route(event)
   defp page_route(:species, event), do: species_route(event)

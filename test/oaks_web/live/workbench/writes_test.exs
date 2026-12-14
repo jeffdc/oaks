@@ -10,6 +10,7 @@ defmodule OaksWeb.Workbench.WritesTest do
   import Phoenix.LiveViewTest
   import OaksWeb.WorkbenchWrites
   import Oaks.ClaimsFixtures
+  import Oaks.ObservationsFixtures
   import Oaks.SourcesFixtures
   import Oaks.SpeciesFixtures
   import Oaks.TaxonomyFixtures
@@ -18,6 +19,7 @@ defmodule OaksWeb.Workbench.WritesTest do
   alias Oaks.Accounts.Scope
   alias Oaks.Citations.Citation
   alias Oaks.Claims.{Claim, ClaimValue, ValueTag}
+  alias Oaks.Observations.{Lookalike, Observation, Tag, Trait}
   alias Oaks.Repo
   alias Oaks.Sections.Section
   alias Oaks.Sources.{Source, SpeciesSource}
@@ -50,6 +52,11 @@ defmodule OaksWeb.Workbench.WritesTest do
     "agent_text" => "false",
     "material" => "1",
     "aside" => "true",
+    "observation" => "1",
+    "subject" => "Q. alba",
+    "trait" => "1",
+    "lookalike" => "1",
+    "on" => "",
     "species" => %{"scientific_name" => "renamed", "is_hybrid" => "false"},
     "field" => "author",
     "synonyms" => "a, b",
@@ -188,6 +195,43 @@ defmodule OaksWeb.Workbench.WritesTest do
     assert handlers == []
   end
 
+  test "an observation's writes on its page, forged with no editor's scope, change nothing" do
+    species = species_fixture()
+    other = species_fixture()
+    character = character_fixture()
+    observation = observation_fixture(species_id: species.id)
+    trait = observation_trait_fixture({:character, character.id}, observation)
+    lookalike = observation_lookalike_fixture({:species, other.id}, observation)
+    tag = observation_tag_fixture(observation, "exemplar")
+    page = %{workspace: Oaks.Workbench.species_workspace(species.scientific_name)}
+    id = to_string(observation.id)
+    before = counts()
+
+    for scope <- [nil, %Scope{user: nil}],
+        {event, params} <- [
+          {"w:obs_aside", %{"aside" => "true"}},
+          {"w:obs_place", %{"subject" => "Q. #{other.scientific_name}", "pick" => "true"}},
+          {"w:obs_place", %{"clear" => "true"}},
+          {"w:obs_lookalike", %{"subject" => "Q. #{species.scientific_name}", "pick" => "true"}},
+          {"w:obs_trait", %{"trait" => character.label, "pick" => "true"}},
+          {"w:obs_tag", %{"tag" => "new", "new" => "true"}},
+          {"w:obs_remove", %{"trait" => to_string(trait.id)}},
+          {"w:obs_remove", %{"lookalike" => to_string(lookalike.id)}},
+          {"w:obs_remove", %{"tag" => to_string(tag.id)}}
+        ] do
+      params = Map.put(params, "observation", id)
+      assert {:halt, socket} = forge(event, params, Map.put(page, :current_scope, scope)), event
+      assert socket.assigns.flash["error"] =~ "Log in to edit", event
+    end
+
+    assert counts() == before
+
+    assert %{set_aside: false, species_id: species_id} =
+             Oaks.Observations.get_observation(observation.id)
+
+    assert species_id == species.id
+  end
+
   describe "the keys" do
     setup :register_and_log_in_user
 
@@ -204,7 +248,9 @@ defmodule OaksWeb.Workbench.WritesTest do
             "Open the cite picker",
             "the writing view",
             "pin or unpin the focused item",
-            "Set the focused material aside"
+            "Set the focused material (with its duplicates) or observation aside",
+            "classify the focused observation",
+            "tag field of the focused value or open observation"
           ] do
         assert has_element?(view, "#key-list", does)
       end
@@ -225,7 +271,11 @@ defmodule OaksWeb.Workbench.WritesTest do
           Taxon,
           Part,
           Character,
-          Source
+          Source,
+          Observation,
+          Trait,
+          Lookalike,
+          Tag
         ],
         into: %{},
         do: {schema, Repo.aggregate(schema, :count)}

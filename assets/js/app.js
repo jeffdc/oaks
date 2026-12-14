@@ -273,7 +273,8 @@ const Hooks = {
         return
       }
       if (target.closest?.("input, textarea, select, [contenteditable]")) {
-        if (e.key === "Escape") target.blur()
+        // Back to the observation being classified, so x and Esc act on it.
+        if (e.key === "Escape") { target.blur(); target.closest("[data-observation]")?.focus() }
         return
       }
       const action = this.keys.page[e.key]
@@ -304,11 +305,16 @@ const Hooks = {
         if (claim) { e.preventDefault(); this.pushEvent(action === "check" ? "w:check" : "w:check_source", {claim}) }
       }
       else if (action === "edit") {
-        const first = document.querySelector("#trait-editor [data-editor-first], #section-editor [data-editor-first]")
-        if (first) { e.preventDefault(); first.focus() }
+        // A focused observation opens to be classified; its first field
+        // takes the focus as it appears.
+        const observation = document.activeElement?.closest("[data-observation]")
+        const first = observation
+          ? observation.querySelector("[data-observation-first]") || observation.querySelector("[data-observation-open]")
+          : document.querySelector("#trait-editor [data-editor-first], #section-editor [data-editor-first]")
+        if (first) { e.preventDefault(); first.matches("button") ? first.click() : first.focus() }
       }
       else if (action === "tag") {
-        const input = document.activeElement?.closest("[data-value]")?.querySelector("[data-tag-input]") ||
+        const input = document.activeElement?.closest("[data-value], [data-observation]")?.querySelector("[data-tag-input]") ||
           document.querySelector("#section-editor [data-tag-input]")
         if (input) { e.preventDefault(); input.focus() }
       }
@@ -325,7 +331,7 @@ const Hooks = {
         if (document.getElementById("pinboard") && this.pin(document.activeElement?.closest("[data-pin]")?.dataset.pin)) e.preventDefault()
       }
       else if (action === "set_aside") {
-        const button = document.activeElement?.closest("[data-material]")?.querySelector("[data-set-aside]")
+        const button = document.activeElement?.closest("[data-material], [data-observation]")?.querySelector("[data-set-aside]")
         if (button) { e.preventDefault(); button.click() }
       }
     },
