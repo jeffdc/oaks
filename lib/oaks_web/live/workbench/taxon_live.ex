@@ -36,7 +36,6 @@ defmodule OaksWeb.Workbench.TaxonLive do
     Shell,
     Style,
     TaxonEditor,
-    TraitEditor,
     Writes,
     Writing
   }
@@ -53,9 +52,7 @@ defmodule OaksWeb.Workbench.TaxonLive do
        workspace: nil,
        warning: nil,
        content_editing: false,
-       new_taxon: nil,
-       picker: nil,
-       picker_blurred: nil
+       new_taxon: nil
      )}
   end
 
@@ -80,7 +77,7 @@ defmodule OaksWeb.Workbench.TaxonLive do
      )
      |> Writing.derive()
      |> Shell.find_material(params["m"])
-     |> ObservationAdd.from_params(params["add"])}
+     |> ObservationAdd.open_param(params["open"])}
   end
 
   defp load(socket, path) do
@@ -166,10 +163,6 @@ defmodule OaksWeb.Workbench.TaxonLive do
 
   def handle_event("content_cancel", _params, socket),
     do: {:noreply, assign(socket, content_editing: false, save_error: %{})}
-
-  # The observations' pickers (`TraitEditor.handle_picker/3`).
-  def handle_event("wb:pick_" <> _ = event, params, socket),
-    do: {:noreply, TraitEditor.handle_picker(event, params, socket)}
 
   def handle_event("new_taxon", _params, socket),
     do:
@@ -286,7 +279,7 @@ defmodule OaksWeb.Workbench.TaxonLive do
           <Components.heading title="Observations">
             <:note>{length(@workspace.observations)}</:note>
           </Components.heading>
-          <ObservationAdd.add_field obs_add={@obs_add} save_error={@save_error} picker={@picker} />
+          <ObservationAdd.add_button />
           <ObservationEditor.observation_list
             id="observations"
             items={@workspace.observations}

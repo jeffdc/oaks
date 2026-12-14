@@ -1,7 +1,8 @@
 defmodule OaksWeb.Workbench.Layouts do
   @moduledoc """
   The workbench's layout, set by its live session: the ink top bar,
-  the page, and on every page the palette and the `?` key list. Its root
+  the page, and on every page the palette, the `?` key list and the add
+  observation dialog. Its root
   carries the `WorkbenchKeys` hook and the key table it acts on
   (`OaksWeb.Workbench.Keys`). No site masthead or footer: the workbench is
   Jeff's tool, outside the public design system.
@@ -21,6 +22,9 @@ defmodule OaksWeb.Workbench.Layouts do
   attr :wants_recent, :boolean, default: false, doc: "the page shows the recent list"
   attr :pins_key, :string, default: nil, doc: "where this browser keeps the page's pins"
   attr :material_dialog, :any, default: nil, doc: "a material the palette shows in a dialog"
+  attr :obs_add, :map, default: nil, doc: "the add observation dialog's state, while it is open"
+  attr :save_error, :map, default: %{}
+  attr :picker, :map, default: nil
   attr :top_page, :atom, default: :workbench, doc: "the top bar item the page is under"
 
   def app(assigns) do
@@ -84,6 +88,12 @@ defmodule OaksWeb.Workbench.Layouts do
       <.live_component :if={@palette_open} module={Palette} id="palette" scope={@palette_scope} />
       <.key_list :if={@keys_open} />
       <.material_dialog :if={@material_dialog} material={@material_dialog} />
+      <OaksWeb.Workbench.ObservationAdd.dialog
+        :if={@obs_add}
+        obs_add={@obs_add}
+        save_error={@save_error}
+        picker={@picker}
+      />
     </div>
     """
   end

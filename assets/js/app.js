@@ -284,7 +284,9 @@ const Hooks = {
       }
       if (target.closest?.("input, textarea, select, [contenteditable]")) {
         // Back to the observation being classified, so x and Esc act on it.
-        if (e.key === "Escape") { target.blur(); target.closest("[data-observation]")?.focus() }
+        // Esc in the add dialog closes it, as in the palette.
+        if (e.key === "Escape" && target.closest("#observation-add")) this.pushEvent("wb:escape", {})
+        else if (e.key === "Escape") { target.blur(); target.closest("[data-observation]")?.focus() }
         return
       }
       const action = this.keys.page[e.key]

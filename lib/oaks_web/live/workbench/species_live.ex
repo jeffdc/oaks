@@ -79,8 +79,6 @@ defmodule OaksWeb.Workbench.SpeciesLive do
        editor: nil,
        claim_editor: nil,
        editing_claim: nil,
-       picker: nil,
-       picker_blurred: nil,
        warning: nil,
        record_options: nil,
        properties: nil,
@@ -122,7 +120,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
      )
      |> derive()
      |> Shell.find_material(params["m"])
-     |> ObservationAdd.from_params(params["add"])}
+     |> ObservationAdd.open_param(params["open"])}
   end
 
   # The context panel and the trait editor for the selection, the open
@@ -362,10 +360,6 @@ defmodule OaksWeb.Workbench.SpeciesLive do
 
     {:noreply, socket |> assign(editing_claim: id, confirm: nil) |> derive()}
   end
-
-  # The term and tag pickers' own events (`TraitEditor.handle_picker/3`).
-  def handle_event("wb:pick_" <> _ = event, params, socket),
-    do: {:noreply, TraitEditor.handle_picker(event, params, socket)}
 
   # The `w` key: the writing view, or back to the traits, keeping the
   # selection and the open section.
@@ -1042,11 +1036,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     <h2 class={[Style.title(), "mb-2"]}>
       Observations <span class="font-normal text-ink-3">{length(@context.observations)}</span>
     </h2>
-    <ObservationAdd.add_field
-      obs_add={@obs_add}
-      save_error={@writing.save_error}
-      picker={@writing.picker}
-    />
+    <ObservationAdd.add_button />
     <.observations
       items={@context.observations}
       workspace={@workspace}

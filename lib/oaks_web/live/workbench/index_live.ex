@@ -30,6 +30,7 @@ defmodule OaksWeb.Workbench.IndexLive do
 
   on_mount OaksWeb.Workbench.Shell
   on_mount OaksWeb.Workbench.Writes
+  on_mount OaksWeb.Workbench.ObservationAdd
 
   @recent_max 10
 
