@@ -1,0 +1,255 @@
+{
+  "total_results": 7,
+  "page": 1,
+  "per_page": 30,
+  "results": [
+    {
+      "id": 17,
+      "is_value": false,
+      "multivalued": false,
+      "label": "Alive or Dead",
+      "taxon_ids": [
+        1
+      ],
+      "values": [
+        {
+          "id": 18,
+          "blocking": false,
+          "label": "Alive"
+        },
+        {
+          "id": 19,
+          "blocking": false,
+          "label": "Dead"
+        },
+        {
+          "id": 20,
+          "blocking": false,
+          "label": "Cannot Be Determined"
+        }
+      ]
+    },
+    {
+      "id": 33,
+      "is_value": false,
+      "multivalued": false,
+      "label": "Established",
+      "taxon_ids": [
+        26036,
+        20978
+      ],
+      "values": [
+        {
+          "id": 34,
+          "blocking": false,
+          "label": "Not Established"
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "is_value": false,
+      "multivalued": false,
+      "label": "Life Stage",
+      "taxon_ids": [
+        1
+      ],
+      "values": [
+        {
+          "id": 2,
+          "blocking": false,
+          "label": "Adult"
+        },
+        {
+          "id": 3,
+          "blocking": false,
+          "label": "Teneral"
+        },
+        {
+          "id": 4,
+          "blocking": false,
+          "label": "Pupa"
+        },
+        {
+          "id": 5,
+          "blocking": false,
+          "label": "Nymph"
+        },
+        {
+          "id": 6,
+          "blocking": false,
+          "label": "Larva"
+        },
+        {
+          "id": 7,
+          "blocking": false,
+          "label": "Egg"
+        },
+        {
+          "id": 8,
+          "blocking": false,
+          "label": "Juvenile"
+        },
+        {
+          "id": 16,
+          "blocking": true,
+          "label": "Subimago"
+        }
+      ]
+    },
+    {
+      "id": 36,
+      "is_value": false,
+      "multivalued": true,
+      "label": "Leaves",
+      "taxon_ids": [
+        211194
+      ],
+      "values": [
+        {
+          "id": 37,
+          "blocking": false,
+          "label": "Breaking Leaf Buds"
+        },
+        {
+          "id": 38,
+          "blocking": false,
+          "label": "Green Leaves"
+        },
+        {
+          "id": 39,
+          "blocking": false,
+          "label": "Colored Leaves"
+        },
+        {
+          "id": 40,
+          "blocking": true,
+          "label": "No Live Leaves"
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "is_value": false,
+      "multivalued": true,
+      "label": "Evidence of Presence",
+      "taxon_ids": [
+        48460
+      ],
+      "values": [
+        {
+          "id": 23,
+          "blocking": false,
+          "label": "Feather"
+        },
+        {
+          "id": 24,
+          "blocking": false,
+          "label": "Organism"
+        },
+        {
+          "id": 25,
+          "blocking": false,
+          "label": "Scat"
+        },
+        {
+          "id": 29,
+          "blocking": false,
+          "label": "Gall"
+        },
+        {
+          "id": 26,
+          "blocking": false,
+          "label": "Track"
+        },
+        {
+          "id": 27,
+          "blocking": false,
+          "label": "Bone"
+        },
+        {
+          "id": 28,
+          "blocking": false,
+          "label": "Molt"
+        },
+        {
+          "id": 30,
+          "blocking": false,
+          "label": "Egg"
+        },
+        {
+          "id": 31,
+          "blocking": false,
+          "label": "Hair"
+        },
+        {
+          "id": 32,
+          "blocking": false,
+          "label": "Leafmine"
+        },
+        {
+          "id": 35,
+          "blocking": false,
+          "label": "Construction"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "is_value": false,
+      "multivalued": true,
+      "label": "Flowers and Fruits",
+      "taxon_ids": [
+        47126
+      ],
+      "values": [
+        {
+          "id": 13,
+          "blocking": false,
+          "label": "Flowers"
+        },
+        {
+          "id": 14,
+          "blocking": false,
+          "label": "Fruits or Seeds"
+        },
+        {
+          "id": 15,
+          "blocking": false,
+          "label": "Flower Buds"
+        },
+        {
+          "id": 21,
+          "blocking": true,
+          "label": "No Flowers or Fruits"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "is_value": false,
+      "multivalued": false,
+      "label": "Sex",
+      "taxon_ids": [
+        48460
+      ],
+      "values": [
+        {
+          "id": 10,
+          "blocking": false,
+          "label": "Female"
+        },
+        {
+          "id": 11,
+          "blocking": false,
+          "label": "Male"
+        },
+        {
+          "id": 20,
+          "blocking": false,
+          "label": "Cannot Be Determined"
+        }
+      ]
+    }
+  ]
+}
