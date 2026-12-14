@@ -3,7 +3,7 @@ defmodule Oaks.Observations.Trait do
   What an observation shows: exactly one character or part, each once per
   observation. The character or part is RESTRICT, so neither can be
   deleted while an observation shows it; the trait goes with its
-  observation, and its tags go with it. The character and part are
+  observation. The character and part are
   another context's rows, held as plain ids.
   """
   use Ecto.Schema

@@ -593,8 +593,8 @@ defmodule Oaks.Vocabulary do
 
   @doc """
   What uses a part: its child parts and characters, the material links
-  placing material at it, the observations showing it, and the source
-  text fields the workbench shows at it (`Oaks.Workbench.Fields`), whose
+  placing material at it, the observations showing it or tagged on it,
+  and the source text fields the workbench shows at it (`Oaks.Workbench.Fields`), whose
   places are keys in code.
   """
   @spec part_usage(Part.t()) :: %{
@@ -609,7 +609,7 @@ defmodule Oaks.Vocabulary do
       children: Repo.aggregate(from(p in Part, where: p.parent_id == ^part.id), :count),
       characters: Repo.aggregate(from(c in Character, where: c.part_id == ^part.id), :count),
       material: Materials.count_placed({:part, part.id}),
-      observations: Observations.count_shown({:part, part.id}),
+      observations: Observations.count_using({:part, part.id}),
       fields: Fields.fields_at({:part, part.key})
     }
   end
@@ -617,8 +617,8 @@ defmodule Oaks.Vocabulary do
   @doc """
   What uses a character: the claims filling it (any source's, so the
   citations of and to them too), the material links placing material at
-  it, the observations showing it, and the source text fields the
-  workbench shows at it.
+  it, the observations showing it or tagged on it, and the source text
+  fields the workbench shows at it.
   """
   @spec character_usage(Character.t()) :: %{
           claims: non_neg_integer(),
@@ -630,7 +630,7 @@ defmodule Oaks.Vocabulary do
     %{
       claims: Claims.count_for_character(character.id),
       material: Materials.count_placed({:character, character.id}),
-      observations: Observations.count_shown({:character, character.id}),
+      observations: Observations.count_using({:character, character.id}),
       fields: Fields.fields_at({:character, character.key})
     }
   end

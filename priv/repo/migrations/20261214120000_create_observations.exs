@@ -16,18 +16,17 @@ defmodule Oaks.Repo.Migrations.CreateObservations do
     `materials.inat_observation_id = observations.inat_id`.
   - `observation_traits`: what it shows: exactly one character or part,
     each once per observation. The unique keys are plain column pairs, not
-    a `COALESCE` expression, since exactly one of the two is set (SQLite
+    a `COALESCE` expression: exactly one of the two is set, and SQLite
     treats NULLs as distinct, which is what lets a part's row and a
-    character's row coexist) and since the tags' foreign keys need them as
-    parent keys.
+    character's row coexist.
   - `observation_lookalikes`: the other taxa it looks like: exactly one
-    species or taxon, each once per observation.
-  - `observation_tags`: free tags, on the whole observation or on one
-    trait or part it shows. A scoped tag points at its observation's trait
-    row through a composite foreign key, so it can only name a trait the
-    observation shows, and goes with that trait. Unique over the
-    observation, the tag and its scope, through an expression index on
-    `COALESCE(col, 0)`, since the scope is optional.
+    species or taxon, each once per observation, unique as the traits are.
+    A look-alike is never the observation's own taxon: that is
+    `Oaks.Observations`' check, since a CHECK can't read another row.
+  - `observation_tags`: free tags, on the whole observation or on any one
+    character or part (not both), whether or not the observation shows it.
+    Unique over the observation, the tag and its scope, through an
+    expression index on `COALESCE(col, 0)`, since the scope is optional.
 
   The species, taxa, characters and parts are RESTRICT, so none can be
   deleted while an observation points at it (`Species.delete_changeset/1`,
@@ -150,13 +149,9 @@ defmodule Oaks.Repo.Migrations.CreateObservations do
         observation_id INTEGER NOT NULL REFERENCES observations(id) ON DELETE CASCADE,
         tag TEXT NOT NULL
           CONSTRAINT observation_tags_tag CHECK (length(trim(tag)) > 0),
-        character_id INTEGER,
-        part_id INTEGER,
-        CONSTRAINT observation_tags_scope CHECK (character_id IS NULL OR part_id IS NULL),
-        FOREIGN KEY (observation_id, character_id)
-          REFERENCES observation_traits(observation_id, character_id) ON DELETE CASCADE,
-        FOREIGN KEY (observation_id, part_id)
-          REFERENCES observation_traits(observation_id, part_id) ON DELETE CASCADE
+        character_id INTEGER REFERENCES characters(id) ON DELETE RESTRICT,
+        part_id INTEGER REFERENCES parts(id) ON DELETE RESTRICT,
+        CONSTRAINT observation_tags_scope CHECK (character_id IS NULL OR part_id IS NULL)
     )
     """)
 
@@ -167,6 +162,8 @@ defmodule Oaks.Repo.Migrations.CreateObservations do
     """)
 
     execute("CREATE INDEX idx_observation_tags_tag ON observation_tags(tag)")
+    execute("CREATE INDEX idx_observation_tags_character ON observation_tags(character_id)")
+    execute("CREATE INDEX idx_observation_tags_part ON observation_tags(part_id)")
 
     # The checks below read the new tables, so the DDL must have run: Ecto
     # queues it until a flush.

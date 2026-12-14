@@ -108,14 +108,18 @@ defmodule Oaks.Observations do
   end
 
   @doc """
-  How many observations show a part or a character. Deleting one is
-  refused while any do (`Oaks.Vocabulary.part_usage/1`,
+  How many observations show a part or a character, or carry a tag on it.
+  Deleting one is refused while any do (`Oaks.Vocabulary.part_usage/1`,
   `Oaks.Vocabulary.character_usage/1`).
   """
-  @spec count_shown(trait()) :: non_neg_integer()
-  def count_shown({kind, id}) do
+  @spec count_using(trait()) :: non_neg_integer()
+  def count_using({kind, id}) do
     column = trait_column(kind)
-    Repo.aggregate(from(t in Trait, where: field(t, ^column) == ^id), :count)
+    shown = from(t in Trait, where: field(t, ^column) == ^id, select: t.observation_id)
+    tagged = from(t in Tag, where: field(t, ^column) == ^id, select: t.observation_id)
+
+    from(o in Observation, where: o.id in subquery(shown) or o.id in subquery(tagged))
+    |> Repo.aggregate(:count)
   end
 
   @doc "How many observations there are."
@@ -136,7 +140,8 @@ defmodule Oaks.Observations do
 
   @doc """
   Places an observation at the taxon it is of, a species or a higher
-  taxon, or, given nil, clears its place.
+  taxon, or, given nil, clears its place. A taxon among its look-alikes is
+  refused (`validate_place/1`).
   """
   @spec place(Scope.t() | nil, integer(), subject() | nil) ::
           {:ok, Observation.t()} | {:error, :unauthorized | :not_found | Ecto.Changeset.t()}
@@ -160,7 +165,7 @@ defmodule Oaks.Observations do
   defp update_observation(scope, observation_id, attrs) do
     with :ok <- Scope.require_editor(scope),
          %Observation{} = observation <- get(Observation, observation_id),
-         do: observation |> Observation.changeset(attrs) |> Repo.update()
+         do: observation |> Observation.changeset(attrs) |> validate_place() |> Repo.update()
   end
 
   @doc "Records that an observation shows a character or a part."
@@ -174,18 +179,22 @@ defmodule Oaks.Observations do
     end)
   end
 
-  @doc "Removes a trait from its observation, with the tags on it."
+  @doc "Removes a trait from its observation."
   @spec remove_trait(Scope.t() | nil, integer()) ::
           {:ok, Trait.t()} | {:error, :unauthorized | :not_found | Ecto.Changeset.t()}
   def remove_trait(scope, trait_id), do: remove(scope, Trait, trait_id)
 
-  @doc "Records that an observation looks like a species or a higher taxon."
+  @doc """
+  Records that an observation looks like a species or a higher taxon,
+  other than its own (`validate_lookalike/1`).
+  """
   @spec add_lookalike(Scope.t() | nil, integer(), subject()) ::
           {:ok, Lookalike.t()} | {:error, :unauthorized | :not_found | Ecto.Changeset.t()}
   def add_lookalike(scope, observation_id, {kind, id}) do
     add(scope, observation_id, fn observation ->
       %Lookalike{}
       |> Lookalike.changeset(%{:observation_id => observation.id, subject_column(kind) => id})
+      |> validate_lookalike()
       |> Repo.insert()
     end)
   end
@@ -196,8 +205,8 @@ defmodule Oaks.Observations do
   def remove_lookalike(scope, lookalike_id), do: remove(scope, Lookalike, lookalike_id)
 
   @doc """
-  Tags an observation, on the whole of it or on one trait or part it
-  shows (`on`), normalized as claim value tags are
+  Tags an observation, on the whole of it or on any one character or part
+  (`on`), normalized as claim value tags are
   (`Oaks.ChangesetHelpers.normalize_tag/2`).
   """
   @spec add_tag(Scope.t() | nil, integer(), String.t(), tag_on()) ::
@@ -212,7 +221,6 @@ defmodule Oaks.Observations do
     add(scope, observation_id, fn observation ->
       %Tag{}
       |> Tag.changeset(Map.merge(%{observation_id: observation.id, tag: tag}, scoped))
-      |> validate_shown()
       |> Repo.insert()
     end)
   end
@@ -223,31 +231,57 @@ defmodule Oaks.Observations do
   def remove_tag(scope, tag_id), do: remove(scope, Tag, tag_id)
 
   @doc """
-  Checks that a tag on a trait or part names one its observation shows:
-  the table's composite key holds it, but SQLite reports a failed foreign
-  key without naming it. The import applies it as its prepare hook.
+  Checks that a change to where an observation is placed doesn't put it
+  at one of its own look-alikes: a CHECK can't read another row. The
+  import applies it as its prepare hook.
   """
-  @spec validate_shown(Ecto.Changeset.t()) :: Ecto.Changeset.t()
-  def validate_shown(changeset) do
-    observation_id = Ecto.Changeset.get_field(changeset, :observation_id)
-    column = Enum.find([:character_id, :part_id], &Ecto.Changeset.get_field(changeset, &1))
+  @spec validate_place(Ecto.Changeset.t()) :: Ecto.Changeset.t()
+  def validate_place(changeset) do
+    observation_id = Ecto.Changeset.get_field(changeset, :id)
+    column = Enum.find([:species_id, :taxon_id], &Ecto.Changeset.get_change(changeset, &1))
 
-    if (changeset.valid? and observation_id) && column,
-      do: require_shown(changeset, observation_id, column),
-      else: changeset
+    placed_at = column && Ecto.Changeset.get_change(changeset, column)
+
+    if (changeset.valid? and observation_id) && placed_at &&
+         lookalike?(observation_id, column, placed_at) do
+      Ecto.Changeset.add_error(changeset, column, "is already a look-alike of this observation")
+    else
+      changeset
+    end
   end
 
-  defp require_shown(changeset, observation_id, column) do
+  defp lookalike?(observation_id, column, id) do
+    Repo.exists?(
+      from(l in Lookalike,
+        where: l.observation_id == ^observation_id and field(l, ^column) == ^id
+      )
+    )
+  end
+
+  @doc """
+  Checks that a look-alike isn't its observation's own taxon, the species
+  or taxon it is placed at: a CHECK can't read another row. The import
+  applies it as its prepare hook.
+  """
+  @spec validate_lookalike(Ecto.Changeset.t()) :: Ecto.Changeset.t()
+  def validate_lookalike(changeset) do
+    observation_id = Ecto.Changeset.get_field(changeset, :observation_id)
+
+    case changeset.valid? && observation_id && Repo.get(Observation, observation_id) do
+      %Observation{} = observation ->
+        Enum.reduce([:species_id, :taxon_id], changeset, &refuse_own(&2, &1, observation))
+
+      _none ->
+        changeset
+    end
+  end
+
+  defp refuse_own(changeset, column, observation) do
     id = Ecto.Changeset.get_field(changeset, column)
 
-    shown =
-      Repo.exists?(
-        from(t in Trait, where: t.observation_id == ^observation_id and field(t, ^column) == ^id)
-      )
-
-    if shown,
-      do: changeset,
-      else: Ecto.Changeset.add_error(changeset, column, "isn't shown by this observation")
+    if id && id == Map.fetch!(observation, column),
+      do: Ecto.Changeset.add_error(changeset, column, "is the observation's own taxon"),
+      else: changeset
   end
 
   # A row added to an observation. The tables' keys hold the rest: an

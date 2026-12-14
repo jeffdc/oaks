@@ -5,7 +5,8 @@ defmodule Oaks.Observations.Observation do
 
   It is of at most one taxon, at any rank: a species (a hybrid included) or
   a higher taxon (`species_id` or `taxon_id`, never both); neither until
-  Jeff places it. What it shows, what it looks like and its tags are its
+  Jeff places it; never one of its own look-alikes
+  (`Oaks.Observations.validate_place/1`, since it reads other rows). What it shows, what it looks like and its tags are its
   `traits`, `lookalikes` and `tags`.
 
   Everything else is what iNat gave when it was last fetched

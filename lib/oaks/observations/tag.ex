@@ -1,16 +1,13 @@
 defmodule Oaks.Observations.Tag do
   @moduledoc """
   A free tag on an observation ("exemplar"), on the whole observation or
-  on one trait or part it shows (`character_id` or `part_id`, not both),
-  as a row (D4). Normalized as claim value tags are
+  on any one character or part (`character_id` or `part_id`, not both),
+  whether or not the observation shows it, as a row (D4). Normalized as claim value tags are
   (`Oaks.ChangesetHelpers.normalize_tag/2`): "Exemplar " is "exemplar".
   Unique over its observation, tag and scope (the table's expression index
-  `idx_observation_tags_unique`).
-
-  A scoped tag points at its observation's trait row (a composite foreign
-  key), so it can only name a character or part the observation shows,
-  and goes with that trait; `Oaks.Observations.validate_shown/1` says so
-  first, since SQLite reports a failed foreign key without naming it.
+  `idx_observation_tags_unique`). Its character or part is RESTRICT, so
+  neither can be deleted while a tag is on it. The character and part are
+  another context's rows, held as plain ids.
   """
   use Ecto.Schema
   import Ecto.Changeset
@@ -28,7 +25,8 @@ defmodule Oaks.Observations.Tag do
 
   schema "observation_tags" do
     field :tag, :string
-    # The trait it is on, if any: another context's ids, as plain ids (S1).
+    # What it is on, if not the whole observation: another context's rows,
+    # as plain ids (S1).
     field :character_id, :integer
     field :part_id, :integer
 
@@ -45,6 +43,8 @@ defmodule Oaks.Observations.Tag do
     |> check_constraint(:tag, name: :observation_tags_tag)
     |> check_constraint(:part_id, name: :observation_tags_scope)
     |> foreign_key_constraint(:observation_id)
+    |> foreign_key_constraint(:character_id)
+    |> foreign_key_constraint(:part_id)
     |> unique_constraint(:tag,
       name: :idx_observation_tags_unique,
       message: "is already a tag of this observation"

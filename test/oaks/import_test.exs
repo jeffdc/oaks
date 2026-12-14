@@ -1372,14 +1372,12 @@ defmodule Oaks.ImportTest do
 
       assert [
                %{table: "observation_traits", field: "observation_id"},
-               %{table: "observation_traits", field: "character_id"},
                %{table: "observation_lookalikes", field: "observation_id"},
                %{table: "observation_tags", field: "observation_id"}
              ] =
                errors(%{
                  "observation_traits" => [
-                   %{"$find" => trait, "observation_id" => other.id},
-                   %{"$find" => trait, "character_id" => nil, "part_id" => ctx.part.id}
+                   %{"$find" => trait, "observation_id" => other.id}
                  ],
                  "observation_lookalikes" => [
                    %{"$find" => lookalike, "observation_id" => other.id}
@@ -1390,15 +1388,45 @@ defmodule Oaks.ImportTest do
 
       {report, _} =
         dry_run!(%{
-          "observation_lookalikes" => [%{"$find" => lookalike, "species_id" => ctx.species.id}]
+          "observation_traits" => [%{"$find" => trait, "character_id" => character_fixture().id}],
+          "observation_lookalikes" => [
+            %{"$find" => lookalike, "species_id" => species_fixture().id}
+          ]
         })
 
-      assert [%{action: "update"}] = report.records
+      assert [%{action: "update"}, %{action: "update"}] = report.records
     end
 
-    test "a tag must name a trait its observation shows, once", ctx do
+    test "a look-alike is never the observation's own taxon, nor its place a look-alike",
+         ctx do
+      n = System.unique_integer([:positive])
+      apply!(observations_body(n, ctx))
+      observation = %{"$find" => %{"inat_id" => n}}
+
+      assert [
+               %{
+                 table: "observations",
+                 field: "species_id",
+                 message: "is already a look-alike of this observation"
+               },
+               %{
+                 table: "observation_lookalikes",
+                 field: "species_id",
+                 message: "is the observation's own taxon"
+               }
+             ] =
+               errors(%{
+                 "observations" => [
+                   %{"$find" => %{"inat_id" => n}, "species_id" => ctx.lookalike.id}
+                 ],
+                 "observation_lookalikes" => [
+                   %{"observation_id" => observation, "species_id" => ctx.species.id}
+                 ]
+               })
+    end
+
+    test "a tag is on any character or part, or none, once", ctx do
       observation = observation_fixture()
-      observation_trait_fixture({:part, ctx.part.id}, observation)
 
       body = %{
         "observation_tags" => [
@@ -1419,16 +1447,16 @@ defmodule Oaks.ImportTest do
       }
 
       assert [
-               %{index: 0, field: "character_id", message: "isn't shown by this observation"},
                %{index: 2, field: "tag", message: "is already a tag of this observation"},
                %{index: 3, field: "part_id", message: "can't be set with a character"}
              ] = errors(body)
     end
 
-    test "a character an observation shows can't be deleted", ctx do
+    test "a character an observation shows or is tagged on can't be deleted", ctx do
       observation_trait_fixture({:character, ctx.character.id})
+      observation_tag_fixture(observation_fixture(), "exemplar", {:character, ctx.character.id})
 
-      expected = "#{ctx.character.key} is still used by 1 observation"
+      expected = "#{ctx.character.key} is still used by 2 observations"
 
       assert [%{table: "character_deletes", message: ^expected}] =
                errors(%{"character_deletes" => [%{"character_id" => ctx.character.id}]})

@@ -161,22 +161,22 @@ defmodule Oaks.ObservationsTest do
       end
     end
 
-    test "hold a scoped tag to a trait its observation shows" do
+    test "hold a tag to at most one character or part, and to a real one" do
       observation = observation_fixture()
       character = character_fixture()
 
-      assert_raise Ecto.ConstraintError, fn ->
-        Repo.insert!(%Tag{observation_id: observation.id, tag: "x", character_id: character.id})
+      assert_raise Ecto.ConstraintError, ~r/observation_tags_scope/, fn ->
+        Repo.insert!(%Tag{
+          observation_id: observation.id,
+          tag: "x",
+          character_id: character.id,
+          part_id: character.part_id
+        })
       end
 
-      observation_trait_fixture({:character, character.id}, observation)
-
-      assert %Tag{} =
-               Repo.insert!(%Tag{
-                 observation_id: observation.id,
-                 tag: "x",
-                 character_id: character.id
-               })
+      assert_raise Ecto.ConstraintError, fn ->
+        Repo.insert!(%Tag{observation_id: observation.id, tag: "x", part_id: -1})
+      end
 
       assert_raise Ecto.ConstraintError, ~r/observation_tags_tag/, fn ->
         Repo.insert!(%Tag{observation_id: observation.id, tag: "  "})
@@ -193,7 +193,7 @@ defmodule Oaks.ObservationsTest do
 
       Repo.delete!(observation)
 
-      assert Observations.count_shown({:part, part.id}) == 0
+      assert Observations.count_using({:part, part.id}) == 0
       refute Observations.linked?({:species, species.id})
       refute Repo.exists?(from(t in Tag, where: t.observation_id == ^observation.id))
     end
@@ -327,8 +327,8 @@ defmodule Oaks.ObservationsTest do
                Observations.add_trait(ctx.scope, ctx.observation.id, {:part, character.part_id})
 
       assert {:ok, _} = Observations.remove_trait(ctx.scope, trait.id)
-      assert Observations.count_shown({:character, character.id}) == 0
-      assert Observations.count_shown({:part, character.part_id}) == 1
+      assert Observations.count_using({:character, character.id}) == 0
+      assert Observations.count_using({:part, character.part_id}) == 1
       assert {:error, :not_found} = Observations.remove_trait(ctx.scope, trait.id)
       assert {:error, :not_found} = Observations.add_trait(ctx.scope, -1, {:part, 1})
     end
@@ -346,6 +346,29 @@ defmodule Oaks.ObservationsTest do
 
       assert {:ok, _} = Observations.remove_lookalike(ctx.scope, lookalike.id)
       refute Observations.linked?({:taxon, taxon.id})
+    end
+
+    test "never make the observation's own taxon a look-alike, or the reverse", ctx do
+      species = species_fixture()
+      taxon = taxon_fixture()
+      {:ok, _} = Observations.place(ctx.scope, ctx.observation.id, {:species, species.id})
+
+      assert {:error, changeset} =
+               Observations.add_lookalike(ctx.scope, ctx.observation.id, {:species, species.id})
+
+      assert %{species_id: ["is the observation's own taxon"]} = errors_on(changeset)
+
+      assert {:ok, _} =
+               Observations.add_lookalike(ctx.scope, ctx.observation.id, {:taxon, taxon.id})
+
+      assert {:error, changeset} =
+               Observations.place(ctx.scope, ctx.observation.id, {:taxon, taxon.id})
+
+      assert %{taxon_id: ["is already a look-alike of this observation"]} = errors_on(changeset)
+      assert Observations.get_observation(ctx.observation.id).species_id == species.id
+
+      # Setting it aside or back doesn't trip the check.
+      assert {:ok, _} = Observations.set_aside(ctx.scope, ctx.observation.id, true)
     end
 
     test "tag the whole observation, normalized, each tag once", ctx do
@@ -368,19 +391,10 @@ defmodule Oaks.ObservationsTest do
       assert Observations.get_observation(ctx.observation.id).tags == []
     end
 
-    test "tag a trait the observation shows, and lose the tag with the trait", ctx do
+    test "tag any character or part, shown or not, and keep the tag with the trait gone",
+         ctx do
       character = character_fixture()
-
-      assert {:error, changeset} =
-               Observations.add_tag(
-                 ctx.scope,
-                 ctx.observation.id,
-                 "exemplar",
-                 {:character, character.id}
-               )
-
-      assert %{character_id: ["isn't shown by this observation"]} = errors_on(changeset)
-
+      part = part_fixture()
       trait = observation_trait_fixture({:character, character.id}, ctx.observation)
 
       assert {:ok, %Tag{character_id: character_id}} =
@@ -393,12 +407,21 @@ defmodule Oaks.ObservationsTest do
 
       assert character_id == character.id
 
+      assert {:ok, %Tag{part_id: part_id}} =
+               Observations.add_tag(ctx.scope, ctx.observation.id, "exemplar", {:part, part.id})
+
+      assert part_id == part.id
+
       # The same tag on the whole observation is another tag.
       assert {:ok, _} = Observations.add_tag(ctx.scope, ctx.observation.id, "exemplar")
 
-      assert {:ok, _} = Observations.remove_trait(ctx.scope, trait.id)
+      assert {:error, changeset} =
+               Observations.add_tag(ctx.scope, ctx.observation.id, "Exemplar", {:part, part.id})
 
-      assert [%Tag{character_id: nil}] = Observations.get_observation(ctx.observation.id).tags
+      assert %{tag: ["is already a tag of this observation"]} = errors_on(changeset)
+
+      assert {:ok, _} = Observations.remove_trait(ctx.scope, trait.id)
+      assert length(Observations.get_observation(ctx.observation.id).tags) == 3
     end
   end
 
@@ -433,15 +456,18 @@ defmodule Oaks.ObservationsTest do
       assert %{observations: false} = Taxonomy.taxon_usage(taxon_fixture(level: "section"))
     end
 
-    test "a part or character an observation shows can't be deleted" do
+    test "a part or character an observation shows or is tagged on can't be deleted" do
       scope = editor_scope_fixture()
       character = character_fixture()
       part = part_fixture()
-      observation_trait_fixture({:character, character.id})
+      observation_tag_fixture(observation_fixture(), "exemplar", {:character, character.id})
       observation_trait_fixture({:part, part.id})
-      observation_trait_fixture({:part, part.id})
+      both = observation_fixture()
+      observation_trait_fixture({:part, part.id}, both)
+      observation_tag_fixture(both, "exemplar", {:part, part.id})
 
       assert %{observations: 1} = Vocabulary.character_usage(character)
+      # Counted once each, the observation both showing and tagged on it too.
       assert %{observations: 2} = Vocabulary.part_usage(part)
 
       assert {:error, {:in_use, %{observations: 1}}} =

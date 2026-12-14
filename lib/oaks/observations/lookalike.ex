@@ -1,7 +1,8 @@
 defmodule Oaks.Observations.Lookalike do
   @moduledoc """
   Another taxon an observation looks like: exactly one species or higher
-  taxon, each once per observation. The species or taxon is RESTRICT, so
+  taxon, each once per observation, and never the one it is placed at
+  (`Oaks.Observations.validate_lookalike/1`, since it reads another row). The species or taxon is RESTRICT, so
   neither can be deleted while an observation looks like it; the
   look-alike goes with its observation. The species and taxon are other
   contexts' rows, held as plain ids.

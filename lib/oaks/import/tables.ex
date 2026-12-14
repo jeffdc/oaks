@@ -209,16 +209,14 @@ defmodule Oaks.Import.Tables do
         changeset: &Observation.changeset/2,
         refs: %{species_id: "species", taxon_id: "taxa"},
         immutable_on_update: [:inat_id],
-        prepare: nil
+        prepare: fn changeset, _action -> Observations.validate_place(changeset) end
       },
-      # A trait is its character or part: one shown by mistake is removed
-      # in the workbench, which takes its tags with it.
       %{
         name: "observation_traits",
         schema: Trait,
         changeset: &Trait.changeset/2,
         refs: %{observation_id: "observations", character_id: "characters", part_id: "parts"},
-        immutable_on_update: [:observation_id, :character_id, :part_id],
+        immutable_on_update: [:observation_id],
         prepare: nil
       },
       %{
@@ -227,7 +225,7 @@ defmodule Oaks.Import.Tables do
         changeset: &Lookalike.changeset/2,
         refs: %{observation_id: "observations", species_id: "species", taxon_id: "taxa"},
         immutable_on_update: [:observation_id],
-        prepare: nil
+        prepare: fn changeset, _action -> Observations.validate_lookalike(changeset) end
       },
       %{
         name: "observation_tags",
@@ -235,7 +233,7 @@ defmodule Oaks.Import.Tables do
         changeset: &Tag.changeset/2,
         refs: %{observation_id: "observations", character_id: "characters", part_id: "parts"},
         immutable_on_update: [:observation_id],
-        prepare: fn changeset, _action -> Observations.validate_shown(changeset) end
+        prepare: nil
       },
       %{
         name: "sections",
