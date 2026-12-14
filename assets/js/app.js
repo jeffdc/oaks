@@ -228,8 +228,12 @@ const Hooks = {
         const el = document.getElementById(id)
         if (!el) return
         el.closest("details")?.setAttribute("open", "")
-        el.focus()
-        el.scrollIntoView({block: "nearest"})
+        el.focus({preventScroll: true})
+        // A field of an observation brings the whole observation into view,
+        // from its head; anything else, just itself.
+        const observation = el.closest("[data-observation]")
+        if (observation) observation.scrollIntoView({block: "start"})
+        else el.scrollIntoView({block: "nearest"})
       }))
     },
     updated() { this.remember() },
@@ -494,8 +498,15 @@ const Hooks = {
         if (id === this.input.id) this.input.value = ""
       })
     },
+    // Keeps the chosen option in view by scrolling the list alone: scrolling
+    // the page too would pull it away from what was just brought into view.
     updated() {
-      this.el.querySelector("[role=option][aria-selected=true]")?.scrollIntoView({block: "nearest"})
+      const option = this.el.querySelector("[role=option][aria-selected=true]")
+      const list = option?.closest("[role=listbox]")
+      if (!list) return
+      const o = option.getBoundingClientRect(), l = list.getBoundingClientRect()
+      if (o.top < l.top) list.scrollTop -= l.top - o.top
+      else if (o.bottom > l.bottom) list.scrollTop += o.bottom - l.bottom
     }
   },
   SearchSync: {
