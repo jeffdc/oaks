@@ -38,12 +38,13 @@ iNaturalist observations as Jeff's research evidence in the workbench: each one 
   - **Fetch** (`Oaks.INaturalist`): one parser and one rate limit, two entry points: observations by number, in batches, and a paged search (taxon, user, quality grade, updated since) that walks by observation number past iNat's 10,000-result cap.
   - **Build:** what was fetched, against what is stored, as an import body: observations created or updated, only the comments not yet stored, set-aside observations skipped but for their new comments.
   - **Apply:** the import, run in the app, dry run first.
-- An Oban job runs fetch, build and apply over a list of observation numbers. The backfill is that job over every observation number Jeff's material holds; a daily sync is that job on a schedule, with a search for what changed since the last run.
-- A workbench sync screen starts a run, shows its dry-run report and applies it.
+- An Oban job runs fetch, build and apply over a list of observation numbers: adding by URL runs it for one, and a daily sync will run it on a schedule, with a search for what changed since the last run.
+- iNat is fetched once per load, never again to apply it: the bodies built from one fetch are what is dry-run and applied.
 
 ### The backfill
 
-- Runs in production after the release ships, from the sync screen.
+- A mix task runs the fetch and the build once, locally, against a fresh copy of production, and writes the import bodies to files (several, under the import's 8 MB limit). Jeff reads their dry-run report there; after the release ships, the same files go to production's import endpoint, dry run then apply. Production never fetches, and nothing else changes the data in between.
+- Over every observation number Jeff's material holds.
 - Every observation starts not set aside; comments already set aside stay so.
 - An observation's taxon is the one its comments' "about" links name, when they name exactly one; else iNat's, matched; else none, flagged for Jeff to place.
 
@@ -62,7 +63,7 @@ One release, built on the `observations` integration branch in this order:
 4. **The tables and their context:** observations, their taxon, traits, look-alikes and tags; the import learns them.
 5. **The build and the job.**
 6. **The workbench:** observations on species and taxon pages, adding by URL with the taxon chosen, setting aside, traits, look-alikes and tags.
-7. **The sync screen.**
+7. **The backfill task.**
 
 Then the domain doc and the architecture's context table describe observations.
 
