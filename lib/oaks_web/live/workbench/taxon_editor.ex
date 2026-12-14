@@ -190,7 +190,8 @@ defmodule OaksWeb.Workbench.TaxonEditor do
   end
 
   # "3 species and 1 child taxon still use it", "Material in the workbench
-  # still uses it", "Material and sections in the workbench still use it".
+  # still uses it", "Material, observations and sections in the workbench
+  # still use it".
   defp usage_text(usage) do
     text = usage |> usage_items() |> Enum.join(" and ")
     String.upcase(String.first(text)) <> String.slice(text, 1..-1//1) <> " " <> still_use(usage)
@@ -207,17 +208,29 @@ defmodule OaksWeb.Workbench.TaxonEditor do
     )
   end
 
-  defp workbench_usage(%{material: true, sections: true}),
-    do: "material and sections in the workbench"
+  @workbench_uses [material: "material", observations: "observations", sections: "sections"]
 
-  defp workbench_usage(%{material: true}), do: "material in the workbench"
-  defp workbench_usage(%{sections: true}), do: "sections in the workbench"
-  defp workbench_usage(_usage), do: false
+  defp workbench_usage(usage) do
+    case for({key, noun} <- @workbench_uses, usage[key], do: noun) do
+      [] ->
+        false
 
-  defp still_use(%{species: species, children: children, sections: sections} = usage) do
+      [one] ->
+        one <> " in the workbench"
+
+      many ->
+        Enum.join(Enum.drop(many, -1), ", ") <> " and " <> List.last(many) <> " in the workbench"
+    end
+  end
+
+  # Singular only for one species, one child taxon or material alone.
+  defp still_use(%{species: species, children: children} = usage) do
     case usage_items(usage) do
-      [_one] when species + children <= 1 and not sections -> "still uses it"
-      _items -> "still use it"
+      [_one] when species + children <= 1 and not usage.sections and not usage.observations ->
+        "still uses it"
+
+      _items ->
+        "still use it"
     end
   end
 

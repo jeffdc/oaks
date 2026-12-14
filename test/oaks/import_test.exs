@@ -5,6 +5,7 @@ defmodule Oaks.ImportTest do
 
   import Oaks.ClaimsFixtures
   import Oaks.MaterialsFixtures
+  import Oaks.ObservationsFixtures
   import Oaks.SourcesFixtures
   import Oaks.SpeciesFixtures
   import Oaks.TaxonomyFixtures
@@ -16,6 +17,7 @@ defmodule Oaks.ImportTest do
   alias Oaks.Import.AppliedImport
   alias Oaks.Materials
   alias Oaks.Materials.{Link, Material}
+  alias Oaks.Observations
   alias Oaks.Repo
   alias Oaks.Sections
   alias Oaks.Sections.Section
@@ -1230,6 +1232,234 @@ defmodule Oaks.ImportTest do
                %{index: 1, field: "part_id", message: "can't be set with a character"},
                %{index: 3, field: "material_id", message: "already has this link"}
              ] = errors(body)
+    end
+  end
+
+  describe "observations" do
+    setup do
+      %{
+        species: species_fixture(),
+        lookalike: species_fixture(),
+        section: taxon_fixture(level: "section"),
+        character: character_fixture(),
+        part: part_fixture()
+      }
+    end
+
+    defp observations_body(n, ctx) do
+      observation = %{"$ref" => "o:#{n}"}
+
+      %{
+        "import_id" => "observations-#{n}",
+        "observations" => [
+          %{
+            "$ref" => "o:#{n}",
+            "inat_id" => n,
+            "species_id" => %{"$find" => %{"scientific_name" => ctx.species.scientific_name}},
+            "observed_on" => "2025-06-14",
+            "latitude" => 39.1,
+            "longitude" => -86.5,
+            "positional_accuracy" => 12,
+            "obscured" => false,
+            "place_guess" => "Monroe Lake, IN",
+            "observer_login" => "jeffdc",
+            "quality_grade" => "research",
+            "inat_taxon_id" => 54_779,
+            "inat_taxon_name" => "Quercus prinoides",
+            "photos" => [
+              %{
+                "inat_id" => 101,
+                "url" => "https://static.inaturalist.org/photos/101/medium.jpg",
+                "license_code" => "cc-by"
+              }
+            ],
+            "annotations" => [%{"attribute" => "Leaves", "value" => "Green Leaves"}],
+            "fetched_at" => "2026-12-01T10:00:00Z"
+          }
+        ],
+        "observation_traits" => [
+          %{"observation_id" => observation, "character_id" => ctx.character.id},
+          %{"observation_id" => observation, "part_id" => %{"$find" => %{"key" => ctx.part.key}}}
+        ],
+        "observation_lookalikes" => [
+          %{"observation_id" => observation, "species_id" => ctx.lookalike.id},
+          %{
+            "observation_id" => observation,
+            "taxon_id" => %{"$find" => %{"level" => "section", "name" => ctx.section.name}}
+          }
+        ],
+        "observation_tags" => [
+          %{"observation_id" => observation, "tag" => " Exemplar "},
+          %{"observation_id" => observation, "tag" => "exemplar", "part_id" => ctx.part.id}
+        ]
+      }
+    end
+
+    test "observations and their traits, look-alikes and tags create together", ctx do
+      n = System.unique_integer([:positive])
+      body = observations_body(n, ctx)
+
+      {report, _digest} = dry_run!(body)
+
+      assert report.summary == %{
+               "observations" => %{create: 1, update: 0, unchanged: 0},
+               "observation_traits" => %{create: 2, update: 0, unchanged: 0},
+               "observation_lookalikes" => %{create: 2, update: 0, unchanged: 0},
+               "observation_tags" => %{create: 2, update: 0, unchanged: 0}
+             }
+
+      refute Observations.get_by_inat_id(n)
+
+      apply!(body)
+
+      observation = Observations.get_by_inat_id(n)
+      assert observation.species_id == ctx.species.id
+      assert observation.observed_on == ~D[2025-06-14]
+      assert observation.fetched_at == ~U[2026-12-01 10:00:00Z]
+      assert [%{inat_id: 101, license_code: "cc-by"}] = observation.photos
+      assert [%{attribute: "Leaves"}] = observation.annotations
+      assert length(observation.traits) == 2
+      assert Observations.linked?({:taxon, ctx.section.id})
+
+      assert MapSet.new(observation.tags, &{&1.tag, &1.part_id}) ==
+               MapSet.new([{"exemplar", nil}, {"exemplar", ctx.part.id}])
+    end
+
+    test "an observation's iNat number can't change; other fields update by $find", ctx do
+      n = System.unique_integer([:positive])
+      apply!(observations_body(n, ctx))
+
+      assert [%{table: "observations", field: "inat_id"}] =
+               errors(%{
+                 "observations" => [%{"$find" => %{"inat_id" => n}, "inat_id" => n + 1}]
+               })
+
+      {report, _} =
+        dry_run!(%{
+          "observations" => [%{"$find" => %{"inat_id" => n}, "quality_grade" => "casual"}]
+        })
+
+      # Observations aren't private: an update shows what it changes from.
+      assert [%{changes: %{"quality_grade" => %{"from" => "research", "to" => "casual"}}}] =
+               report.records
+    end
+
+    test "a trait, look-alike or tag is found by all its columns and keeps its observation",
+         ctx do
+      n = System.unique_integer([:positive])
+      apply!(observations_body(n, ctx))
+      other = observation_fixture()
+      observation = %{"$find" => %{"inat_id" => n}}
+
+      trait = %{
+        "observation_id" => observation,
+        "character_id" => ctx.character.id,
+        "part_id" => nil
+      }
+
+      lookalike = %{
+        "observation_id" => observation,
+        "species_id" => ctx.lookalike.id,
+        "taxon_id" => nil
+      }
+
+      tag = %{
+        "observation_id" => observation,
+        "tag" => "exemplar",
+        "character_id" => nil,
+        "part_id" => ctx.part.id
+      }
+
+      assert [
+               %{table: "observation_traits", field: "observation_id"},
+               %{table: "observation_lookalikes", field: "observation_id"},
+               %{table: "observation_tags", field: "observation_id"}
+             ] =
+               errors(%{
+                 "observation_traits" => [
+                   %{"$find" => trait, "observation_id" => other.id}
+                 ],
+                 "observation_lookalikes" => [
+                   %{"$find" => lookalike, "observation_id" => other.id}
+                 ],
+                 "observation_tags" => [%{"$find" => tag, "observation_id" => other.id}]
+               })
+               |> Enum.uniq_by(&{&1.table, &1.index})
+
+      {report, _} =
+        dry_run!(%{
+          "observation_traits" => [%{"$find" => trait, "character_id" => character_fixture().id}],
+          "observation_lookalikes" => [
+            %{"$find" => lookalike, "species_id" => species_fixture().id}
+          ]
+        })
+
+      assert [%{action: "update"}, %{action: "update"}] = report.records
+    end
+
+    test "a look-alike is never the observation's own taxon, nor its place a look-alike",
+         ctx do
+      n = System.unique_integer([:positive])
+      apply!(observations_body(n, ctx))
+      observation = %{"$find" => %{"inat_id" => n}}
+
+      assert [
+               %{
+                 table: "observations",
+                 field: "species_id",
+                 message: "is already a look-alike of this observation"
+               },
+               %{
+                 table: "observation_lookalikes",
+                 field: "species_id",
+                 message: "is the observation's own taxon"
+               }
+             ] =
+               errors(%{
+                 "observations" => [
+                   %{"$find" => %{"inat_id" => n}, "species_id" => ctx.lookalike.id}
+                 ],
+                 "observation_lookalikes" => [
+                   %{"observation_id" => observation, "species_id" => ctx.species.id}
+                 ]
+               })
+    end
+
+    test "a tag is on any character or part, or none, once", ctx do
+      observation = observation_fixture()
+
+      body = %{
+        "observation_tags" => [
+          %{
+            "observation_id" => observation.id,
+            "tag" => "exemplar",
+            "character_id" => ctx.character.id
+          },
+          %{"observation_id" => observation.id, "tag" => "Exemplar", "part_id" => ctx.part.id},
+          %{"observation_id" => observation.id, "tag" => "exemplar", "part_id" => ctx.part.id},
+          %{
+            "observation_id" => observation.id,
+            "tag" => "x",
+            "character_id" => ctx.character.id,
+            "part_id" => ctx.part.id
+          }
+        ]
+      }
+
+      assert [
+               %{index: 2, field: "tag", message: "is already a tag of this observation"},
+               %{index: 3, field: "part_id", message: "can't be set with a character"}
+             ] = errors(body)
+    end
+
+    test "a character an observation shows or is tagged on can't be deleted", ctx do
+      observation_trait_fixture({:character, ctx.character.id})
+      observation_tag_fixture(observation_fixture(), "exemplar", {:character, ctx.character.id})
+
+      expected = "#{ctx.character.key} is still used by 2 observations"
+
+      assert [%{table: "character_deletes", message: ^expected}] =
+               errors(%{"character_deletes" => [%{"character_id" => ctx.character.id}]})
     end
   end
 
