@@ -24,6 +24,9 @@ flowchart LR
   OC -.->|cite| Obs[iNat observation]
   Material -->|linked to| Species
   Material -->|linked to| Taxon
+  Observation -->|of| Species
+  Observation -->|of| Taxon
+  Material -.->|written on| Observation
 ```
 
 ## Taxa and species
@@ -93,6 +96,10 @@ A higher taxon has one kind, its **overview**. A section records how it came in,
 **Triage:** new material waits to be triaged; material Jeff never looked at is unreviewed; the rest is triaged. An item can be set aside, and duplicates are grouped under an original.
 
 **A link** says what an item is about, mentions or compares: one species or higher taxon, optionally narrowed to a character or a part. An item can have many links.
+
+## Observations
+
+**An observation** is one oak on iNaturalist, one individual, kept once in the workbench with what iNat says of it (when and where, its photos, iNat's taxon and Jeff's ID, its annotations) and Jeff's comments on it, which are material. It is of one taxon, at any rank, which Jeff chooses, iNat's by default; it can show traits or parts, look like other taxa, and carry tags, on the whole observation or on a trait or part. Jeff sets one aside when it isn't useful, and its comments go with it. Observations of anything but an oak aren't kept. Like material, observations show only in the workbench for now.
 
 ## What the public site shows
 

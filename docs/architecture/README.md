@@ -27,7 +27,7 @@ flowchart LR
 - **One machine, one database.** One release on one Fly machine; SQLite on its volume is the system of record. The in-memory rate limiters and Oban's SQLite engine assume the single machine.
 - **Boot** (`docker-entrypoint.sh`): restore the database from Litestream if the volume has none; if migrations are pending, copy the database aside on the volume and run `Oaks.Release.migrate/0`; then start the server under `litestream replicate -exec`.
 - **Supervision** (`Oaks.Application`, one-for-one): telemetry, the Repo, PubSub, Oban, a Task supervisor, the rate limiter, the analytics rollup scheduler, then the endpoint.
-- **Background work.** Oban, in the app's own database, runs the durable photo work: imports from iNaturalist, cleanup of removed photos' files and CDN paths, and a recovery job for unfinished work. Outside Oban, a GenServer rolls page views up into daily tables, and page views are inserted fire-and-forget on the Task supervisor.
+- **Background work.** Oban, in the app's own database, runs the durable photo work: imports from iNaturalist, cleanup of removed photos' files and CDN paths, and a recovery job for unfinished work; and loading observations from iNaturalist, for the daily sync to come. Outside Oban, a GenServer rolls page views up into daily tables, and page views are inserted fire-and-forget on the Task supervisor.
 - **PubSub** carries live updates: a species' photo changes to its open pages, a workbench write to the other tabs on the same page, and logout to the session's sockets.
 
 ## Code structure
@@ -47,6 +47,7 @@ A Phoenix monolith: business logic in `lib/oaks/` as contexts, the web layer in 
 | `Oaks.Sections` | Oak Compendium's prose about a species or taxon, one section per kind, the kinds fixed in code | `sections` |
 | `Oaks.Citations` | What Oak Compendium's conclusions and sections cite: a claim, material or a passage of it, or an iNat observation | `citations` |
 | `Oaks.Materials` | Jeff's private material, immutable, and what each item is about or mentions | `materials`, `material_links` |
+| `Oaks.Observations` | iNat observations of oaks as Jeff's evidence: the taxon each is of, the traits it shows, its look-alikes and tags, set aside or not; and loading them from iNat by import | `observations`, `observation_traits`, `observation_lookalikes`, `observation_tags` |
 | `Oaks.Articles` | Articles and guides, and their tags | `articles`, `article_tags` |
 | `Oaks.Images` | Species photos from iNaturalist: import, captions, order, removal and cleanup | `images`, `image_import_attempts`, `image_cleanups` |
 | `Oaks.Import` | The bulk import behind the private API: dry run, then apply in one transaction | `applied_imports`, and the unused `import_metadata` |
