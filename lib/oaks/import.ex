@@ -19,7 +19,8 @@ defmodule Oaks.Import do
   another (`term_merges`), which cleans up near-duplicate terms, and a term
   no claim value or narrower term uses (with its term mappings), a
   character or a property nothing uses (`term_deletes`, `character_deletes`,
-  `property_deletes`), for restructuring the vocabulary.
+  `property_deletes`), for restructuring the vocabulary, and a material no
+  claim or section cites (`material_deletes`), with its links.
   """
 
   require Logger

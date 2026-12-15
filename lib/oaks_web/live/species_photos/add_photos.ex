@@ -466,9 +466,14 @@ defmodule OaksWeb.SpeciesPhotos.AddPhotos do
 
   defp parse_id(_text), do: []
 
-  defp fetch_error(:invalid_input), do: "Enter an iNaturalist observation's address or number."
-  defp fetch_error(:not_found), do: "iNaturalist has no observation with that number."
-  defp fetch_error(_reason), do: "Couldn't reach iNaturalist. Try again."
+  @doc """
+  Why an observation couldn't be fetched (`Oaks.INaturalist.fetch_observation/2`'s
+  error), in words for under its field.
+  """
+  @spec fetch_error(term()) :: String.t()
+  def fetch_error(:invalid_input), do: "Enter an iNaturalist observation's address or number."
+  def fetch_error(:not_found), do: "iNaturalist has no observation with that number."
+  def fetch_error(_reason), do: "Couldn't reach iNaturalist. Try again."
 
   defp refusal(:permission_required), do: "Needs the creator's permission."
   defp refusal(:missing_attribution), do: "iNaturalist names no observer to credit."

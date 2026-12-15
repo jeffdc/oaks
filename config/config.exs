@@ -78,15 +78,27 @@ config :oaks, :images,
   cdn_url: "https://images.oakcompendium.org",
   distribution_id: "E1GM6FGGDJPT7E"
 
+# Jeff's iNaturalist login: a load picks his comments, identification
+# remarks and current ID out of each observation it fetches by it. His time
+# zone: the dates his words were written on are his local ones. iNat's
+# taxon id for Quercus: the backfill keeps only observations of oaks.
+config :oaks, Oaks.Observations,
+  inat_login: "jeffdc",
+  time_zone: "America/New_York",
+  inat_oak_taxon_id: 47_851
+
+# Time zones from tz's bundled IANA data, never downloaded at runtime.
+config :elixir, :time_zone_database, Tz.TimeZoneDatabase
+
 # Durable background work in the app's SQLite database: species photo
-# imports and storage cleanup (Oaks.Images). Imports stop at 5 minutes
-# (Oaks.Images.ImportWorker), so Lifeline only rescues runs a restart
-# orphaned; the recovery sweep re-enqueues any unfinished work at boot and
-# every 15 minutes.
+# imports and storage cleanup (Oaks.Images), and loads of iNat observations
+# (Oaks.Observations.LoadWorker). Both stop well within 10 minutes, so
+# Lifeline only rescues runs a restart orphaned; the recovery sweep
+# re-enqueues any unfinished photo work at boot and every 15 minutes.
 config :oaks, Oban,
   engine: Oban.Engines.Lite,
   repo: Oaks.Repo,
-  queues: [images: 2],
+  queues: [images: 2, observations: 1],
   pruner: [max_age: 7 * 24 * 60 * 60],
   lifeline: [rescue_after: {10, :minutes}],
   cron: [

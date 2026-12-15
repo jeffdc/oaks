@@ -96,6 +96,27 @@ defmodule Oaks.ChangesetHelpers do
     end)
   end
 
+  @doc """
+  Checks a pair of fields of which at most one may be set (a species or a
+  taxon, a character or a part): both set is the error `both` on `field`.
+  With `none:`, one of them is required, and neither set is that error on
+  `field`.
+  """
+  @spec validate_one_of(Ecto.Changeset.t(), atom(), atom(), keyword(String.t())) ::
+          Ecto.Changeset.t()
+  def validate_one_of(changeset, field, other, messages) do
+    case {get_field(changeset, field), get_field(changeset, other)} do
+      {nil, nil} ->
+        if none = messages[:none], do: add_error(changeset, field, none), else: changeset
+
+      {set, set_too} when not is_nil(set) and not is_nil(set_too) ->
+        add_error(changeset, field, Keyword.fetch!(messages, :both))
+
+      _one ->
+        changeset
+    end
+  end
+
   @tag_length 40
 
   @doc """

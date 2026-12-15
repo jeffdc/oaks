@@ -9,7 +9,7 @@ defmodule Oaks.Workbench do
       source rows' descriptions, sources' claims about it, Jeff's material
       on it, and the vocabulary as the navigator's outline.
     * `taxon_workspace/1`: a higher taxon, its member taxa and species, and
-      its material.
+      its material and observations.
     * `sources/0`: every source and what uses it, for the sources page.
     * `context/2`: what the context panel shows for a selection.
     * `filter_material/2`: the material panels' filters.
@@ -18,8 +18,9 @@ defmodule Oaks.Workbench do
       sections and theirs, again after a write.
 
   The writing view's read models (the sections list, the fact sheet and
-  the pinboard) are `Oaks.Workbench.Writing`'s, and the trait editor's
-  `Oaks.Workbench.Traits`'.
+  the pinboard) are `Oaks.Workbench.Writing`'s, the trait editor's
+  `Oaks.Workbench.Traits`', and the observations'
+  `Oaks.Workbench.ObservationItems`'.
 
   Sources' descriptions are read in place from `species_sources`, each
   field shown whole and verbatim where `Oaks.Workbench.Fields` places it.
@@ -39,6 +40,7 @@ defmodule Oaks.Workbench do
   alias Oaks.Like
   alias Oaks.Materials
   alias Oaks.Materials.Material
+  alias Oaks.Observations
   alias Oaks.Sections
   alias Oaks.Sections.Kinds
   alias Oaks.Sources
@@ -48,7 +50,7 @@ defmodule Oaks.Workbench do
   alias Oaks.Taxonomy
   alias Oaks.Taxonomy.Taxon
   alias Oaks.Vocabulary
-  alias Oaks.Workbench.Fields
+  alias Oaks.Workbench.{Fields, ObservationItems}
 
   @typedoc "A source on the sources page, with how many species rows, claims and sections it has."
   @type source_row :: %{
@@ -91,16 +93,20 @@ defmodule Oaks.Workbench do
 
   @typedoc """
   A material as a workspace shows it: the material, its role on the
-  workspace's species or taxon (about over compares over mentions), where
-  its about links place it (parts and characters, by key), and the
-  duplicates folded under it. An original stands for its duplicates: its
-  role and places are the strongest and all of theirs.
+  workspace's species or taxon (about over compares over mentions; nil for
+  a comment on an observation that isn't linked to it), where its about
+  links place it (parts and characters, by key), the duplicates folded
+  under it, and whether the observation it comments on is set aside
+  (`observation_aside`), which hides it with the set-aside material
+  without changing its own marks. An original stands for its duplicates:
+  its role and places are the strongest and all of theirs.
   """
   @type material_item :: %{
           material: Material.t(),
-          role: String.t(),
+          role: String.t() | nil,
           places: [Fields.place()],
-          duplicates: [Material.t()]
+          duplicates: [Material.t()],
+          observation_aside: boolean()
         }
 
   @typedoc """
@@ -146,7 +152,7 @@ defmodule Oaks.Workbench do
   """
   @type material_filter :: %{role: String.t(), show: String.t(), keyword: String.t()}
 
-  @entries ~w(names text range notes material hybrids)
+  @entries ~w(names text range notes material observations hybrids)
 
   @no_material %{about: 0, new: 0, set_aside: 0, unreviewed: 0}
   @no_claims %{here: [], others: []}
@@ -165,9 +171,10 @@ defmodule Oaks.Workbench do
   (`mine`: Oak Compendium describes it, his own sources make claims about
   it, or material is about it); and every higher taxon in tree order, with its path below the
   genus (as `taxon_workspace/1` takes it), its depth, its species count,
-  its section count and its material counts.
+  its section count and its material counts; and how many observations
+  are placed nowhere yet (`unplaced`).
   """
-  @spec index() :: %{species: [map()], taxa: [map()]}
+  @spec index() :: %{species: [map()], taxa: [map()], unplaced: non_neg_integer()}
   def index do
     counts = Sources.count_descriptions_by_species()
     mine = Sources.species_ids_described_by("oak_compendium")
@@ -207,7 +214,7 @@ defmodule Oaks.Workbench do
         })
       end)
 
-    %{species: species, taxa: taxa}
+    %{species: species, taxa: taxa, unplaced: Observations.count_unplaced()}
   end
 
   # Every taxon in tree order, with its path below the genus and its depth.
@@ -215,6 +222,31 @@ defmodule Oaks.Workbench do
     Enum.map(Taxonomy.list_taxa_with_ancestors(), fn %{taxon: taxon, ancestors: ancestors} ->
       %{taxon: taxon, path: taxon_path(ancestors ++ [taxon]), depth: length(ancestors)}
     end)
+  end
+
+  @doc """
+  Every species, by name, then every higher taxon in tree order, the genus
+  first, as what an observation can be of or look like
+  (`Oaks.Workbench.ObservationItems.subject_ref/0`s).
+  """
+  @spec subjects() :: [ObservationItems.subject_ref()]
+  def subjects do
+    species =
+      for sp <- Species.list_all_species() do
+        %{subject: {:species, sp.id}, name: sp.scientific_name, level: "species", path: nil}
+      end
+
+    taxa =
+      for row <- taxa_rows() do
+        %{
+          subject: {:taxon, row.taxon.id},
+          name: row.taxon.name,
+          level: row.taxon.level,
+          path: row.path
+        }
+      end
+
+    species ++ taxa
   end
 
   @doc "A taxon's path below the genus, as `taxon_workspace/1` takes it."
@@ -234,7 +266,8 @@ defmodule Oaks.Workbench do
   switched to Oak Compendium, and the source), its descriptions, sources' claims about it
   (`claim_item/0`s) and how many are unchecked, by source id, the traits
   outline with each row's marker, Jeff's material on it
-  (`material_item/0`s) and the outline rows it is placed at or under, its
+  (`material_item/0`s) and the outline rows it is placed at or under, the
+  observations placed at it (`Oaks.Workbench.ObservationItems`), its
   hybrids, its photo count, and Oak Compendium's sections on it with their
   citations (`subject` is what they are about).
   """
@@ -244,10 +277,6 @@ defmodule Oaks.Workbench do
       tree = Vocabulary.tree()
       outline = outline(tree)
       claims = claim_items(Claims.list_for_species(species.id), species, tree)
-
-      material =
-        material_items(Materials.list_for_species(species.id), {:species, species.id}, tree)
-
       sections = Sections.list_for({:species, species.id})
 
       %{
@@ -257,11 +286,10 @@ defmodule Oaks.Workbench do
         tree: tree,
         outline: outline,
         unchecked: Claims.count_unchecked(species.id),
-        material: material,
-        material_places: material_places(material, outline),
         sections: sections,
         section_citations: section_citations(sections)
       }
+      |> Map.merge(evidence({:species, species.id}, tree, outline, false))
       |> Map.merge(record(species))
       |> then(&Map.put(&1, :markers, markers(outline, &1.descriptions, claims)))
     end
@@ -294,11 +322,17 @@ defmodule Oaks.Workbench do
   (`:sections`), or the species record and its sources' text, with the
   markers the text sets, or a taxon's record with its path, ancestors,
   member taxa and species, after a rename or a move, or the sources and
-  their counts (`:record`; nil when the species or taxon is gone). Everything else, the material above all,
-  stays as loaded. A species' workspace loads whole again after a part or
+  their counts (`:record`; nil when the species or taxon is gone), or a
+  species' or taxon's material, with the places it is at, and its
+  observations, with the comments on them (`:material` or
+  `:observations`: setting either aside hides or shows the other).
+  Everything else stays as loaded. A species' workspace loads whole again after a part or
   character changes (`:vocabulary`).
   """
-  @spec reload(map(), :claims | :sections | :record | :vocabulary) :: map() | nil
+  @spec reload(
+          map(),
+          :claims | :sections | :record | :vocabulary | :material | :observations
+        ) :: map() | nil
   # Every species page shows the whole vocabulary, in its outline, its
   # claims' and material's places and its markers: the workspace loads
   # anew.
@@ -306,6 +340,10 @@ defmodule Oaks.Workbench do
     with %SpeciesSchema{scientific_name: name} <- Species.get_species(id),
          do: species_workspace(name)
   end
+
+  def reload(%{subject: subject, tree: tree, outline: outline} = workspace, changed)
+      when changed in [:material, :observations],
+      do: Map.merge(workspace, evidence(subject, tree, outline, workspace[:path] == []))
 
   def reload(%{subject: subject} = workspace, :sections) do
     sections = Sections.list_for(subject)
@@ -662,6 +700,12 @@ defmodule Oaks.Workbench do
   counts the species' other material, one click away. The material entry
   has all of it; anything else has none, and `rest` counts it all.
 
+  And Jeff's observations of the species
+  (`Oaks.Workbench.ObservationItems.item/0`s): for a character, those that
+  show it or carry a tag on it; for a part, those that show or are tagged
+  on it or anything under it. The observations entry has all of them;
+  anything else has none.
+
   An unknown key gives `%{selection: nil, ...}`, as nothing selected.
   """
   @spec context(map(), selection()) :: %{
@@ -669,7 +713,8 @@ defmodule Oaks.Workbench do
           row: outline_row() | nil,
           descriptions: [description()],
           claims: %{here: [character_claims()], others: [character_claims()]},
-          material: %{here: [material_item()], above: [material_item()], rest: non_neg_integer()}
+          material: %{here: [material_item()], above: [material_item()], rest: non_neg_integer()},
+          observations: [ObservationItems.item()]
         }
   def context(workspace, {type, key} = selection) when type in [:part, :character] do
     case Enum.find(workspace.outline, &(&1.type == type and &1.key == key)) do
@@ -682,7 +727,8 @@ defmodule Oaks.Workbench do
           row: row,
           descriptions: shown_at(workspace, row),
           claims: claims_at(workspace, row),
-          material: material_at(workspace, row)
+          material: material_at(workspace, row),
+          observations: observations_at(workspace, row)
         }
     end
   end
@@ -700,7 +746,8 @@ defmodule Oaks.Workbench do
       row: nil,
       descriptions: descriptions,
       claims: @no_claims,
-      material: material
+      material: material,
+      observations: if(entry == "observations", do: workspace.observations, else: [])
     }
   end
 
@@ -710,7 +757,8 @@ defmodule Oaks.Workbench do
       row: nil,
       descriptions: [],
       claims: @no_claims,
-      material: %{here: [], above: [], rest: length(workspace.material)}
+      material: %{here: [], above: [], rest: length(workspace.material)},
+      observations: []
     }
   end
 
@@ -729,6 +777,19 @@ defmodule Oaks.Workbench do
     end)
   end
 
+  # The observations that show a row or are tagged on it, or, for a part,
+  # on anything under it.
+  defp observations_at(workspace, row) do
+    places =
+      if row.type == :part,
+        do: MapSet.put(placed_under(workspace.outline, row.item), {:part, row.key}),
+        else: MapSet.new([{row.type, row.key}])
+
+    Enum.filter(workspace.observations, fn item ->
+      Enum.any?(item.shows ++ item.tags, &MapSet.member?(places, &1.place))
+    end)
+  end
+
   # The places of the parts and characters under `part`.
   defp placed_under(outline, part) do
     for row <- outline, row.item != part, part in row.chain, into: MapSet.new() do
@@ -736,12 +797,47 @@ defmodule Oaks.Workbench do
     end
   end
 
-  # -- Material --
+  # -- Material and observations --
 
-  # A species' or taxon's material as items: each with its role there and
-  # its about links' places, duplicates folded under their original when
-  # it is here too.
-  defp material_items(materials, subject, tree) do
+  # A species' or taxon's material and observations, which `reload/2`
+  # reloads together: an observation set aside hides its comments among
+  # the material. A taxon's material has no navigator to place it in. The
+  # genus' page also lists the observations placed nowhere yet
+  # (`unplaced?`), for Jeff to place.
+  defp evidence(subject, tree, outline, unplaced?) do
+    {materials, observations} =
+      case subject do
+        {:species, id} -> {Materials.list_for_species(id), Observations.list_for_species(id)}
+        {:taxon, id} -> {Materials.list_for_taxon(id), Observations.list_for_taxon(id)}
+      end
+
+    material = materials |> material_items(subject, tree) |> ObservationItems.mark_aside()
+
+    unplaced = if unplaced?, do: Observations.list_unplaced(), else: []
+
+    %{
+      material: material,
+      observations: ObservationItems.items(observations, subject, tree, outline),
+      unplaced: ObservationItems.items(unplaced, subject, tree, outline)
+    }
+    |> Map.merge(
+      case subject do
+        {:species, _id} -> %{material_places: material_places(material, outline)}
+        {:taxon, _id} -> %{}
+      end
+    )
+  end
+
+  @doc """
+  Materials as a species' or taxon's workspace shows them
+  (`material_item/0`s): each with its role there (nil when it isn't
+  linked there, as a comment on an observation may not be) and its about
+  links' places, keyed through `tree`, duplicates folded under their
+  original when it is among them too.
+  """
+  @spec material_items([Material.t()], ObservationItems.subject(), [Vocabulary.tree_node()]) ::
+          [material_item()]
+  def material_items(materials, subject, tree) do
     keys = vocabulary_keys(tree)
 
     items =
@@ -750,10 +846,11 @@ defmodule Oaks.Workbench do
 
         %{
           material: m,
-          role: Enum.min_by(Enum.map(links, & &1.role), &role_rank/1, fn -> "mentions" end),
+          role: Enum.min_by(Enum.map(links, & &1.role), &role_rank/1, fn -> nil end),
           places:
             for(l <- links, l.role == "about", place = place(l, keys), uniq: true, do: place),
-          duplicates: []
+          duplicates: [],
+          observation_aside: false
         }
       end)
 
@@ -776,7 +873,11 @@ defmodule Oaks.Workbench do
 
     %{
       item
-      | role: group |> Enum.map(& &1.role) |> Enum.min_by(&role_rank/1),
+      | role:
+          group
+          |> Enum.map(& &1.role)
+          |> Enum.reject(&is_nil/1)
+          |> Enum.min_by(&role_rank/1, fn -> nil end),
         places: group |> Enum.flat_map(& &1.places) |> Enum.uniq(),
         duplicates: Enum.map(dups, & &1.material)
     }
@@ -853,7 +954,7 @@ defmodule Oaks.Workbench do
   matches when its text or a duplicate's contains every word,
   case-insensitively, or when the keyword is its key or a duplicate's. An
   item shows when it or any of its duplicates is never reviewed or set
-  aside.
+  aside, or as set aside when its observation is.
   """
   @spec filter_material([material_item()], material_filter()) :: [material_item()]
   def filter_material(items, filter) do
@@ -861,17 +962,23 @@ defmodule Oaks.Workbench do
 
     Enum.filter(items, fn item ->
       role?(item, filter.role) and
-        Enum.any?([item.material | item.duplicates], &show?(&1, filter.show)) and
+        (Enum.any?([item.material | item.duplicates], &show?(&1, filter.show)) or
+           (filter.show == "set_aside" and item.observation_aside)) and
         keyword?(item, words)
     end)
   end
 
   @doc """
   Whether an item belongs with the set-aside material: it and every
-  duplicate folded under it are set aside.
+  duplicate folded under it are set aside (`own_set_aside?/1`), or the
+  observation it comments on is.
   """
   @spec set_aside?(material_item()) :: boolean()
-  def set_aside?(item), do: Enum.all?([item.material | item.duplicates], & &1.set_aside)
+  def set_aside?(item), do: item.observation_aside or own_set_aside?(item)
+
+  @doc "Whether an item and every duplicate folded under it are set aside, by their own marks."
+  @spec own_set_aside?(material_item()) :: boolean()
+  def own_set_aside?(item), do: Enum.all?([item.material | item.duplicates], & &1.set_aside)
 
   defp role?(_item, "all"), do: true
   defp role?(%{role: "mentions"}, role), do: role == "mentions"
@@ -897,23 +1004,29 @@ defmodule Oaks.Workbench do
   (`[]` for the genus), or nil for a path that names no taxon: the taxon,
   the taxa above it (the genus first), its child taxa with their species
   counts, the species placed directly in it, the material linked to it
-  (`material_item/0`s; not its species' material, which is on theirs), and
-  Oak Compendium's sections on it with their citations.
+  (`material_item/0`s; not its species' material, which is on theirs), the
+  observations placed at it (and, for the genus, those placed nowhere yet,
+  `unplaced`), with the vocabulary as an outline (`tree`, `outline`) for
+  what they show, and Oak Compendium's sections on it with their
+  citations.
   """
   @spec taxon_workspace([String.t()]) :: map() | nil
   def taxon_workspace(path) do
     with {:ok, taxa} <- Taxonomy.resolve_path(path),
          %Taxon{} = genus <- Taxonomy.get_genus() do
       [taxon | above] = Enum.reverse([genus | taxa])
-      materials = Materials.list_for_taxon(taxon.id)
       sections = Sections.list_for({:taxon, taxon.id})
+      tree = Vocabulary.tree()
+      outline = outline(tree)
 
       %{
         subject: {:taxon, taxon.id},
-        material: material_items(materials, {:taxon, taxon.id}, Vocabulary.tree()),
+        tree: tree,
+        outline: outline,
         sections: sections,
         section_citations: section_citations(sections)
       }
+      |> Map.merge(evidence({:taxon, taxon.id}, tree, outline, path == []))
       |> Map.merge(taxon_record(taxon, Enum.reverse(above), path))
     else
       _ -> nil

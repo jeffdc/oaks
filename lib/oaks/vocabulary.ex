@@ -24,6 +24,7 @@ defmodule Oaks.Vocabulary do
   alias Oaks.Claims
   alias Oaks.Like
   alias Oaks.Materials
+  alias Oaks.Observations
   alias Oaks.Repo
   alias Oaks.Vocabulary.{Character, Part, Property, Term, TermMapping}
   alias Oaks.Workbench.Fields
@@ -592,13 +593,15 @@ defmodule Oaks.Vocabulary do
 
   @doc """
   What uses a part: its child parts and characters, the material links
-  placing material at it, and the source text fields the workbench shows
-  at it (`Oaks.Workbench.Fields`), whose places are keys in code.
+  placing material at it, the observations showing it or tagged on it,
+  and the source text fields the workbench shows at it (`Oaks.Workbench.Fields`), whose
+  places are keys in code.
   """
   @spec part_usage(Part.t()) :: %{
           children: non_neg_integer(),
           characters: non_neg_integer(),
           material: non_neg_integer(),
+          observations: non_neg_integer(),
           fields: [atom()]
         }
   def part_usage(%Part{} = part) do
@@ -606,6 +609,7 @@ defmodule Oaks.Vocabulary do
       children: Repo.aggregate(from(p in Part, where: p.parent_id == ^part.id), :count),
       characters: Repo.aggregate(from(c in Character, where: c.part_id == ^part.id), :count),
       material: Materials.count_placed({:part, part.id}),
+      observations: Observations.count_using({:part, part.id}),
       fields: Fields.fields_at({:part, part.key})
     }
   end
@@ -613,17 +617,20 @@ defmodule Oaks.Vocabulary do
   @doc """
   What uses a character: the claims filling it (any source's, so the
   citations of and to them too), the material links placing material at
-  it, and the source text fields the workbench shows at it.
+  it, the observations showing it or tagged on it, and the source text
+  fields the workbench shows at it.
   """
   @spec character_usage(Character.t()) :: %{
           claims: non_neg_integer(),
           material: non_neg_integer(),
+          observations: non_neg_integer(),
           fields: [atom()]
         }
   def character_usage(%Character{} = character) do
     %{
       claims: Claims.count_for_character(character.id),
       material: Materials.count_placed({:character, character.id}),
+      observations: Observations.count_using({:character, character.id}),
       fields: Fields.fields_at({:character, character.key})
     }
   end
@@ -669,7 +676,8 @@ defmodule Oaks.Vocabulary do
     {:claim_values, "claim value", "claim values"},
     {:term_mappings, "term mapping", "term mappings"},
     {:narrower, "narrower term", "narrower terms"},
-    {:material, "material link", "material links"}
+    {:material, "material link", "material links"},
+    {:observations, "observation", "observations"}
   ]
 
   @doc """

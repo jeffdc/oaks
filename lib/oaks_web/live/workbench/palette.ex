@@ -1,7 +1,10 @@
 defmodule OaksWeb.Workbench.Palette do
   @moduledoc """
-  The palette: one query across go to (taxa, species, the scoped species'
-  parts and characters, and sources, each opening on the sources page), Oak
+  The palette: one query across an iNat observation (its URL or number:
+  go to it when stored, else add it in the add dialog over this page,
+  without leaving it; "add observation" opens the dialog on its field), go to (taxa,
+  species, the scoped species' parts and characters, and sources, each
+  opening on the sources page), Oak
   Compendium's sections (each opens in its writing view), sources say (claims'
   values as written and description fields), Jeff's material and commands (the
   scoped species' external references), each group showing its first 8 and its
@@ -19,10 +22,12 @@ defmodule OaksWeb.Workbench.Palette do
   use OaksWeb, :live_component
 
   alias Oaks.Like
+  alias Oaks.Observations
   alias Oaks.Sources
   alias Oaks.Workbench
+  alias Oaks.Workbench.ObservationItems
   alias OaksWeb.Workbench, as: Paths
-  alias OaksWeb.Workbench.{Components, Style}
+  alias OaksWeb.Workbench.{Components, ObservationEditor, Style}
 
   @impl true
   def mount(socket),
@@ -71,9 +76,11 @@ defmodule OaksWeb.Workbench.Palette do
   defp search(socket, query) do
     result = Workbench.lookup(query, socket.assigns.scope)
     commands = commands(result.scope, result.words)
+    observation = observation(query)
 
     groups =
       [
+        {"Observation", observation, length(observation)},
         {"Go to", Enum.map(result.go_to.items, &with_to/1), result.go_to.total},
         {"Sections", Enum.map(result.sections.items, &with_to/1), result.sections.total},
         {"Sources say", Enum.map(result.sources_say.items, &with_to/1), result.sources_say.total},
@@ -136,6 +143,50 @@ defmodule OaksWeb.Workbench.Palette do
 
   defp with_to(%{type: :material} = item),
     do: Map.put(item, :to, Paths.material_path(item.home, item.material.external_key || ""))
+
+  # An iNat observation's URL or number: go to it when stored, else add it
+  # (the add dialog, over this page); words of "add observation" open the
+  # dialog on its field.
+  defp observation(query) do
+    query = String.trim(query)
+
+    case Workbench.observation_id(query) do
+      nil ->
+        if add_words?(query),
+          do: [%{type: :observation, action: :add, inat_id: nil, to: nil}],
+          else: []
+
+      n ->
+        case Observations.get_by_inat_id(n) do
+          nil ->
+            [%{type: :observation, action: :add, inat_id: n, to: nil}]
+
+          stored ->
+            ref = ObservationItems.refs()[ObservationItems.placed_at(stored)]
+
+            [
+              %{
+                type: :observation,
+                action: :go,
+                inat_id: n,
+                ref: ref,
+                to: Paths.observations_path(ref, n)
+              }
+            ]
+        end
+    end
+  end
+
+  # Every word begins "add" or "observation", and one begins the latter.
+  defp add_words?(query) do
+    words = query |> String.downcase() |> String.split()
+
+    words != [] and Enum.any?(words, &String.starts_with?("observations", &1)) and
+      Enum.all?(
+        words,
+        &(String.starts_with?("add", &1) or String.starts_with?("observations", &1))
+      )
+  end
 
   defp commands({:species, species}, words) do
     for reference <- Paths.references(species, Sources.list_species_sources(species.id)),
@@ -249,6 +300,26 @@ defmodule OaksWeb.Workbench.Palette do
 
   attr :item, :map, required: true
   attr :words, :list, required: true
+
+  defp label(%{item: %{type: :observation, action: :go}} = assigns) do
+    ~H"""
+    Go to iNat {@item.inat_id}
+    <span class="text-ink-3">
+      ·
+      <%= if @item.ref do %>
+        placed at <ObservationEditor.subject_name ref={@item.ref} />
+      <% else %>
+        not placed yet
+      <% end %>
+    </span>
+    """
+  end
+
+  defp label(%{item: %{type: :observation}} = assigns) do
+    ~H"""
+    {if @item.inat_id, do: "Add iNat #{@item.inat_id}", else: "Add observation…"}
+    """
+  end
 
   defp label(%{item: %{type: :taxon}} = assigns) do
     ~H"""

@@ -465,6 +465,31 @@ defmodule OaksWeb.WorkbenchLiveTest do
       assert has_element?(view, ~s|#navigator a[href$="e=material"]|, "5")
     end
 
+    test "an item is set aside with its duplicates, and back", ctx do
+      {:ok, view, _html} =
+        live(ctx.conn, Workbench.species_path(ctx.species.scientific_name, {:entry, "material"}))
+
+      view |> element(item(ctx.glossy) <> " [data-set-aside]", "set aside") |> render_click()
+
+      assert has_element?(view, "#material-all-set-aside " <> item(ctx.glossy), "restore")
+      assert Oaks.Materials.get_material(ctx.glossy.id).set_aside_by == "jeff"
+      assert Oaks.Materials.get_material(ctx.copy.id).set_aside
+
+      view |> element(item(ctx.glossy) <> " [data-set-aside]", "restore") |> render_click()
+
+      refute has_element?(view, "#material-all-set-aside " <> item(ctx.glossy))
+      refute Oaks.Materials.get_material(ctx.copy.id).set_aside
+    end
+
+    test "a taxon's material is set aside from its page", ctx do
+      {:ok, view, _html} =
+        live(ctx.conn, Workbench.taxon_path([ctx.tree.subgenus.name, ctx.tree.section.name]))
+
+      view |> element(item(ctx.on_section) <> " [data-set-aside]") |> render_click()
+
+      assert has_element?(view, "#material-all-set-aside " <> item(ctx.on_section), "restore")
+    end
+
     test "the filters: never reviewed, set aside, role and keywords", ctx do
       {:ok, view, _html} =
         live(ctx.conn, Workbench.species_path(ctx.species.scientific_name, {:entry, "material"}))

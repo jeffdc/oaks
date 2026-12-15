@@ -221,6 +221,20 @@ const Hooks = {
       this.remember()
       if (this.el.hasAttribute("data-wants-recent")) this.pushEvent("wb:recent", {names: this.recent()})
       if (this.el.dataset.pins) this.pushEvent("wb:pins", {refs: this.pins()})
+      // An observation the page opens for Jeff (one he pasted that is
+      // already stored): shown, though it is in a folded group, and focused.
+      // After the patch, which keeps the focus where it was (the field).
+      this.handleEvent("wb:focus", ({id}) => setTimeout(() => {
+        const el = document.getElementById(id)
+        if (!el) return
+        el.closest("details")?.setAttribute("open", "")
+        el.focus({preventScroll: true})
+        // A field of an observation brings the whole observation into view,
+        // from its head; anything else, just itself.
+        const observation = el.closest("[data-observation]")
+        if (observation) observation.scrollIntoView({block: "start"})
+        else el.scrollIntoView({block: "nearest"})
+      }))
     },
     updated() { this.remember() },
     recent() {
@@ -273,7 +287,10 @@ const Hooks = {
         return
       }
       if (target.closest?.("input, textarea, select, [contenteditable]")) {
-        if (e.key === "Escape") target.blur()
+        // Back to the observation being classified, so x and Esc act on it.
+        // Esc in the add dialog closes it, as in the palette.
+        if (e.key === "Escape" && target.closest("#observation-add")) this.pushEvent("wb:escape", {})
+        else if (e.key === "Escape") { target.blur(); target.closest("[data-observation]")?.focus() }
         return
       }
       const action = this.keys.page[e.key]
@@ -304,11 +321,16 @@ const Hooks = {
         if (claim) { e.preventDefault(); this.pushEvent(action === "check" ? "w:check" : "w:check_source", {claim}) }
       }
       else if (action === "edit") {
-        const first = document.querySelector("#trait-editor [data-editor-first], #section-editor [data-editor-first]")
-        if (first) { e.preventDefault(); first.focus() }
+        // A focused observation opens to be classified; its first field
+        // takes the focus as it appears.
+        const observation = document.activeElement?.closest("[data-observation]")
+        const first = observation
+          ? observation.querySelector("[data-observation-first]") || observation.querySelector("[data-observation-open]")
+          : document.querySelector("#trait-editor [data-editor-first], #section-editor [data-editor-first]")
+        if (first) { e.preventDefault(); first.matches("button") ? first.click() : first.focus() }
       }
       else if (action === "tag") {
-        const input = document.activeElement?.closest("[data-value]")?.querySelector("[data-tag-input]") ||
+        const input = document.activeElement?.closest("[data-value], [data-observation]")?.querySelector("[data-tag-input]") ||
           document.querySelector("#section-editor [data-tag-input]")
         if (input) { e.preventDefault(); input.focus() }
       }
@@ -323,6 +345,15 @@ const Hooks = {
       }
       else if (action === "pin") {
         if (document.getElementById("pinboard") && this.pin(document.activeElement?.closest("[data-pin]")?.dataset.pin)) e.preventDefault()
+      }
+      else if (action === "choice") {
+        const scope = document.activeElement?.closest("[data-observation]") || document.getElementById("observation-add")
+        const button = scope?.querySelector(`[data-choice="${e.key}"]`)
+        if (button) { e.preventDefault(); button.click() }
+      }
+      else if (action === "set_aside") {
+        const button = document.activeElement?.closest("[data-material], [data-observation]")?.querySelector("[data-set-aside]")
+        if (button) { e.preventDefault(); button.click() }
       }
     },
     // Types `text` at the caret the section's text had when the picker
@@ -467,8 +498,15 @@ const Hooks = {
         if (id === this.input.id) this.input.value = ""
       })
     },
+    // Keeps the chosen option in view by scrolling the list alone: scrolling
+    // the page too would pull it away from what was just brought into view.
     updated() {
-      this.el.querySelector("[role=option][aria-selected=true]")?.scrollIntoView({block: "nearest"})
+      const option = this.el.querySelector("[role=option][aria-selected=true]")
+      const list = option?.closest("[role=listbox]")
+      if (!list) return
+      const o = option.getBoundingClientRect(), l = list.getBoundingClientRect()
+      if (o.top < l.top) list.scrollTop -= l.top - o.top
+      else if (o.bottom > l.bottom) list.scrollTop += o.bottom - l.bottom
     }
   },
   SearchSync: {

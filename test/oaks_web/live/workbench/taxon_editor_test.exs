@@ -7,6 +7,7 @@ defmodule OaksWeb.Workbench.TaxonEditorTest do
 
   import Phoenix.LiveViewTest
   import Oaks.MaterialsFixtures
+  import Oaks.ObservationsFixtures
   import Oaks.SectionsFixtures
   import Oaks.SourcesFixtures
   import Oaks.SpeciesFixtures
@@ -291,7 +292,9 @@ defmodule OaksWeb.Workbench.TaxonEditorTest do
 
       for {fixture, words} <- [
             {&section_fixture/1, "Sections in the workbench still use it"},
-            {&material_link_fixture/1, "Material and sections in the workbench still use it"}
+            {&material_link_fixture/1, "Material and sections in the workbench still use it"},
+            {&observation_fixture/1,
+             "Material, observations and sections in the workbench still use it"}
           ] do
         fixture.(taxon_id: ctx.subsection.id)
         {:ok, view, _html} = open(conn, ctx.path)

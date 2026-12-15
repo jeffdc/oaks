@@ -17,7 +17,9 @@ defmodule Oaks.Application do
       # Task supervisor for fire-and-forget background work (analytics inserts, etc.)
       {Task.Supervisor, name: Oaks.TaskSupervisor},
       # Login attempt counters
-      {Oaks.RateLimit, clean_period: :timer.minutes(10)}
+      {Oaks.RateLimit, clean_period: :timer.minutes(10)},
+      # Paces requests to iNaturalist's API
+      Oaks.INaturalist.Pacer
     ]
 
     # Daily analytics rollup + raw page view pruning (off in tests)

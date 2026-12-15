@@ -21,6 +21,7 @@ defmodule Oaks.Species do
   alias Oaks.Like
   alias Oaks.Links
   alias Oaks.Materials
+  alias Oaks.Observations
   alias Oaks.Repo
   alias Oaks.Sections
   alias Oaks.Sources
@@ -814,10 +815,11 @@ defmodule Oaks.Species do
 
   @doc """
   Returns the changeset for deleting a species: a species a hybrid names as
-  a parent, that Jeff's material is linked to, or that claims or sections
-  are about, can't be deleted, and the changeset says so instead of the
-  database raising. Deleting is for mistakes; material, claims and
-  sections are never lost to it.
+  a parent, that Jeff's material is linked to, that observations are of or
+  look like, or that claims or sections are about, can't be deleted, and
+  the changeset says so instead of the database raising. Deleting is for
+  mistakes; material, observations, claims and sections are never lost to
+  it.
   """
   @spec delete_changeset(Species.t()) :: Ecto.Changeset.t()
   def delete_changeset(%Species{} = species) do
@@ -825,6 +827,7 @@ defmodule Oaks.Species do
     |> Ecto.Changeset.change()
     |> refuse_parent(references_to(species))
     |> refuse_material(Materials.linked?({:species, species.id}))
+    |> refuse_observations(Observations.linked?({:species, species.id}))
     |> refuse_claims(Claims.about_species?(species.id))
     |> refuse_sections(Sections.about?({:species, species.id}))
   end
@@ -840,6 +843,16 @@ defmodule Oaks.Species do
 
   defp refuse_material(changeset, true),
     do: Ecto.Changeset.add_error(changeset, :base, "has material linked to it in the workbench")
+
+  defp refuse_observations(changeset, false), do: changeset
+
+  defp refuse_observations(changeset, true),
+    do:
+      Ecto.Changeset.add_error(
+        changeset,
+        :base,
+        "has observations of it or like it in the workbench"
+      )
 
   defp refuse_claims(changeset, false), do: changeset
 
@@ -857,8 +870,9 @@ defmodule Oaks.Species do
   Species_sources records are deleted via ON DELETE CASCADE in the database.
   Its photos are removed by `Oaks.Images.delete_species_images/2` in the same
   transaction, which records their files for cleanup after it commits.
-  A species a hybrid names as a parent, with material linked to it, or
-  with claims or sections about it, is refused (see `delete_changeset/1`).
+  A species a hybrid names as a parent, with material linked to it,
+  observations of it or like it, or claims or sections about it, is
+  refused (see `delete_changeset/1`).
 
   Returns `{:ok, species}` on success, `{:error, changeset}` on failure.
   """

@@ -10,13 +10,14 @@ Known bugs and ideas that belong to no plan. When one is picked up it moves into
 
 The plans, in order:
 
-1. [Taxonomy](plans/taxonomy.md): species and higher taxa as one tree linked to iNaturalist.
-2. [Taxon pages](plans/taxon-pages.md): the public taxon pages from the prototypes, on real data.
-3. [The ID tool](plans/id-tool.md): the trait filter, the hybrid helper and ID mode.
-4. [Ranges and maps](plans/ranges-and-maps.md): range claims per place, then the map.
-5. [Comparisons and the inbox](plans/comparisons-and-inbox.md): the workbench's comparisons, inbox, open questions and problems list.
-6. [Search](plans/search.md): after Taxon pages.
-7. [Source extraction](plans/source-extraction.md): ongoing, source by source, beside the rest.
+1. [Observations](plans/observations.md): iNat observations as Jeff's evidence in the workbench, and the loading a daily sync reuses.
+2. [Taxonomy](plans/taxonomy.md): species and higher taxa as one tree linked to iNaturalist.
+3. [Taxon pages](plans/taxon-pages.md): the public taxon pages from the prototypes, on real data.
+4. [The ID tool](plans/id-tool.md): the trait filter, the hybrid helper and ID mode.
+5. [Ranges and maps](plans/ranges-and-maps.md): range claims per place, then the map.
+6. [Comparisons and the inbox](plans/comparisons-and-inbox.md): the workbench's comparisons, inbox, open questions and problems list.
+7. [Search](plans/search.md): after Taxon pages.
+8. [Source extraction](plans/source-extraction.md): ongoing, source by source, beside the rest.
 
 ## Bugs
 
@@ -29,6 +30,7 @@ The plans, in order:
 
 ## Ideas
 
+- **The workbench palette on the public site.** When Jeff is logged in, the palette (`s`) should open from any page of the site, not only the workbench's, so he can look something up or add an observation from wherever he is.
 - **Passkeys for editor login.** WebAuthn passkeys (for example the `wax_` library) alongside password and TOTP: phishing-resistant and quicker on a phone. Discussed and deferred when the login was built.
 - **Oak disease tolerance by species.** From someone who consults on oaks: which species struggle with which diseases. Red oaks in their area struggle with bacterial leaf scorch, but willow oak is much more tolerant, like the white oaks; *Q. lyrata* is reportedly highly tolerant of oak wilt. There is a good deal of misinformation about oak diseases, which often leads people to avoid planting oaks.
 - **The USDA Oak Field Guide as a data source.** Find it (likely plants.usda.gov or fs.usda.gov), assess its species coverage, morphology and range data, decide whether it complements or duplicates Oaks of the World, and judge whether it can be scraped. `scrapers/usda_symbols.py` (USDA PLANTS symbols) already exists but points at a database that was deleted.

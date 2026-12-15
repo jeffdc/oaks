@@ -10,6 +10,7 @@ defmodule Oaks.EditorScopeTest do
   import Oaks.CitationsFixtures
   import Oaks.ClaimsFixtures
   import Oaks.MaterialsFixtures
+  import Oaks.ObservationsFixtures
   import Oaks.SectionsFixtures
   import Oaks.SourcesFixtures
   import Oaks.SpeciesFixtures
@@ -21,6 +22,9 @@ defmodule Oaks.EditorScopeTest do
   alias Oaks.Citations.Citation
   alias Oaks.Claims
   alias Oaks.Claims.{Claim, ClaimValue, ValueTag}
+  alias Oaks.Materials
+  alias Oaks.Observations
+  alias Oaks.Observations.{Lookalike, Observation, Tag, Trait}
   alias Oaks.Repo
   alias Oaks.Sections
   alias Oaks.Sections.Section
@@ -50,6 +54,11 @@ defmodule Oaks.EditorScopeTest do
     source = source_fixture()
     species_source = species_source_fixture(species, source, leaves: "Leaves.")
     taxon = taxon_fixture(content: "Leaves lobed. Acorns biennial.")
+    observation = observation_fixture()
+    shown = part_fixture()
+    observation_trait = observation_trait_fixture({:part, shown.id}, observation)
+    lookalike = observation_lookalike_fixture({:taxon, taxon.id}, observation)
+    observation_tag = observation_tag_fixture(observation, "exemplar", {:part, shown.id})
 
     %{
       species: species,
@@ -65,6 +74,10 @@ defmodule Oaks.EditorScopeTest do
       source: source,
       species_source: species_source,
       taxon: taxon,
+      observation: observation,
+      observation_trait: observation_trait,
+      lookalike: lookalike,
+      observation_tag: observation_tag,
       kept_term: term_fixture(property_id: character.property_id),
       part: part_fixture(),
       unused_character: character_fixture(),
@@ -118,6 +131,8 @@ defmodule Oaks.EditorScopeTest do
       &Editing.use_claim(&1, ctx.species.id, ctx.character.id, ctx.source_claim.id),
       &Editing.delete_claim(&1, ctx.source_claim.id),
       &Editing.section_from_material(&1, {:species, ctx.species.id}, ctx.material.id, "bark"),
+      &Materials.set_aside(&1, [ctx.material.id], true),
+      &Materials.delete_material(&1, ctx.material.id),
       &Editing.save_section_text(&1, ctx.section.id, "Shape lobed.", 1, [
         %{claim_id: ctx.conclusion.id, text: "Shape lobed.", draft: true}
       ]),
@@ -143,7 +158,16 @@ defmodule Oaks.EditorScopeTest do
       }),
       &Taxonomy.update_taxon(&1, ctx.taxon, %{author: "changed", content: "changed"}),
       &Taxonomy.delete_taxon(&1, ctx.taxon),
-      &Editing.section_from_content(&1, ctx.taxon.id, "Leaves lobed.", content: "changed")
+      &Editing.section_from_content(&1, ctx.taxon.id, "Leaves lobed.", content: "changed"),
+      &Observations.place(&1, ctx.observation.id, {:species, ctx.species.id}),
+      &Observations.set_aside(&1, ctx.observation.id, true),
+      &Observations.add_trait(&1, ctx.observation.id, {:character, ctx.character.id}),
+      &Observations.remove_trait(&1, ctx.observation_trait.id),
+      &Observations.add_lookalike(&1, ctx.observation.id, {:species, ctx.species.id}),
+      &Observations.remove_lookalike(&1, ctx.lookalike.id),
+      &Observations.add_tag(&1, ctx.observation.id, "another"),
+      &Observations.remove_tag(&1, ctx.observation_tag.id),
+      &Observations.add_from_inat(&1, 900_004, {:species, ctx.species.id})
     ]
 
     before = counts()
@@ -162,6 +186,7 @@ defmodule Oaks.EditorScopeTest do
              Oaks.Repo.get!(SpeciesSource, ctx.species_source.id)
 
     assert Species.get_species(ctx.species.id).author == ctx.species.author
+    refute Materials.get_material(ctx.material.id).set_aside
     assert Repo.get!(Part, ctx.part.id).name == ctx.part.name
     assert Repo.get!(Character, ctx.character.id).label == ctx.character.label
     assert Repo.get(Character, ctx.unused_character.id)
@@ -172,6 +197,8 @@ defmodule Oaks.EditorScopeTest do
 
     assert %{author: nil, content: "Leaves lobed. Acorns biennial."} =
              Taxonomy.get_taxon_by_id(ctx.taxon.id)
+
+    assert %{species_id: nil, set_aside: false} = Observations.get_observation(ctx.observation.id)
   end
 
   defp counts do
@@ -185,7 +212,11 @@ defmodule Oaks.EditorScopeTest do
           SpeciesSchema,
           SpeciesSource,
           Name,
-          Taxon
+          Taxon,
+          Observation,
+          Trait,
+          Lookalike,
+          Tag
         ],
         into: %{},
         do: {schema, Repo.aggregate(schema, :count)}

@@ -34,6 +34,7 @@ defmodule Oaks.Sections.Section do
   """
   use Ecto.Schema
   import Ecto.Changeset
+  import Oaks.ChangesetHelpers, only: [validate_one_of: 4]
 
   alias Oaks.Sections.Kinds
 
@@ -88,7 +89,10 @@ defmodule Oaks.Sections.Section do
     |> cast_text(attrs)
     |> validate_required([:source_id, :kind, :provenance])
     |> validate_inclusion(:provenance, @provenances)
-    |> validate_subject()
+    |> validate_one_of(:species_id, :taxon_id,
+      none: "needs a species or a taxon",
+      both: "can't be set with a taxon"
+    )
     |> validate_kind()
     |> refuse_changes([:source_id, :species_id, :taxon_id, :kind, :provenance, :external_key])
     |> next_version()
@@ -115,16 +119,6 @@ defmodule Oaks.Sections.Section do
         do: [text: "is longer than #{@max_text} characters"],
         else: []
     end)
-  end
-
-  # Exactly one of a species and a taxon.
-  defp validate_subject(changeset) do
-    case {get_field(changeset, :species_id), get_field(changeset, :taxon_id)} do
-      {nil, nil} -> add_error(changeset, :species_id, "needs a species or a taxon")
-      {_species, nil} -> changeset
-      {nil, _taxon} -> changeset
-      _both -> add_error(changeset, :species_id, "can't be set with a taxon")
-    end
   end
 
   # One of the subject's kinds: a species' any but overview, a taxon's only

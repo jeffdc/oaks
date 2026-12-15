@@ -29,21 +29,21 @@ defmodule OaksWeb.Workbench.Keys do
       keys: ["↓", "j"],
       match: ["ArrowDown", "j"],
       action: "next",
-      does: "Select the next row in the navigator"
+      does: "Select the next row in the navigator or the sections list"
     },
     %{
       in: :page,
       keys: ["↑", "k"],
       match: ["ArrowUp", "k"],
       action: "prev",
-      does: "Select the previous row in the navigator"
+      does: "Select the previous row in the navigator or the sections list"
     },
     %{
       in: :page,
       keys: ["Enter"],
       match: ["Enter"],
       action: "select",
-      does: "Select the focused navigator row"
+      does: "Select the focused navigator or sections row"
     },
     %{
       in: :page,
@@ -93,14 +93,16 @@ defmodule OaksWeb.Workbench.Keys do
       keys: ["e"],
       match: ["e"],
       action: "edit",
-      does: "Go to the open editor's first field (the value, or the section's text)"
+      does:
+        "Go to the open editor's first field (the value, or the section's text), or classify the focused observation"
     },
     %{
       in: :page,
       keys: ["#"],
       match: ["#"],
       action: "tag",
-      does: "Go to the tag field of the focused value, else of the open section"
+      does:
+        "Go to the tag field of the focused value or open observation, else of the open section"
     },
     %{
       in: :page,
@@ -118,11 +120,26 @@ defmodule OaksWeb.Workbench.Keys do
     },
     %{
       in: :page,
+      keys: ["x"],
+      match: ["x"],
+      action: "set_aside",
+      does: "Set the focused material (with its duplicates) or observation aside, or back"
+    },
+    %{
+      in: :page,
+      keys: ["1", "2"],
+      match: ["1", "2"],
+      action: "choice",
+      does:
+        "Adding an observation, or the focused one placed nowhere: place it at iNat's taxon (1) or Jeff's ID (2)"
+    },
+    %{
+      in: :page,
       keys: ["Esc"],
       match: ["Escape"],
       action: "escape",
       does:
-        "Leave a field; close the palette, the cite picker or this list; keep on a confirm; or clear the selection"
+        "Leave a field; close the palette, the cite picker or this list; keep on a confirm; cancel adding an observation; close an observation; or clear the selection"
     },
     %{in: :palette, keys: ["↓"], match: ["ArrowDown"], action: "down", does: "Next result"},
     %{in: :palette, keys: ["↑"], match: ["ArrowUp"], action: "up", does: "Previous result"},

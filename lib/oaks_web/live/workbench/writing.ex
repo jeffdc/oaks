@@ -471,7 +471,8 @@ defmodule OaksWeb.Workbench.Writing do
   @doc """
   The sections list, in the kinds' order: each section's label (its kind's),
   first line, the agent-text flag and its citation count, and "+ add" with the
-  kinds the subject has none of yet. The open one is marked.
+  kinds the subject has none of yet. The open one is marked. Its rows are
+  navigator rows, so j and k move through them as through the traits.
   """
   attr :sections, :list, required: true
   attr :addable, :list, required: true, doc: "the kinds a new section can be"
@@ -491,6 +492,7 @@ defmodule OaksWeb.Workbench.Writing do
         <.link
           patch={@path.(item.section.id)}
           aria-current={if item.section.id == @open, do: "true"}
+          data-nav-row
           tabindex="0"
           data-pin={"section:#{item.section.id}"}
           class={Style.row("min-w-0 flex-1 py-0.5 pr-1 pl-3")}

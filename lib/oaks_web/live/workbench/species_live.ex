@@ -15,7 +15,11 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   folded, then descriptions (with "extract"). Jeff's material shows below,
   citable whole or by a selected passage: a character's, then its parts',
   then the rest one click away (the material entry), with the Shell's
-  filters; `?m=<key>` on the material entry finds one item.
+  filters; `?m=<key>` on the material entry finds one item. Jeff's
+  observations of the species (`OaksWeb.Workbench.ObservationEditor`) are
+  the observations entry, which adds one by its iNat URL
+  (`OaksWeb.Workbench.ObservationAdd`), and a part's or character's view shows those
+  that show it or are tagged on it, beside its material.
 
   The writing view (`?v=write`, `OaksWeb.Workbench.Writing`) is a mode of
   the same page: the sections list in the navigator's place, the open
@@ -49,6 +53,8 @@ defmodule OaksWeb.Workbench.SpeciesLive do
 
   alias OaksWeb.Workbench.{
     Components,
+    ObservationAdd,
+    ObservationEditor,
     Shell,
     SourceTextEditor,
     SpeciesEditor,
@@ -62,6 +68,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   on_mount OaksWeb.Workbench.Shell
   on_mount OaksWeb.Workbench.Writes
   on_mount OaksWeb.Workbench.Writing
+  on_mount OaksWeb.Workbench.ObservationAdd
 
   @impl true
   def mount(_params, _session, socket) do
@@ -72,8 +79,6 @@ defmodule OaksWeb.Workbench.SpeciesLive do
        editor: nil,
        claim_editor: nil,
        editing_claim: nil,
-       picker: nil,
-       picker_blurred: nil,
        warning: nil,
        record_options: nil,
        properties: nil,
@@ -114,7 +119,8 @@ defmodule OaksWeb.Workbench.SpeciesLive do
        text_source: Params.int(params["src"])
      )
      |> derive()
-     |> Shell.find_material(params["m"])}
+     |> Shell.find_material(params["m"])
+     |> ObservationAdd.open_param(params["open"])}
   end
 
   # The context panel and the trait editor for the selection, the open
@@ -158,13 +164,21 @@ defmodule OaksWeb.Workbench.SpeciesLive do
 
   @doc """
   Reloads what a write changes (`Oaks.Workbench.reload/2`: `:claims`,
-  `:sections` or `:record`) and works out the panel, editor and writing
-  view again,
+  `:sections`, `:record`, `:material` or `:observations`) and works out
+  the panel, editor and writing view again,
   keeping the peek and the material limit: `OaksWeb.Workbench.Writes`
   calls it after a write, and the page on another tab's.
   """
-  @spec refresh(Phoenix.LiveView.Socket.t(), :claims | :sections | :record | :vocabulary) ::
-          Phoenix.LiveView.Socket.t()
+  @spec refresh(
+          Phoenix.LiveView.Socket.t(),
+          :claims | :sections | :record | :vocabulary | :material | :observations
+        ) :: Phoenix.LiveView.Socket.t()
+  def refresh(socket, changed) when changed in [:material, :observations] do
+    socket
+    |> assign(:workspace, Workbench.reload(socket.assigns.workspace, changed))
+    |> derive()
+  end
+
   def refresh(socket, :claims) do
     socket
     |> assign(:workspace, Workbench.reload(socket.assigns.workspace, :claims))
@@ -347,10 +361,6 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     {:noreply, socket |> assign(editing_claim: id, confirm: nil) |> derive()}
   end
 
-  # The term and tag pickers' own events (`TraitEditor.handle_picker/3`).
-  def handle_event("wb:pick_" <> _ = event, params, socket),
-    do: {:noreply, TraitEditor.handle_picker(event, params, socket)}
-
   # The `w` key: the writing view, or back to the traits, keeping the
   # selection and the open section.
   def handle_event("wb:write", _params, socket) do
@@ -446,6 +456,8 @@ defmodule OaksWeb.Workbench.SpeciesLive do
             material_filter={@material_filter}
             material_limit={@material_limit}
             material_keys={@material_keys}
+            observation_open={@observation_open}
+            obs_add={@obs_add}
             writing={
               %{
                 editor: @editor,
@@ -710,6 +722,14 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       >
         Material
       </.nav_row>
+      <.nav_row
+        name={@name}
+        selection={@selection}
+        to={{:entry, "observations"}}
+        count={length(@workspace.observations)}
+      >
+        Observations
+      </.nav_row>
       <.link
         href={~p"/species/#{@name}"}
         target="_blank"
@@ -836,6 +856,8 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   attr :material_filter, :map, required: true
   attr :material_limit, :integer, required: true
   attr :material_keys, :any, required: true
+  attr :observation_open, :any, default: nil
+  attr :obs_add, :map, default: nil
   attr :writing, :map, default: %{editor: nil}
 
   defp panel(%{context: %{selection: {type, _key}, row: row}} = assigns)
@@ -899,6 +921,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
         id="material-here"
         items={@context.material.here}
         filter={@material_filter}
+        set_aside
         limit={@material_limit}
         home={{:species, @workspace.species.scientific_name}}
         keys={@material_keys}
@@ -913,6 +936,7 @@ defmodule OaksWeb.Workbench.SpeciesLive do
           id="material-above"
           items={@context.material.above}
           filter={@material_filter}
+          set_aside
           limit={@material_limit}
           home={{:species, @workspace.species.scientific_name}}
           keys={@material_keys}
@@ -921,6 +945,18 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       <% end %>
     </.folded>
     <.more_material workspace={@workspace} rest={@context.material.rest} />
+    <Components.heading title="Observations">
+      <:note>{length(@context.observations)}</:note>
+    </Components.heading>
+    <.observations
+      items={@context.observations}
+      workspace={@workspace}
+      open={@observation_open}
+      writing={@writing}
+      material_keys={@material_keys}
+      cite={@cite}
+      empty={"None show this #{@row.type} or are tagged on it."}
+    />
     """
   end
 
@@ -986,10 +1022,28 @@ defmodule OaksWeb.Workbench.SpeciesLive do
       id="material-all"
       items={@context.material.here}
       filter={@material_filter}
+      set_aside
       limit={@material_limit}
       home={{:species, @workspace.species.scientific_name}}
       keys={@material_keys}
       empty="No material is linked to this species."
+    />
+    """
+  end
+
+  defp panel(%{context: %{selection: {:entry, "observations"}}} = assigns) do
+    ~H"""
+    <h2 class={[Style.title(), "mb-2"]}>
+      Observations <span class="font-normal text-ink-3">{length(@context.observations)}</span>
+    </h2>
+    <ObservationAdd.add_button />
+    <.observations
+      items={@context.observations}
+      workspace={@workspace}
+      open={@observation_open}
+      writing={@writing}
+      material_keys={@material_keys}
+      empty="No observation is placed at this species."
     />
     """
   end
@@ -1221,6 +1275,32 @@ defmodule OaksWeb.Workbench.SpeciesLive do
   defp claims_label(1), do: "1 claim"
   defp claims_label(n), do: "#{n} claims"
 
+  attr :items, :list, required: true
+  attr :workspace, :map, required: true
+  attr :open, :any, required: true
+  attr :writing, :map, required: true
+  attr :material_keys, :any, required: true
+  attr :cite, :boolean, default: false
+  attr :empty, :string, required: true
+
+  # Observations of this species, in the context panel.
+  defp observations(assigns) do
+    ~H"""
+    <ObservationEditor.observation_list
+      id="observations"
+      items={@items}
+      open={@open}
+      outline={@workspace.outline}
+      picker={@writing[:picker]}
+      save_error={@writing[:save_error] || %{}}
+      home={{:species, @workspace.species.scientific_name}}
+      keys={@material_keys}
+      cite={@cite}
+      empty={@empty}
+    />
+    """
+  end
+
   attr :workspace, :map, required: true
   attr :rest, :integer, required: true
 
@@ -1267,7 +1347,15 @@ defmodule OaksWeb.Workbench.SpeciesLive do
     </article>
     <Components.material_item
       :if={@peek.kind == :material}
-      item={%{material: @peek.item.material, role: nil, places: [], duplicates: []}}
+      item={
+        %{
+          material: @peek.item.material,
+          role: nil,
+          places: [],
+          duplicates: [],
+          observation_aside: false
+        }
+      }
     />
     <div :if={@peek.kind == :context}>
       <h2 class={Style.title()}>{Workbench.row_title(@peek.context.row)}</h2>
