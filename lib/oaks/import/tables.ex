@@ -25,7 +25,7 @@ defmodule Oaks.Import.Tables do
   alias Oaks.Claims
   alias Oaks.Claims.{Claim, ClaimValue, ValueTag}
   alias Oaks.Materials
-  alias Oaks.Materials.{Link, Material}
+  alias Oaks.Materials.{Link, Material, MaterialDelete}
   alias Oaks.Observations
   alias Oaks.Observations.{Lookalike, Observation, Tag, Trait}
   alias Oaks.Sections
@@ -272,6 +272,12 @@ defmodule Oaks.Import.Tables do
         PropertyDelete,
         %{property_id: "properties"},
         {:delete, &delete_property/2}
+      ),
+      op_entry(
+        "material_deletes",
+        MaterialDelete,
+        %{material_id: "materials"},
+        {:delete, &delete_material/2}
       )
     ]
   end
@@ -331,6 +337,13 @@ defmodule Oaks.Import.Tables do
          do: {:ok, id, %{"name" => property.name}}
   end
 
+  # A material is named by its key and kind, never its text: material is
+  # private, and a report mustn't become a way to read it.
+  defp delete_material(%{material_id: id}, _shown) do
+    with {:ok, material} <- Materials.delete_material_row(id),
+         do: {:ok, id, %{"external_key" => material.external_key, "kind" => material.kind}}
+  end
+
   @doc "The entry for the table named `name`."
   @spec get(String.t()) :: t()
   def get(name), do: Enum.find(all(), &(&1.name == name))
@@ -339,8 +352,9 @@ defmodule Oaks.Import.Tables do
   @spec names() :: [String.t()]
   def names, do: Enum.map(all(), & &1.name)
 
-  # Jeff's material is private: no public route or API returns it.
-  @private ~w(materials material_links)
+  # Jeff's material is private: no public route or API returns it, and
+  # deleting it is for a token trusted with it.
+  @private ~w(materials material_links material_deletes)
 
   @doc """
   The tables whose rows are private: a body that names one needs the

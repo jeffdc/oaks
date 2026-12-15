@@ -23,6 +23,10 @@ defmodule Oaks.Observations.Build do
     workbench flags it.
   - **What iNat didn't return** (deleted, or kept from the public) is
     reported (`missing`) and left alone.
+  - **For the backfill**, two filters: only oaks (`oaks_only`), leaving out
+    the galls, insects and other plants Jeff commented on (`left_out`); and
+    only what Jeff wrote after a day (`written_after`), leaving out his
+    older words the extraction dropped on purpose.
 
   The bodies are JSON, the bytes to send, each under `max_bytes` and
   complete in itself: an observation's records are never split across two,
@@ -40,7 +44,7 @@ defmodule Oaks.Observations.Build do
   # Under the import endpoint's 8 MB.
   @max_bytes 7_500_000
 
-  defstruct bodies: [], observations: [], missing: []
+  defstruct bodies: [], observations: [], missing: [], left_out: []
 
   @typedoc "How a new observation's taxon was chosen."
   @type placed_by :: :explicit | :comments | :inat | :none
@@ -62,10 +66,19 @@ defmodule Oaks.Observations.Build do
   @typedoc "A body to send: its `import_id`, its JSON bytes and the observations in it."
   @type body :: %{import_id: String.t(), json: binary(), inat_ids: [pos_integer()]}
 
+  @typedoc "An observation `oaks_only` left out: of no oak, nor a taxon an oak may be."
+  @type left_out :: %{
+          inat_id: pos_integer(),
+          taxon_name: String.t() | nil,
+          taxon_rank: String.t() | nil,
+          iconic_taxon_name: String.t() | nil
+        }
+
   @type t :: %__MODULE__{
           bodies: [body()],
           observations: [entry()],
-          missing: [pos_integer()]
+          missing: [pos_integer()],
+          left_out: [left_out()]
         }
 
   @doc """
@@ -80,6 +93,13 @@ defmodule Oaks.Observations.Build do
   - `import_id`: the bodies' name, numbered from 1
     (`observations-<fetched_at>-<random>`).
   - `max_bytes`: the largest body (#{@max_bytes}).
+  - `oaks_only`: keep only observations whose iNat taxon is the oaks'
+    genus (`Oaks.Observations.inat_oak_taxon_id/0`) or within it, or one of
+    its ancestors, a coarse ID that may be an oak, as the ancestries iNat
+    sent with the page show them; leave out the rest, with no records
+    (false).
+  - `written_after`: store only Jeff's words written after this day, his
+    local one (all).
   """
   @spec build(Page.t(), keyword()) :: t()
   def build(%Page{} = page, opts \\ []) do
@@ -92,13 +112,23 @@ defmodule Oaks.Observations.Build do
       placements: Keyword.get(opts, :placements, %{})
     }
 
-    observations = Enum.uniq_by(page.observations, & &1.id)
+    {observations, left_out} =
+      page.observations
+      |> Enum.uniq_by(& &1.id)
+      |> Enum.split_with(oaks_filter(page, opts[:oaks_only]))
+
     stored = observations |> Enum.map(& &1.id) |> Observations.get_by_inat_ids()
     new = Enum.reject(observations, &Map.has_key?(stored, &1.id))
     about = new |> Enum.map(& &1.id) |> Materials.about_by_observation()
     matched = match_taxa(new)
 
-    remarks = Map.new(observations, &{&1.id, jeff_remarks(&1, context.login)})
+    remarks =
+      Map.new(observations, fn observation ->
+        {observation.id,
+         observation
+         |> jeff_remarks(context.login)
+         |> written_after(opts[:written_after], context.time_zone)}
+      end)
 
     stored_keys =
       remarks
@@ -122,8 +152,68 @@ defmodule Oaks.Observations.Build do
     %__MODULE__{
       bodies: bodies(groups, prefix, Keyword.get(opts, :max_bytes, @max_bytes)),
       observations: Enum.map(plans, &entry/1),
-      missing: Enum.uniq(page.missing)
+      missing: Enum.uniq(page.missing),
+      left_out:
+        Enum.map(
+          left_out,
+          &(Map.take(&1, [:taxon_name, :taxon_rank, :iconic_taxon_name])
+            |> Map.put(:inat_id, &1.id))
+        )
     }
+  end
+
+  @doc """
+  A body that deletes these materials (`material_deletes`), each by
+  `$find` on its external key (by id when it has none), named `import_id`:
+  the backfill's for Jeff's material on the observations it left out.
+  """
+  @spec deletes_body([Oaks.Materials.Material.t()], String.t()) :: body()
+  def deletes_body(materials, import_id) do
+    rows =
+      Enum.map(materials, fn
+        %{external_key: key} when is_binary(key) ->
+          encode(%{"material_id" => %{"$find" => %{"external_key" => key}}})
+
+        %{id: id} ->
+          encode(%{"material_id" => id})
+      end)
+
+    %{
+      import_id: import_id,
+      json: json(import_id, [{"material_deletes", rows}]),
+      inat_ids: materials |> Enum.map(& &1.inat_observation_id) |> Enum.uniq()
+    }
+  end
+
+  # -- The backfill's filters --
+
+  defp oaks_filter(_page, oaks_only) when oaks_only in [nil, false],
+    do: fn _observation -> true end
+
+  # An oak is the genus or within it; a taxon above it (Fagaceae, Plantae,
+  # Life) may be one too. Those ancestors are the ones before the genus in
+  # any oak's ancestry on the page: no taxon is asked of iNat, nor matched
+  # by name.
+  defp oaks_filter(page, true) do
+    oak = Observations.inat_oak_taxon_id()
+
+    above =
+      for %{taxon_ancestor_ids: ancestry} <- page.observations,
+          index = Enum.find_index(ancestry, &(&1 == oak)),
+          id <- Enum.take(ancestry, index),
+          into: MapSet.new(),
+          do: id
+
+    fn observation -> oak in observation.taxon_ancestor_ids or observation.taxon_id in above end
+  end
+
+  defp written_after(remarks, nil, _time_zone), do: remarks
+
+  defp written_after(remarks, %Date{} = day, time_zone) do
+    Enum.filter(remarks, fn remark ->
+      written = local_date(remark.created_at, time_zone)
+      written != nil and Date.after?(written, day)
+    end)
   end
 
   # -- What to do with each observation --
@@ -355,7 +445,7 @@ defmodule Oaks.Observations.Build do
       "external_key" => key(remark),
       "kind" => kind(remark),
       "text" => remark.body,
-      "written_on" => local_date(remark.created_at, time_zone),
+      "written_on" => remark.created_at |> local_date(time_zone) |> iso_date(),
       "url" => observation.url,
       "inat_observation_id" => observation.id,
       "location" => observation.place_guess,
@@ -401,7 +491,10 @@ defmodule Oaks.Observations.Build do
   defp local_date(nil, _time_zone), do: nil
 
   defp local_date(%DateTime{} = written, time_zone),
-    do: written |> DateTime.shift_zone!(time_zone) |> DateTime.to_date() |> Date.to_iso8601()
+    do: written |> DateTime.shift_zone!(time_zone) |> DateTime.to_date()
+
+  defp iso_date(nil), do: nil
+  defp iso_date(date), do: Date.to_iso8601(date)
 
   # iNat gives the community's taxon by id; its name is on an
   # identification of it, or the observation's own taxon. An

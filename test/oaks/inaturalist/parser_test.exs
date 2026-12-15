@@ -24,6 +24,18 @@ defmodule Oaks.INaturalist.ParserTest do
   end
 
   describe "observation/2" do
+    test "reads a taxon's ancestry from either of iNat's forms, ending with itself" do
+      ancestry = fn taxon ->
+        parse(bare_observation(1, %{"taxon" => Map.put(taxon, "id", 3)})).taxon_ancestor_ids
+      end
+
+      assert ancestry.(%{"ancestor_ids" => [1, 2, 3]}) == [1, 2, 3]
+      assert ancestry.(%{"ancestor_ids" => [1, 2]}) == [1, 2, 3]
+      assert ancestry.(%{"ancestry" => "1/2"}) == [1, 2, 3]
+      assert ancestry.(%{}) == [3]
+      assert parse(bare_observation(1)).taxon_ancestor_ids == []
+    end
+
     test "reads where, when, who and of what" do
       observation = parse(observation_raw(900_001))
 
@@ -48,9 +60,13 @@ defmodule Oaks.INaturalist.ParserTest do
                taxon_id: 861_036,
                taxon_name: "Lobatae",
                taxon_rank: "section",
+               iconic_taxon_name: "Plantae",
                community_taxon_id: 861_036,
                description: nil
              } = observation
+
+      assert [48_460, 47_126 | _] = observation.taxon_ancestor_ids
+      assert Enum.take(observation.taxon_ancestor_ids, -2) == [47_851, 861_036]
 
       assert is_binary(observation.uuid)
     end

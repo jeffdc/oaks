@@ -44,7 +44,19 @@
         "rank": "section",
         "rank_level": 13,
         "is_active": true,
-        "preferred_common_name": "red oaks"
+        "preferred_common_name": "red oaks",
+        "ancestor_ids": [
+          48460,
+          47126,
+          211194,
+          47125,
+          47124,
+          71328,
+          47853,
+          47851,
+          861036
+        ],
+        "iconic_taxon_name": "Plantae"
       },
       "photos": [
         {
@@ -280,7 +292,20 @@
         "rank": "species",
         "rank_level": 10,
         "is_active": true,
-        "preferred_common_name": "northern red oak"
+        "preferred_common_name": "northern red oak",
+        "ancestor_ids": [
+          48460,
+          47126,
+          211194,
+          47125,
+          47124,
+          71328,
+          47853,
+          47851,
+          861036,
+          49005
+        ],
+        "iconic_taxon_name": "Plantae"
       },
       "photos": [
         {
@@ -653,7 +678,18 @@
         "rank": "species",
         "rank_level": 10,
         "is_active": true,
-        "preferred_common_name": "Oak button gall"
+        "preferred_common_name": "Oak button gall",
+        "ancestor_ids": [
+          48460,
+          1,
+          47120,
+          47158,
+          47201,
+          84720,
+          1171851,
+          911347
+        ],
+        "iconic_taxon_name": "Insecta"
       },
       "photos": [
         {
@@ -1259,7 +1295,21 @@
         "rank": "variety",
         "rank_level": 5,
         "is_active": true,
-        "preferred_common_name": "Shreve oak"
+        "preferred_common_name": "Shreve oak",
+        "ancestor_ids": [
+          48460,
+          47126,
+          211194,
+          47125,
+          47124,
+          71328,
+          47853,
+          47851,
+          861037,
+          54779,
+          81314
+        ],
+        "iconic_taxon_name": "Plantae"
       },
       "photos": [
         {

@@ -12,7 +12,10 @@ defmodule Oaks.INaturalist.Observation do
     uncertainty of the coordinates given; `positional_accuracy` is the
     observer's own, of the true point, which an obscured observation hides.
   - **Who and of what:** the observer (`observer_id`, `_login`, `_name`),
-    iNat's taxon for it (`taxon_id`, `_name`, `_rank`), the community's
+    iNat's taxon for it (`taxon_id`, `_name`, `_rank`, and
+    `taxon_ancestor_ids`, its ancestry from the root down to itself, with
+    the `iconic_taxon_name` iNat files it under: "Plantae", "Insecta"...),
+    the community's
     (`community_taxon_id`), and its `quality_grade` ("research", "needs_id"
     or "casual").
   - **What it shows:** its `description`, `photos`, `annotations` and
@@ -46,8 +49,10 @@ defmodule Oaks.INaturalist.Observation do
     :taxon_id,
     :taxon_name,
     :taxon_rank,
+    :iconic_taxon_name,
     :community_taxon_id,
     :description,
+    taxon_ancestor_ids: [],
     photos: [],
     annotations: [],
     fields: [],
@@ -77,6 +82,8 @@ defmodule Oaks.INaturalist.Observation do
           taxon_id: integer() | nil,
           taxon_name: String.t() | nil,
           taxon_rank: String.t() | nil,
+          taxon_ancestor_ids: [pos_integer()],
+          iconic_taxon_name: String.t() | nil,
           community_taxon_id: integer() | nil,
           description: String.t() | nil,
           photos: [Photo.t()],

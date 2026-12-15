@@ -80,8 +80,12 @@ config :oaks, :images,
 
 # Jeff's iNaturalist login: a load picks his comments, identification
 # remarks and current ID out of each observation it fetches by it. His time
-# zone: the dates his words were written on are his local ones.
-config :oaks, Oaks.Observations, inat_login: "jeffdc", time_zone: "America/New_York"
+# zone: the dates his words were written on are his local ones. iNat's
+# taxon id for Quercus: the backfill keeps only observations of oaks.
+config :oaks, Oaks.Observations,
+  inat_login: "jeffdc",
+  time_zone: "America/New_York",
+  inat_oak_taxon_id: 47_851
 
 # Time zones from tz's bundled IANA data, never downloaded at runtime.
 config :elixir, :time_zone_database, Tz.TimeZoneDatabase

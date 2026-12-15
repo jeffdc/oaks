@@ -6,7 +6,9 @@ defmodule Oaks.INaturalistFixtures do
   `inaturalist/observations.json` is `/v1/observations?id=...` for four
   observations: one with coordinates, one obscured, one private with
   observation fields, one annotated. Every user but jeffdc, their words, and
-  the IDs that lead back to the real observations and photos are made up.
+  the IDs that lead back to the real observations and photos are made up,
+  as are the taxa's ancestries (`ancestor_ids`), but for Quercus (47851)
+  and its ancestors.
   `inaturalist/controlled_terms.json` is `/v1/controlled_terms`.
   """
 

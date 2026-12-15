@@ -429,6 +429,108 @@ defmodule Oaks.Observations.BuildTest do
     end
   end
 
+  describe "the backfill's filters" do
+    # Life, Plantae, ..., Fagaceae, Quercus, as iNat sends their ids.
+    @oak_ancestry [48_460, 47_126, 211_194, 47_125, 47_124, 71_328, 47_853, 47_851]
+
+    defp of(id, name, rank, ancestry) do
+      %{"id" => id, "name" => name, "rank" => rank, "ancestor_ids" => ancestry}
+    end
+
+    test "oaks_only keeps oaks and the coarse IDs above them, and leaves out the rest" do
+      jeff = fn -> [comment("jeffdc", "On it.", "2025-01-01T10:00:00Z")] end
+
+      oak = raw(%{"taxon" => of(54_779, "Quercus prinoides", "species", @oak_ancestry)})
+      genus = raw(%{"taxon" => of(47_851, "Quercus", "genus", Enum.drop(@oak_ancestry, -1))})
+      family = raw(%{"taxon" => of(47_853, "Fagaceae", "family", Enum.take(@oak_ancestry, 6))})
+
+      gall =
+        raw(%{
+          "taxon" =>
+            Map.put(
+              of(911_347, "Neuroterus umbilicatus", "species", [48_460, 1]),
+              "iconic_taxon_name",
+              "Insecta"
+            ),
+          "comments" => jeff.()
+        })
+
+      hickory =
+        raw(%{
+          "taxon" =>
+            of(53_799, "Carya ovata", "species", Enum.take(@oak_ancestry, 6) ++ [54_773]),
+          "comments" => jeff.()
+        })
+
+      unknown = raw(%{"comments" => jeff.()}) |> Map.delete("taxon")
+
+      raws = [oak, genus, family, gall, hickory, unknown]
+      build = build(raws, oaks_only: true)
+
+      assert Enum.map(build.observations, & &1.inat_id) ==
+               Enum.map([oak, genus, family], & &1["id"])
+
+      assert %{"observations" => kept} = body = body(build)
+      assert length(kept) == 3
+      refute Map.has_key?(body, "materials")
+
+      assert [
+               %{
+                 inat_id: gall_id,
+                 taxon_name: "Neuroterus umbilicatus",
+                 taxon_rank: "species",
+                 iconic_taxon_name: "Insecta"
+               },
+               %{taxon_name: "Carya ovata"},
+               %{taxon_name: nil}
+             ] = build.left_out
+
+      assert gall_id == gall["id"]
+
+      # Off, as adding by URL builds: everything is kept.
+      assert %Build{left_out: [], observations: all} = build(raws)
+      assert length(all) == 6
+    end
+
+    test "written_after stores only Jeff's words from after that day, his local one" do
+      raw =
+        raw(%{
+          "comments" => [
+            comment("jeffdc", "That day, in New York.", "2026-11-19T03:00:00Z"),
+            comment("jeffdc", "The day after.", "2026-11-19T06:00:00Z")
+          ],
+          "identifications" => [
+            identification("jeffdc", taxon("Quercus", "genus"), "2026-11-10T10:00:00Z", %{
+              "body" => "Before."
+            })
+          ]
+        })
+
+      assert %{"materials" => [%{"text" => "The day after."}]} =
+               body(build([raw], written_after: ~D[2026-11-18]))
+
+      assert %{"materials" => [_, _, _]} = body(build([raw]))
+    end
+  end
+
+  describe "deletes_body/2" do
+    test "deletes materials by their keys, or ids without one" do
+      keyed = material_fixture(inat_observation_id: 5)
+      unkeyed = material_fixture(inat_observation_id: 6, external_key: nil)
+
+      assert %{import_id: "x-deletes", inat_ids: [5, 6], json: json} =
+               Build.deletes_body([keyed, unkeyed], "x-deletes")
+
+      assert Jason.decode!(json) == %{
+               "import_id" => "x-deletes",
+               "material_deletes" => [
+                 %{"material_id" => %{"$find" => %{"external_key" => keyed.external_key}}},
+                 %{"material_id" => unkeyed.id}
+               ]
+             }
+    end
+  end
+
   describe "what iNat didn't return" do
     test "is reported and left alone" do
       stored = observation_fixture()

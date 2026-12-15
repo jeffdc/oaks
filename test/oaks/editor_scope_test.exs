@@ -132,6 +132,7 @@ defmodule Oaks.EditorScopeTest do
       &Editing.delete_claim(&1, ctx.source_claim.id),
       &Editing.section_from_material(&1, {:species, ctx.species.id}, ctx.material.id, "bark"),
       &Materials.set_aside(&1, [ctx.material.id], true),
+      &Materials.delete_material(&1, ctx.material.id),
       &Editing.save_section_text(&1, ctx.section.id, "Shape lobed.", 1, [
         %{claim_id: ctx.conclusion.id, text: "Shape lobed.", draft: true}
       ]),

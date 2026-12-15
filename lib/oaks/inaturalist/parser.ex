@@ -54,6 +54,8 @@ defmodule Oaks.INaturalist.Parser do
        taxon_id: integer(taxon["id"]),
        taxon_name: string(taxon["name"]),
        taxon_rank: string(taxon["rank"]),
+       taxon_ancestor_ids: ancestry(taxon),
+       iconic_taxon_name: string(taxon["iconic_taxon_name"]),
        community_taxon_id: integer(raw["community_taxon_id"]),
        description: text(raw["description"]),
        photos: entries(raw["photos"], &photo/1),
@@ -184,6 +186,25 @@ defmodule Oaks.INaturalist.Parser do
       user_login: string(user["login"]),
       hidden: raw["hidden"] == true
     ]
+  end
+
+  # A taxon's ancestors from the root, as `ancestor_ids` or the older
+  # "48460/47126/..." `ancestry`, ending with the taxon itself.
+  defp ancestry(%{"id" => id} = taxon) when is_integer(id) do
+    ids =
+      case taxon do
+        %{"ancestor_ids" => ids} when is_list(ids) -> Enum.filter(ids, &is_integer/1)
+        %{"ancestry" => ancestry} when is_binary(ancestry) -> ancestry_ids(ancestry)
+        _none -> []
+      end
+
+    if List.last(ids) == id, do: ids, else: ids ++ [id]
+  end
+
+  defp ancestry(_taxon), do: []
+
+  defp ancestry_ids(ancestry) do
+    for part <- String.split(ancestry, "/"), {id, ""} <- [Integer.parse(part)], do: id
   end
 
   # iNat gives a point as "latitude,longitude".

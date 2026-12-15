@@ -13,7 +13,16 @@ defmodule Mix.Tasks.Oaks.Observations.Backfill do
   against the local database, writing nothing, and writes the report to
   `DIR/report.txt` as well as printing it: the observations to create, how
   they were placed, the unplaced ones with iNat's taxon, the new materials,
-  what iNat no longer has, and each body's size and dry-run summary.
+  what iNat no longer has, what was left out, and each body's size and
+  dry-run summary.
+
+  It keeps only oaks: an observation whose iNat taxon is neither *Quercus*,
+  within it, nor above it (a gall, an insect, a hickory) is left out, and
+  Jeff's material on it is deleted, by a body of its own,
+  `DIR/<import_id>-deletes.json`, dry-run too, with `DIR/deletes.txt`
+  listing each material for Jeff to skim. And it stores only Jeff's words
+  written after the latest day of his stored iNat material: the older
+  ones not stored were left out on purpose.
 
   `--import-id` names the bodies, numbered from 1
   (`observations-backfill-<today>`). `--max-bytes` sets the largest body.
@@ -67,26 +76,65 @@ defmodule Mix.Tasks.Oaks.Observations.Backfill do
         {:error, reason} -> Mix.raise("iNaturalist's fetch failed: #{inspect(reason)}")
       end
 
+    import_id = opts[:import_id] || "observations-backfill-#{Date.utc_today()}"
+    written_after = Materials.latest_inat_written_on()
+
     build =
       Build.build(page,
-        import_id: opts[:import_id] || "observations-backfill-#{Date.utc_today()}",
-        max_bytes: opts[:max_bytes] || 7_500_000
+        import_id: import_id,
+        max_bytes: opts[:max_bytes] || 7_500_000,
+        oaks_only: true,
+        written_after: written_after
       )
 
+    to_delete = materials_on(build.left_out)
+
+    deletes =
+      if to_delete == [],
+        do: [],
+        else: [Build.deletes_body(to_delete, import_id <> "-deletes")]
+
     bodies =
-      Enum.map(build.bodies, fn body ->
+      Enum.map(build.bodies ++ deletes, fn body ->
         path = Path.join(out, body.import_id <> ".json")
         File.write!(path, body.json)
         {body, path, Load.dry_run(body)}
       end)
 
+    File.write!(Path.join(out, "deletes.txt"), deletes_list(to_delete, build.left_out))
+
     refused = Enum.count(bodies, fn {_body, _path, result} -> not match?({:ok, _, _}, result) end)
-    {report(length(inat_ids), build, bodies), refused}
+    {report(length(inat_ids), written_after, build, to_delete, bodies), refused}
+  end
+
+  defp materials_on(left_out) do
+    left_out
+    |> Enum.map(& &1.inat_id)
+    |> Materials.list_for_observations()
+    |> Enum.sort_by(&{&1.inat_observation_id, &1.id})
+  end
+
+  # One line a material, its observation's taxon first: what Jeff skims
+  # before the deletes go.
+  defp deletes_list(materials, left_out) do
+    taxa = Map.new(left_out, &{&1.inat_id, &1})
+
+    Enum.map(materials, fn material ->
+      taxon = taxa[material.inat_observation_id]
+
+      [
+        "#{material.inat_observation_id}\t#{taxon.taxon_name || "(no taxon)"} (#{taxon.taxon_rank})",
+        "\t#{material.external_key}\t#{material.kind}\t#{material.triage_state}",
+        "\t#{if material.set_aside, do: "set aside", else: "-"}\t",
+        material.text |> String.replace(~r/\s+/, " ") |> String.trim() |> String.slice(0, 80),
+        "\n"
+      ]
+    end)
   end
 
   # -- The report --
 
-  defp report(asked, build, bodies) do
+  defp report(asked, written_after, build, to_delete, bodies) do
     created = Enum.filter(build.observations, &(&1.action == :create))
     placed_by = Enum.frequencies_by(created, & &1.placed_by)
     keys = Enum.flat_map(build.observations, & &1.materials)
@@ -96,7 +144,9 @@ defmodule Mix.Tasks.Oaks.Observations.Backfill do
     [
       "Observations backfill\n\n",
       "Observation numbers in Jeff's material: #{asked}\n",
-      "Fetched from iNat: #{length(build.observations)}\n",
+      "Fetched from iNat: #{length(build.observations) + length(build.left_out)}\n",
+      "Left out, of no oak: #{length(build.left_out)}\n",
+      left_out_report(build.left_out),
       "Missing from iNat (deleted, or kept from the public), left alone: ",
       "#{length(build.missing)}\n",
       Enum.map(build.missing, &"  #{&1}\n"),
@@ -107,13 +157,36 @@ defmodule Mix.Tasks.Oaks.Observations.Backfill do
       "Observations to refresh: #{Enum.count(build.observations, &(&1.action == :update))}\n",
       "Set aside, not refreshed: #{Enum.count(build.observations, &(&1.action == :set_aside))}\n",
       "New materials: #{length(keys)} (#{comments} comments, ",
-      "#{length(keys) - comments} identification remarks)\n",
+      "#{length(keys) - comments} identification remarks), ",
+      "written after #{written_after || "any day"}\n",
+      deletes_report(to_delete),
       "\nUnplaced (iNat number, iNat's taxon):\n",
       Enum.map(unplaced, &"  #{&1.inat_id}  #{&1.inat_taxon_name || "(none)"}\n"),
       "\nBodies:\n",
       Enum.map(bodies, &body_report/1)
     ]
     |> IO.iodata_to_binary()
+  end
+
+  # By the kind of taxon iNat files each under (Insecta, Fungi, Plantae...).
+  defp left_out_report(left_out) do
+    left_out
+    |> Enum.frequencies_by(&(&1.iconic_taxon_name || "(none)"))
+    |> Enum.sort_by(fn {kind, n} -> {-n, kind} end)
+    |> Enum.map(fn {kind, n} -> "  #{kind}: #{n}\n" end)
+  end
+
+  defp deletes_report(materials) do
+    placed = fn material ->
+      Enum.any?(material.links, &(&1.character_id || &1.part_id))
+    end
+
+    [
+      "Materials to delete, on the observations left out: #{length(materials)} ",
+      "(#{Enum.count(materials, &(&1.triage_state == "triaged"))} triaged, ",
+      "#{Enum.count(materials, & &1.set_aside)} set aside, ",
+      "#{Enum.count(materials, placed)} placed at a trait or part)\n"
+    ]
   end
 
   defp body_report({body, path, result}) do

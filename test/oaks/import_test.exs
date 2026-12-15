@@ -3,6 +3,7 @@ defmodule Oaks.ImportTest do
 
   import Oaks.AccountsFixtures, only: [editor_scope_fixture: 0]
 
+  import Oaks.CitationsFixtures
   import Oaks.ClaimsFixtures
   import Oaks.MaterialsFixtures
   import Oaks.ObservationsFixtures
@@ -2273,6 +2274,97 @@ defmodule Oaks.ImportTest do
       missing = %{"property_deletes" => [%{"property_id" => %{"$find" => %{"name" => "none"}}}]}
 
       assert [%{field: "property_id", message: "$find matches no properties record"}] =
+               errors(missing)
+    end
+  end
+
+  describe "material deletes" do
+    setup do
+      species = species_fixture()
+      material = material_fixture(kind: "id_remark", text: "A private remark.")
+      link = material_link_fixture(material_id: material.id, species_id: species.id)
+      %{species: species, material: material, link: link}
+    end
+
+    defp material_find(material), do: %{"$find" => %{"external_key" => material.external_key}}
+
+    test "a dry run names the material by its key and kind, never its text; the apply deletes it with its links",
+         ctx do
+      other = material_fixture()
+
+      body = %{
+        "material_deletes" => [
+          %{"material_id" => material_find(ctx.material)},
+          %{"material_id" => other.id}
+        ]
+      }
+
+      assert Import.private_tables(body) == ["material_deletes"]
+
+      {report, _digest} = dry_run!(body)
+      assert report.summary == %{"material_deletes" => %{delete: 2}}
+      key = ctx.material.external_key
+
+      assert [
+               %{
+                 table: "material_deletes",
+                 action: "delete",
+                 id: id,
+                 changes: %{"external_key" => ^key, "kind" => "id_remark"} = changes
+               },
+               %{table: "material_deletes", index: 1}
+             ] = report.records
+
+      assert id == ctx.material.id
+      assert map_size(changes) == 2
+      refute inspect(report) =~ "A private remark."
+      assert Materials.get_material(ctx.material.id)
+
+      apply!(body)
+      refute Materials.get_material(ctx.material.id) || Materials.get_material(other.id)
+      refute Repo.get(Link, ctx.link.id)
+    end
+
+    test "an original's duplicates stand alone once it is deleted", ctx do
+      duplicate = material_fixture(duplicate_of_id: ctx.material.id)
+
+      apply!(%{"material_deletes" => [%{"material_id" => ctx.material.id}]})
+
+      assert %Material{duplicate_of_id: nil} = stored = Materials.get_material(duplicate.id)
+
+      assert stored
+             |> Material.changeset(%{})
+             |> Materials.validate_duplicate_of()
+             |> Map.get(:valid?)
+    end
+
+    test "is refused while a claim or section cites it, naming what does", ctx do
+      citation_fixture(material_id: ctx.material.id)
+      citation_fixture(material_id: ctx.material.id)
+      body = %{"material_deletes" => [%{"material_id" => ctx.material.id}]}
+
+      assert [%{table: "material_deletes", index: 0, message: message}] = errors(body)
+      assert message == "#{ctx.material.external_key} is still cited by 2 claims"
+      assert Materials.get_material(ctx.material.id)
+      assert Repo.get(Link, ctx.link.id)
+    end
+
+    test "names its material alone, once", ctx do
+      twice = %{
+        "material_deletes" => [
+          %{"material_id" => ctx.material.id},
+          %{"material_id" => ctx.material.id}
+        ]
+      }
+
+      assert [%{index: 1, field: "material_id", message: message}] = errors(twice)
+      assert message == "no materials record has id #{ctx.material.id}"
+
+      missing = %{
+        "material_deletes" => [%{"material_id" => %{"$find" => %{"external_key" => "none"}}}]
+      }
+
+      assert [%{field: "material_id", message: "$find matches no materials record"}] =
                errors(missing)
     end
   end

@@ -185,6 +185,14 @@ defmodule Oaks.Observations do
   def inat_login, do: Application.fetch_env!(:oaks, __MODULE__)[:inat_login]
 
   @doc """
+  iNat's taxon id for the oaks' genus, *Quercus*
+  (`config :oaks, Oaks.Observations`): the backfill keeps the observations
+  of it, within it, or above it (`Oaks.Observations.Build`).
+  """
+  @spec inat_oak_taxon_id() :: pos_integer()
+  def inat_oak_taxon_id, do: Application.fetch_env!(:oaks, __MODULE__)[:inat_oak_taxon_id]
+
+  @doc """
   Jeff's time zone (`config :oaks, Oaks.Observations`): a load dates his
   comments and remarks by his local day, not iNat's UTC one.
   """

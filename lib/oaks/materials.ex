@@ -11,12 +11,14 @@ defmodule Oaks.Materials do
 
   Material arrives by import (`workbench-material-1`); the create functions
   serve the fixtures. The workbench sets material aside and back
-  (`set_aside/3`).
+  (`set_aside/3`); a material no one cites can be deleted
+  (`delete_material/2`, and the import's `material_deletes`).
   """
 
   import Ecto.Query
 
   alias Oaks.Accounts.Scope
+  alias Oaks.Citations
   alias Oaks.Like
   alias Oaks.Materials.{Link, Material}
   alias Oaks.Repo
@@ -161,6 +163,17 @@ defmodule Oaks.Materials do
       {_inat_id, nil, taxon_id} -> {:taxon, taxon_id}
       {_inat_id, species_id, _taxon_id} -> {:species, species_id}
     end)
+  end
+
+  @doc """
+  The latest day Jeff's stored iNat comments and identification remarks
+  were written, or nil: the backfill adds none written before it, since
+  the ones not stored were left out on purpose.
+  """
+  @spec latest_inat_written_on() :: Date.t() | nil
+  def latest_inat_written_on do
+    from(m in Material, where: m.kind in ["inat_comment", "id_remark"], select: max(m.written_on))
+    |> Repo.one()
   end
 
   @doc """
@@ -333,6 +346,63 @@ defmodule Oaks.Materials do
 
   defp count_update({:ok, _material}, count), do: count + 1
   defp count_update({:error, changeset}, _count), do: Repo.rollback(changeset)
+
+  # -- Deleting --
+
+  @doc """
+  Deletes a material, for an editor's `scope`, with its links. Its
+  duplicates, if it is a group's original, stop being duplicates (the key
+  is SET NULL), so no group is left pointing at nothing. Refused while a
+  claim or section cites it (`Oaks.Citations.citers/1`), with how many.
+  """
+  @spec delete_material(Scope.t() | nil, integer()) ::
+          {:ok, Material.t()}
+          | {:error, :unauthorized | :not_found | {:cited, map()} | Ecto.Changeset.t()}
+  def delete_material(scope, id) do
+    with :ok <- Scope.require_editor(scope),
+         %Material{} = material <- get_material(id) || {:error, :not_found},
+         do: Repo.transact(fn -> delete_if_uncited(material) end)
+  end
+
+  # The delete above, by id, in the caller's transaction, with no scope and
+  # what cites it as a message: only for the import (`material_deletes`),
+  # which runs it in its own transaction behind its agent token (W1), as it
+  # does `Oaks.Vocabulary.delete_term_row/1`.
+  @doc false
+  @spec delete_material_row(integer()) ::
+          {:ok, Material.t()} | {:error, String.t() | Ecto.Changeset.t()}
+  def delete_material_row(id) do
+    case get_material(id) do
+      nil ->
+        {:error, "no materials record has id #{id}"}
+
+      material ->
+        case delete_if_uncited(material) do
+          {:error, {:cited, citers}} ->
+            name = material.external_key || "material #{id}"
+            {:error, "#{name} is still cited by #{citers_phrase(citers)}"}
+
+          deleted ->
+            deleted
+        end
+    end
+  end
+
+  defp delete_if_uncited(material) do
+    case Citations.citers({:material, material.id}) do
+      %{claims: 0, sections: 0} -> Repo.delete(material)
+      citers -> {:error, {:cited, citers}}
+    end
+  end
+
+  defp citers_phrase(%{claims: claims, sections: sections}) do
+    [{claims, "claim", "claims"}, {sections, "section", "sections"}]
+    |> Enum.reject(fn {n, _one, _many} -> n == 0 end)
+    |> Enum.map_join(" and ", fn
+      {1, one, _many} -> "1 #{one}"
+      {n, _one, many} -> "#{n} #{many}"
+    end)
+  end
 
   @doc "Creates a material link."
   @spec create_link(map()) :: {:ok, Link.t()} | {:error, Ecto.Changeset.t()}

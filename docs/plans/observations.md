@@ -44,7 +44,8 @@ iNaturalist observations as Jeff's research evidence in the workbench: each one 
 ### The backfill
 
 - A mix task runs the fetch and the build once, locally, against a fresh copy of production, and writes the import bodies to files (several, under the import's 8 MB limit). Jeff reads their dry-run report there; after the release ships, the same files go to production's import endpoint, dry run then apply. Production never fetches, and nothing else changes the data in between.
-- Over every observation number Jeff's material holds.
+- Over every observation number Jeff's material holds, keeping only oaks: an observation whose iNat taxon is *Quercus*, within it, or above it (a coarse ID that may be an oak). The rest (galls, insects, other plants) get no observation, and Jeff's material on them is deleted, by a body of its own that Jeff skims first.
+- Only Jeff's words written after the latest day of his stored iNat material are added: the older ones not stored were left out on purpose.
 - Every observation starts not set aside; comments already set aside stay so.
 - An observation's taxon is the one its comments' "about" links name, when they name exactly one; else iNat's, matched; else none, flagged for Jeff to place.
 

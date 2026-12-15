@@ -99,6 +99,25 @@ defmodule Oaks.Citations do
   def cited?({:claim, id}), do: Repo.exists?(from(c in Citation, where: c.cited_claim_id == ^id))
   def cited?({:material, id}), do: Repo.exists?(from(c in Citation, where: c.material_id == ^id))
 
+  @doc """
+  How many claims and sections cite a material: deleting it is refused
+  while any do (`Oaks.Materials.delete_material/2`).
+  """
+  @spec citers({:material, integer()}) :: %{
+          claims: non_neg_integer(),
+          sections: non_neg_integer()
+        }
+  def citers({:material, id}) do
+    from(c in Citation,
+      where: c.material_id == ^id,
+      select: %{
+        claims: count(c.claim_id, :distinct),
+        sections: count(c.section_id, :distinct)
+      }
+    )
+    |> Repo.one()
+  end
+
   @doc "How many citations there are."
   @spec count() :: non_neg_integer()
   def count, do: Repo.aggregate(Citation, :count)

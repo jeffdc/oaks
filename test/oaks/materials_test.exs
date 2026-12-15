@@ -2,6 +2,7 @@ defmodule Oaks.MaterialsTest do
   use Oaks.DataCase
 
   import Oaks.AccountsFixtures, only: [editor_scope_fixture: 0]
+  import Oaks.CitationsFixtures
 
   import Oaks.MaterialsFixtures
   import Oaks.SpeciesFixtures
@@ -28,6 +29,44 @@ defmodule Oaks.MaterialsTest do
       assert [%{species_id: species_id}] = first.links
       assert species_id == species.id
       assert Materials.list_for_observations([]) == []
+    end
+  end
+
+  describe "delete_material/2" do
+    test "deletes a material with its links, as an editor" do
+      material = material_fixture()
+      link = material_link_fixture(material_id: material.id, species_id: species_fixture().id)
+
+      assert {:error, :unauthorized} = Materials.delete_material(nil, material.id)
+      assert {:ok, _deleted} = Materials.delete_material(editor_scope_fixture(), material.id)
+      refute Materials.get_material(material.id)
+      refute Repo.get(Materials.Link, link.id)
+
+      assert {:error, :not_found} = Materials.delete_material(editor_scope_fixture(), material.id)
+    end
+
+    test "is refused while a claim or section cites it" do
+      material = material_fixture()
+      citation_fixture(material_id: material.id)
+
+      assert {:error, {:cited, %{claims: 1, sections: 0}}} =
+               Materials.delete_material(editor_scope_fixture(), material.id)
+
+      assert Materials.get_material(material.id)
+    end
+  end
+
+  describe "the backfill's reads" do
+    test "the latest day of Jeff's iNat comments and remarks, and the observations they're on" do
+      latest = Materials.latest_inat_written_on()
+      day = Date.add(latest || ~D[2026-01-01], 30)
+      n = System.unique_integer([:positive])
+
+      material_fixture(kind: "id_remark", inat_observation_id: n, written_on: day)
+      material_fixture(kind: "manuscript", written_on: Date.add(day, 1))
+
+      assert Materials.latest_inat_written_on() == day
+      assert n in Materials.list_inat_observation_ids()
     end
   end
 
