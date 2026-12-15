@@ -10,16 +10,17 @@ Known bugs and ideas that belong to no plan. When one is picked up it moves into
 
 The plans, in order:
 
-1. [Observations](plans/observations.md): iNat observations as Jeff's evidence in the workbench, and the loading a daily sync reuses.
-2. [Taxonomy](plans/taxonomy.md): species and higher taxa as one tree linked to iNaturalist.
-3. [Taxon pages](plans/taxon-pages.md): the public taxon pages from the prototypes, on real data.
-4. [The ID tool](plans/id-tool.md): the trait filter, the hybrid helper and ID mode.
-5. [Ranges and maps](plans/ranges-and-maps.md): range claims per place, then the map.
-6. [Comparisons and the inbox](plans/comparisons-and-inbox.md): the workbench's comparisons, inbox, open questions and problems list.
-7. [Search](plans/search.md): after Taxon pages.
-8. [Source extraction](plans/source-extraction.md): ongoing, source by source, beside the rest.
+1. [Taxonomy](plans/taxonomy.md): species and higher taxa as one tree linked to iNaturalist.
+2. [Taxon pages](plans/taxon-pages.md): the public taxon pages from the prototypes, on real data.
+3. [The ID tool](plans/id-tool.md): the trait filter, the hybrid helper and ID mode.
+4. [Ranges and maps](plans/ranges-and-maps.md): range claims per place, then the map.
+5. [Comparisons and the inbox](plans/comparisons-and-inbox.md): the workbench's comparisons, inbox, open questions and problems list.
+6. [Search](plans/search.md): after Taxon pages.
+7. [Source extraction](plans/source-extraction.md): ongoing, source by source, beside the rest.
 
 ## Bugs
+
+- **A large import body runs production out of memory.** The import accepts bodies up to 8 MB, but on the 512 MB machine a 4 MB body (3,510 observations) was killed for memory during its dry run, at over 200 MB used, and the machine restarted. 300-observation bodies of about 300 KB used about 25 MB. Lower the limit to what the machine can hold, or make the import's dry run and report use less memory (the request logger formatting the parameters is one suspect), and say the real limit in `docs/import.md`.
 
 - **404 floods write a row per request.** The analytics plug (`lib/oaks_web/plugs/analytics.ex`) inserts a `page_views` row for every 404, unrouted paths included. Each row is bounded, but inserts aren't sampled or capped, so a scanner flood writes a row per request. The daily rollup keeps the top 50 404s in `daily_error_stats`, but raw rows stay 30 days after their day is rolled up. The production volume once filled (1GB, now 3GB). Sample or cap 404 inserts under a flood.
 - **Rendered Markdown keeps `class`.** `Oaks.Markdown` removes `style` from MDEx's default sanitizer allowlist but keeps `class` on `span`, `div`, `pre` and `code`, so stored content can pull in any site or Tailwind class, colours included.
@@ -30,6 +31,7 @@ The plans, in order:
 
 ## Ideas
 
+- **Observations: tags that need structure, and what goes public.** Observations' tags are free words for now; one that turns out to need structure of its own (exemplar, look-alike evidence) is promoted later. Observations show only in the workbench; which of their data becomes public, and where, is undecided.
 - **The workbench palette on the public site.** When Jeff is logged in, the palette (`s`) should open from any page of the site, not only the workbench's, so he can look something up or add an observation from wherever he is.
 - **Passkeys for editor login.** WebAuthn passkeys (for example the `wax_` library) alongside password and TOTP: phishing-resistant and quicker on a phone. Discussed and deferred when the login was built.
 - **Oak disease tolerance by species.** From someone who consults on oaks: which species struggle with which diseases. Red oaks in their area struggle with bacterial leaf scorch, but willow oak is much more tolerant, like the white oaks; *Q. lyrata* is reportedly highly tolerant of oak wilt. There is a good deal of misinformation about oak diseases, which often leads people to avoid planting oaks.
