@@ -12,6 +12,7 @@ Taxa have sourced range claims per place, and the taxon page draws a map from th
 - A range claim is a taxon, a place and native or introduced, with its source. Broad places come first (state, province, country); observation points come later, from iNat.
 - The taxon page reserves the map's place beside the range list (`design/prototype/shumardii.html`).
 - Range text is not extracted from sources' prose until the place scheme exists.
+- Research-grade observation points are their own store, apart from Jeff's observations, sharing only the iNat fetch (`Oaks.INaturalist`'s paged search); at full scale they are likely to come from GBIF rather than the iNat API.
 
 ## The work
 

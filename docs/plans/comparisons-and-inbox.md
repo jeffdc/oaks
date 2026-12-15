@@ -31,7 +31,7 @@ Decided:
 - No more bulk exports from iNat: the daily sync, capture and, later, ID mode tie individual observations to the database.
 - New material arrives as new and is triaged daily; the 2026-11 sorting was a one-time pass, not a model for the inbox.
 
-The work: a daily sync of Jeff's new iNat comments and ID remarks into material, as new: the [Observations](observations.md) job on a schedule, with a search for what changed since his last sync, and a workbench screen that shows each run's report; typed notes; the triage screen, with suggested links (named taxa, his ID, similar earlier links), a notice when a text contradicts one of his conclusions, and one key per decision, undoable. "Make a claim" turns a selected passage into a claim of his research source.
+The work: a daily sync of Jeff's new iNat comments and ID remarks into material, as new: the observations load (`Oaks.Observations.enqueue_load/1`, its Oban worker) on a schedule, with a search for what changed since his last sync, and a workbench screen that shows each run's report; typed notes; the triage screen, with suggested links (named taxa, his ID, similar earlier links), a notice when a text contradicts one of his conclusions, and one key per decision, undoable. "Make a claim" turns a selected passage into a claim of his research source.
 
 Done when a comment Jeff writes on iNat in the morning is in his inbox the next day, and triaging 20 items takes a few minutes.
 
