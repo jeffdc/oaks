@@ -744,6 +744,21 @@ defmodule OaksWeb.DesignComponentsTest do
       assert html =~ ~s(<span id="act">Compare</span>)
     end
 
+    test "opens with a hidden h2 that names the section, above the field labels" do
+      assigns = %{}
+
+      html =
+        rendered_to_string(~H"""
+        <DesignComponents.source_tabs id="t" selected={3} on_select="pick">
+          <:tab id={3} name="Oak Compendium" about="/sources/3" />
+          <:field label="Leaves">Lobed.</:field>
+        </DesignComponents.source_tabs>
+        """)
+
+      assert html =~ ~s(<section id="t" class="oc-tabs" aria-labelledby="t-heading">)
+      assert html =~ ~r{<h2 id="t-heading" class="sr-only">Source data</h2>.*<h3>Leaves</h3>}s
+    end
+
     test "an open tab with no fields says so, naming the work" do
       assigns = %{}
 

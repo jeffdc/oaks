@@ -1556,6 +1556,10 @@ defmodule OaksWeb.DesignComponents do
   phones), set as that source's prose. The tab head attributes it, so the
   text takes no quotation marks and no source mark.
 
+  The section opens with `label` as a visually hidden `<h2>`, which names
+  it, so the field labels' `<h3>`s sit under a heading in the page's
+  outline rather than straight under its `<h1>`.
+
   The open tab carries one small icon link: `original` (the source's own
   page for this taxon, an external link) when it has one, otherwise
   `about` (the source's page on the site). A click on a tab, or Left and
@@ -1578,7 +1582,11 @@ defmodule OaksWeb.DesignComponents do
       </.source_tabs>
   """
   attr :id, :string, required: true
-  attr :label, :string, default: "Sources", doc: "the tab list's accessible name"
+
+  attr :label, :string,
+    default: "Source data",
+    doc: "the section's hidden heading and the tab list's accessible name"
+
   attr :selected, :any, required: true, doc: "the open tab's id"
   attr :on_select, :string, required: true, doc: "the event a tab sends, with its id"
 
@@ -1599,7 +1607,8 @@ defmodule OaksWeb.DesignComponents do
     assigns = assign(assigns, :open, Enum.find(assigns.tab, &(&1.id == assigns.selected)))
 
     ~H"""
-    <section id={@id} class="oc-tabs" aria-label={@label}>
+    <section id={@id} class="oc-tabs" aria-labelledby={"#{@id}-heading"}>
+      <h2 id={"#{@id}-heading"} class="sr-only">{@label}</h2>
       <div class="oc-tabs-strip">
         <div
           id={"#{@id}-list"}
