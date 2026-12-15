@@ -157,8 +157,7 @@ defmodule OaksWeb.AboutLive do
               href="https://github.com/jeffdc/oaks/blob/main/DATA_LICENSE"
               target="_blank"
               rel="noopener noreferrer"
-            >All Rights Reserved</a>
-            unless otherwise stated.
+            >All Rights Reserved</a> unless otherwise stated.
           </p>
           <p>
             The data incorporates information from multiple sources; see the individual species
