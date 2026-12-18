@@ -49,6 +49,7 @@ defmodule OaksWeb.Router do
       on_mount: [
         OaksWeb.Hooks.ActiveNav,
         {OaksWeb.UserAuth, :mount_current_scope},
+        OaksWeb.Workbench.SitePalette,
         {OaksWeb.Analytics.TrackPageView, :default}
       ] do
       live "/", HomeLive

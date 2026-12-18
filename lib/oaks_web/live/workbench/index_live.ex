@@ -13,6 +13,11 @@ defmodule OaksWeb.Workbench.IndexLive do
   The recently opened list is kept per browser by the `WorkbenchKeys`
   hook, which sends it here as `"wb:recent"`; no table holds it.
 
+  `?add=` opens the add observation dialog
+  (`OaksWeb.Workbench.ObservationAdd.add_param/2`) and `?material=<id>` a
+  material's dialog (`OaksWeb.Workbench.Shell.material_param/2`), where
+  the palette over a public page sends them.
+
   "+ New species" (or `?new=1`, where the Editor menu's Add species links)
   opens the new species form (`OaksWeb.Workbench.SpeciesEditor.new_form/1`),
   and "+ New taxon", by the higher taxa, the new taxon form
@@ -26,7 +31,7 @@ defmodule OaksWeb.Workbench.IndexLive do
   alias Oaks.Like
   alias Oaks.Workbench
   alias OaksWeb.Workbench, as: Paths
-  alias OaksWeb.Workbench.{Components, SpeciesEditor, Style, TaxonEditor}
+  alias OaksWeb.Workbench.{Components, ObservationAdd, Shell, SpeciesEditor, Style, TaxonEditor}
 
   on_mount OaksWeb.Workbench.Shell
   on_mount OaksWeb.Workbench.Writes
@@ -57,7 +62,12 @@ defmodule OaksWeb.Workbench.IndexLive do
   @impl true
   def handle_params(params, _uri, socket) do
     new_species = if params["new"], do: SpeciesEditor.options()
-    {:noreply, assign(socket, :new_species, new_species)}
+
+    {:noreply,
+     socket
+     |> assign(:new_species, new_species)
+     |> ObservationAdd.add_param(params["add"])
+     |> Shell.material_param(params["material"])}
   end
 
   @impl true

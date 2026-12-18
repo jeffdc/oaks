@@ -35,6 +35,23 @@ for (const key of ["oak:api_key", "oak:session_timestamp", "oak:session_timeout_
   localStorage.removeItem(key)
 }
 
+// A key in the palette's field (OaksWeb.Workbench.Palette), for the hooks
+// that drive it, on the workbench's pages and over the site's: Down/Up
+// move, Enter goes (a command is a link, clicked here so its tab opens from
+// the key press), Shift+Enter peeks, Esc closes. `keys` is the table's
+// palette part (OaksWeb.Workbench.Keys).
+function paletteKey(hook, keys, e) {
+  const name = e.shiftKey && e.key === "Enter" ? "Shift+Enter" : e.key
+  const action = keys[name]
+  if (!action) return
+  e.preventDefault()
+  if (action === "escape") return hook.pushEvent("wb:escape", {})
+  if (action === "down" || action === "up") return hook.pushEventTo("#palette", action, {})
+  const selected = document.querySelector("#palette [data-palette-item][aria-selected='true']")
+  if (selected?.hasAttribute("data-external")) return selected.click()
+  hook.pushEventTo("#palette", "choose", {peek: action === "peek"})
+}
+
 const Hooks = {
   ...colocatedHooks,
   // heartwood_ui's components (the photo viewer), shared with gallformers.
@@ -425,17 +442,27 @@ const Hooks = {
       next.scrollIntoView({block: "nearest"})
       if (next !== rows[i]) next.click()
     },
-    palette(e) {
-      const name = e.shiftKey && e.key === "Enter" ? "Shift+Enter" : e.key
-      const action = this.keys.palette[name]
-      if (!action) return
-      e.preventDefault()
-      if (action === "escape") return this.pushEvent("wb:escape", {})
-      if (action === "down" || action === "up") return this.pushEventTo("#palette", action, {})
-      const selected = document.querySelector("#palette [data-palette-item][aria-selected='true']")
-      if (selected?.hasAttribute("data-external")) return selected.click()
-      this.pushEventTo("#palette", "choose", {peek: action === "peek"})
-    }
+    palette(e) { paletteKey(this, this.keys.palette, e) }
+  },
+  // The workbench's palette over the site's pages, for a logged-in editor
+  // (OaksWeb.Workbench.SitePalette, which renders this hook's element only
+  // then): of the workbench's page keys only the palette's (S) acts,
+  // outside a text field and with no Cmd, Ctrl or Alt; in the palette's
+  // field, its own keys, as on the workbench.
+  SitePaletteKeys: {
+    mounted() {
+      const keys = JSON.parse(this.el.dataset.keys)
+      this.onKey = e => {
+        if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || e.isComposing) return
+        if (e.target.closest?.("[data-palette-input]")) return paletteKey(this, keys.palette, e)
+        if (e.target.closest?.("input, textarea, select, [contenteditable]")) return
+        if (keys.page[e.key] !== "palette") return
+        e.preventDefault()
+        this.pushEvent("wb:palette", {})
+      }
+      window.addEventListener("keydown", this.onKey)
+    },
+    destroyed() { window.removeEventListener("keydown", this.onKey) }
   },
   TagInput: {
     mounted() {

@@ -17,6 +17,9 @@ defmodule OaksWeb.Workbench.Palette do
   (`"choose"` with `peek`). A command is a link the hook clicks, so its
   new tab opens from the key press. The choice goes to the page as
   `{OaksWeb.Workbench.Palette, :go | :peek, item}` (`OaksWeb.Workbench.Shell`).
+  Over a public page (`OaksWeb.Workbench.SitePalette`) it is given
+  `peek: false`, which leaves the peek out of its key line: there is no
+  context panel there, so a peek goes, as Enter does.
   """
 
   use OaksWeb, :live_component
@@ -37,7 +40,7 @@ defmodule OaksWeb.Workbench.Palette do
 
   @impl true
   def update(%{scope: scope} = assigns, socket) do
-    socket = assign(socket, id: assigns.id, scope: scope)
+    socket = assign(socket, id: assigns.id, scope: scope, peek: Map.get(assigns, :peek, true))
     {:ok, if(socket.assigns[:searched], do: socket, else: search(socket, ""))}
   end
 
@@ -234,7 +237,8 @@ defmodule OaksWeb.Workbench.Palette do
           />
         </form>
         <p class="mt-1 text-xs text-ink-3">
-          {scope_note(@result_scope)} · ↑↓ move · Enter go · ⇧Enter show in the panel · Esc close
+          {scope_note(@result_scope)} · ↑↓ move · Enter go{if @peek,
+            do: " · ⇧Enter show in the panel"} · Esc close
         </p>
         <div id={"#{@id}-results"} role="listbox" class="mt-1 max-h-[60vh] overflow-y-auto">
           <p :if={@groups == [] and @query != ""} class="px-1.5 py-1 text-ink-3">Nothing found.</p>

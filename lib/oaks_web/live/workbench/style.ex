@@ -126,6 +126,10 @@ defmodule OaksWeb.Workbench.Style do
   @doc "The wash behind a dialog."
   def wash, do: "bg-ink/40"
 
+  @doc "The workbench's type and links, at its root: the layout's, and the palette's over a public page."
+  def type,
+    do: "font-frame text-[13px] leading-snug text-ink [&_a]:no-underline [&_a:hover]:underline"
+
   @doc "A pressed toggle among choices (aria-pressed)."
   def toggle(extra \\ nil) do
     [

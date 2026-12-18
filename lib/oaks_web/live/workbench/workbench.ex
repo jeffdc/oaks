@@ -110,6 +110,28 @@ defmodule OaksWeb.Workbench do
   def sources_path(id) when is_integer(id), do: ~p"/workbench/sources?#{[src: id]}"
 
   @doc """
+  The workbench index with the add observation dialog open (`?add=`): on
+  the observation with this iNat number, fetching it, or on its field
+  (nil). Where the palette over a public page sends an add.
+
+      iex> OaksWeb.Workbench.add_observation_path(1234)
+      "/workbench?add=1234"
+  """
+  @spec add_observation_path(pos_integer() | nil) :: String.t()
+  def add_observation_path(inat_id), do: ~p"/workbench?#{[add: inat_id || ""]}"
+
+  @doc """
+  The workbench index with one material open in its dialog
+  (`?material=<id>`): where the palette over a public page sends a material
+  that has no page of its own.
+
+      iex> OaksWeb.Workbench.material_dialog_path(7)
+      "/workbench?material=7"
+  """
+  @spec material_dialog_path(integer()) :: String.t()
+  def material_dialog_path(id), do: ~p"/workbench?#{[material: id]}"
+
+  @doc """
   Whether a species page's params ask for the writing view (`?v=write`).
 
       iex> OaksWeb.Workbench.writing?(%{"v" => "write"})

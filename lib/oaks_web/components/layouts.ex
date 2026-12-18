@@ -38,12 +38,18 @@ defmodule OaksWeb.Layouts do
 
   Both attrs are read tolerantly: a page without a logged-in user or a
   known path still gets the full masthead, with no item marked current.
+  `palette` adds "Go to or look up…" to the Editor menu, opening the
+  workbench's palette over the page (`OaksWeb.Workbench.SitePalette`).
   `shortcut={false}` leaves out the search's "/" key hint, for a page that
   loads no script (the error pages), where the key does nothing.
   """
   attr :current_scope, :any, default: nil, doc: "the `Oaks.Accounts.Scope`, or nil"
   attr :current_path, :string, default: nil, doc: "the request path, for the current item"
   attr :shortcut, :boolean, default: true, doc: "show the \"/\" key hint (app.js binds it)"
+
+  attr :palette, :boolean,
+    default: false,
+    doc: "offer the workbench's palette in the Editor menu (a LiveView page, logged in)"
 
   def site_header(assigns) do
     assigns = assign(assigns, :nav, @nav)
@@ -80,6 +86,11 @@ defmodule OaksWeb.Layouts do
             <summary aria-current={editor_current(@current_path)}><span>Editor</span></summary>
             <ul class="oc-mast-menu-list">
               <li><.link href={~p"/workbench"}>Workbench</.link></li>
+              <li :if={@palette}>
+                <button type="button" phx-click="wb:palette" aria-keyshortcuts="S">
+                  Go to or look up… <kbd aria-hidden="true">S</kbd>
+                </button>
+              </li>
               <li><.link href={~p"/workbench?#{[new: 1]}"}>Add species</.link></li>
               <li><.link navigate={~p"/settings"}>Settings</.link></li>
               <li><.link href={~p"/users/log-out"} method="delete">Log out</.link></li>

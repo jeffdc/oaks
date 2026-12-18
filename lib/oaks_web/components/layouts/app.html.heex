@@ -1,6 +1,10 @@
 <a href="#main" class="oc-skip">Skip to content</a>
 
-<.site_header current_scope={assigns[:current_scope]} current_path={shell_path(assigns)} />
+<.site_header
+  current_scope={assigns[:current_scope]}
+  current_path={shell_path(assigns)}
+  palette={assigns[:site_palette] == true}
+/>
 
 <main id="main" class="oc-page" tabindex="-1">
   {@inner_content}
@@ -9,3 +13,9 @@
 <.site_footer current_scope={assigns[:current_scope]} />
 
 <.flash_group flash={@flash} />
+
+<OaksWeb.Workbench.SitePalette.overlay
+  :if={assigns[:site_palette]}
+  open={@palette_open}
+  scope={@palette_scope}
+/>

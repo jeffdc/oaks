@@ -36,10 +36,7 @@ defmodule OaksWeb.Workbench.Layouts do
       data-opened={@opened}
       data-wants-recent={@wants_recent}
       data-pins={@pins_key}
-      class={[
-        "flex min-h-screen flex-col bg-paper font-frame text-[13px] leading-snug text-ink",
-        "[&_a]:no-underline [&_a:hover]:underline"
-      ]}
+      class={["flex min-h-screen flex-col bg-paper", Style.type()]}
     >
       <header class="flex flex-wrap items-stretch gap-x-5 bg-ink px-4 text-paper">
         <.top_link navigate={~p"/workbench"} current={@top_page == :workbench}>Workbench</.top_link>

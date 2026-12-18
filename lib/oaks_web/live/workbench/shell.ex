@@ -27,13 +27,16 @@ defmodule OaksWeb.Workbench.Shell do
   observation open for classifying (`:observation_open`, its id), one at a
   time: `"wb:observation_open"` opens one, or shuts it again. An
   observation the palette adds opens the add dialog over the page
-  (`OaksWeb.Workbench.ObservationAdd.start/2`). The pickers' own events
+  (`OaksWeb.Workbench.ObservationAdd.start/2`). The index opens a material
+  in its dialog from `?material=<id>` (`material_param/2`), where the
+  palette over a public page sends one with no page of its own. The pickers' own events
   (`"wb:pick_*"`, with `:picker`) are handled here, for every page.
   """
 
   import Phoenix.Component, only: [assign: 2, assign: 3, update: 3]
   import Phoenix.LiveView
 
+  alias Oaks.Materials
   alias Oaks.Workbench
   alias OaksWeb.Workbench.{ObservationAdd, Palette, TraitEditor}
 
@@ -158,4 +161,18 @@ defmodule OaksWeb.Workbench.Shell do
   end
 
   def find_material(socket, _key), do: socket
+
+  @doc """
+  Opens the material a page's `?material=<id>` names in the material
+  dialog (`OaksWeb.Workbench.material_dialog_path/1`), or leaves the page
+  as it is when there is none.
+  """
+  @spec material_param(Phoenix.LiveView.Socket.t(), String.t() | nil) ::
+          Phoenix.LiveView.Socket.t()
+  def material_param(socket, id) do
+    case Materials.get_material(OaksWeb.Params.int(id)) do
+      nil -> socket
+      material -> assign(socket, :material_dialog, material)
+    end
+  end
 end
