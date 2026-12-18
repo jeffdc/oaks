@@ -86,6 +86,25 @@ defmodule OaksWeb.Workbench.ObservationAdd do
 
   def open_param(socket, _inat_id), do: socket
 
+  @doc """
+  Opens the dialog a page's `?add=` asks for (`OaksWeb.Workbench.add_observation_path/1`):
+  on the observation with that iNat number, fetching it, or on its field
+  when the value is empty or no number. Only once connected, so it fetches
+  once.
+  """
+  @spec add_param(Phoenix.LiveView.Socket.t(), String.t() | nil) :: Phoenix.LiveView.Socket.t()
+  def add_param(socket, value) when is_binary(value) do
+    inat_id =
+      case OaksWeb.Params.int(value) do
+        n when is_integer(n) and n > 0 -> n
+        _ -> nil
+      end
+
+    if connected?(socket), do: start(socket, inat_id), else: socket
+  end
+
+  def add_param(socket, _value), do: socket
+
   # The observation with iNat number `inat_id` among this page's, if any.
   defp on_page(socket, inat_id) do
     case socket.assigns[:workspace] do

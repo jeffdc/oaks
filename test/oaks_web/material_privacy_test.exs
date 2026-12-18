@@ -13,7 +13,10 @@ defmodule OaksWeb.MaterialPrivacyTest do
   its parameters filled from that world, with a word of the text as `q` on
   search routes. The marker is never in a request, so a page that echoes
   its query can't trip it. Live routes are rendered connected. No response
-  outside `/workbench` may contain the marker; every `/workbench` route
+  outside `/workbench` may contain the marker, and logged out, a forged
+  `"wb:palette"` opens no palette there: the workbench's palette opens
+  over the public pages only for a logged-in editor
+  (`OaksWeb.Workbench.SitePalette`). Every `/workbench` route
   goes to the login page when logged out, and shows the marker when logged
   in (on the page, or in its palette, searching for the word), proof that
   the marker would be seen. A route
@@ -239,6 +242,9 @@ defmodule OaksWeb.MaterialPrivacyTest do
       end
     end
 
+    # The palette's check reached the public pages.
+    assert Enum.count(routes, &(live?(&1) and site_palette?(&1))) > 10
+
     # The walk reached the world: the pages and API reads about it answered.
     for path <- [
           "/species/:name",
@@ -265,12 +271,23 @@ defmodule OaksWeb.MaterialPrivacyTest do
         {:ok, view, html} ->
           refute html =~ marker, "#{path} (#{who}, connected) shows material"
           refute render(view) =~ marker, "#{path} (#{who}, connected) shows material"
+          refute_palette(view, route, path, who)
 
         {:error, {kind, _}} when kind in [:redirect, :live_redirect] ->
           :ok
       end
     end
   end
+
+  # Logged out, a forged event opens no palette on a public page.
+  defp refute_palette(view, route, path, :logged_out) do
+    if site_palette?(route) do
+      render_hook(view, "wb:palette", %{})
+      refute has_element?(view, "#palette"), "#{path} opens the palette logged out"
+    end
+  end
+
+  defp refute_palette(_view, _route, _path, _who), do: :ok
 
   defp assert_workbench(route, path, conn, logged_in, word, marker) do
     assert redirected_to(get(conn, path)) == ~p"/users/log-in",
@@ -297,6 +314,18 @@ defmodule OaksWeb.MaterialPrivacyTest do
   defp bearer(conn, token), do: put_req_header(conn, "authorization", "Bearer " <> token)
 
   defp live?(route), do: route.plug == Phoenix.LiveView.Plug
+
+  # A route in the public live session, which mounts the palette's hook
+  # (the dev pages are in none).
+  defp site_palette?(route) do
+    {_view, _action, _opts, session} = route.metadata.phoenix_live_view
+
+    Enum.any?(
+      session.extra[:on_mount] || [],
+      &match?(%{id: {OaksWeb.Workbench.SitePalette, _}}, &1)
+    )
+  end
+
   defp workbench?(path), do: path == "/workbench" or String.starts_with?(path, "/workbench/")
   defp private_api?(path), do: String.starts_with?(path, "/api/private/")
 

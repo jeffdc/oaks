@@ -25,6 +25,7 @@ defmodule OaksWeb.TaxonomyLive do
   alias Oaks.Taxonomy
   alias OaksWeb.SpeciesName
   alias OaksWeb.TaxonPath
+  alias OaksWeb.Workbench.SitePalette
 
   @impl true
   def mount(_params, _session, socket) do
@@ -56,7 +57,9 @@ defmodule OaksWeb.TaxonomyLive do
     species = Taxonomy.get_species_in_taxon([])
     total = Species.count()
 
-    assign(socket,
+    socket
+    |> SitePalette.scope(:all)
+    |> assign(
       taxonomy_path: [],
       current_level: "genus",
       current_taxon: nil,
@@ -87,7 +90,9 @@ defmodule OaksWeb.TaxonomyLive do
           |> Enum.map(&%{level: &1.level, name: &1.name, hybrid: false})
           |> TaxonPath.ranks()
 
-        assign(socket,
+        socket
+        |> SitePalette.scope({:taxon, current_taxon})
+        |> assign(
           taxonomy_path: path,
           current_level: current_taxon.level,
           current_taxon: current_taxon,

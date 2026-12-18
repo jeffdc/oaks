@@ -39,6 +39,7 @@ defmodule OaksWeb.SpeciesDetailLive do
   alias OaksWeb.SpeciesName
   alias OaksWeb.SpeciesPhotos
   alias OaksWeb.TaxonPath
+  alias OaksWeb.Workbench.SitePalette
 
   # The siblings menu lists this many, around the species, and links to
   # the rest.
@@ -430,6 +431,7 @@ defmodule OaksWeb.SpeciesDetailLive do
       entries: Entries.for_species(species, preview: socket.assigns.preview),
       page_title: SpeciesName.full_name(species.scientific_name, species.is_hybrid)
     )
+    |> SitePalette.scope({:species, species})
     |> follow_photos()
   end
 
