@@ -77,7 +77,7 @@ defmodule Oaks.MixProject do
       {:ex_aws_s3, "~> 2.5"},
       {:sweet_xml, "~> 0.7"},
       {:req, "~> 0.5"},
-      {:image, "~> 0.74"},
+      {:image, "~> 1.3"},
       # Durable background work: species photo imports and storage cleanup
       # (Oaks.Images), on SQLite with Oban's Lite engine.
       {:oban, "~> 2.21"},
