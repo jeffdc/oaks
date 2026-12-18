@@ -21,6 +21,10 @@ HEARTWOOD_LIB="lib/"
 # Oaks' questions for the reuse reviewer, added to its packet.
 HEARTWOOD_CHECKLIST=dev/guardrails/checklist.md
 
+# Jeff's dev servers, which heartwood's bin/stop-dev-server refuses to stop:
+# 4444, the main checkout's make dev, and 4460, the integration preview.
+HEARTWOOD_PROTECTED_PORTS="4444 4460"
+
 # The architecture review (MIX_ENV=test mix heartwood.architecture) uses the
 # defaults: the docs in docs/architecture/, oaks' questions in
 # dev/guardrails/architecture.md, and contexts named by three path segments
