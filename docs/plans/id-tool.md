@@ -17,7 +17,7 @@ The trait filter, the hybrid helper and ID mode from the prototypes. It works on
 
 ## Design input
 
-`design/prototype/id-filter.html`, `id-hybrid.html` and `id-mode.html`; the ID tool brief in `.impeccable/surfaces/design-prototype-id-filter-html.md`; DESIGN.md, ID Tool Workbench.
+`design/prototype/id-filter.html`, `id-hybrid.html` and `id-mode.html`; the ID tool brief in `.impeccable/surfaces/design-prototype-id-filter-html.md`; `.impeccable/design-full.md`, ID Tool Workbench.
 
 ## The work
 
