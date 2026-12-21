@@ -19,7 +19,7 @@ The public taxon pages from the prototypes, on real data: species, hybrid, varie
 
 ## Design input
 
-`design/prototype/shumardii.html`, `compare.html`, `x-riparia.html`, `hypoleucoides.html`, `acutissima.html` and `shumardii-sources.html`; the taxon page brief in `.impeccable/surfaces/design-prototype-shumardii-html.md`; DESIGN.md.
+`design/prototype/shumardii.html`, `compare.html`, `x-riparia.html`, `hypoleucoides.html`, `acutissima.html` and `shumardii-sources.html`; the taxon page brief in `.impeccable/surfaces/design-prototype-shumardii-html.md`; DESIGN.md and `.impeccable/design-full.md`.
 
 ## Where it starts from
 
