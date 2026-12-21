@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-12T00:57:12+00:00",
+  "generatedAt": "2026-12-21T19:09:29+00:00",
   "title": "Design System: Oak Compendium",
   "extensions": {
     "colorMeta": {
@@ -154,6 +154,55 @@
         "displayName": "Seam",
         "purpose": "workbench: 1px borders between panes, around slips, fields and toggles",
         "scope": "workbench"
+      },
+      "iucn-ew": {
+        "role": "tertiary",
+        "displayName": "IUCN Extinct in the Wild",
+        "canonical": "#542344",
+        "purpose": "The Red List status tag's fill for EW, with paper code text; means the category and nothing else (The IUCN Exception).",
+        "scope": "iucn-status"
+      },
+      "iucn-cr": {
+        "role": "tertiary",
+        "displayName": "IUCN Critically Endangered",
+        "canonical": "#d81e05",
+        "purpose": "The Red List status tag's fill for CR, with paper code text; means the category and nothing else (The IUCN Exception).",
+        "scope": "iucn-status"
+      },
+      "iucn-en": {
+        "role": "tertiary",
+        "displayName": "IUCN Endangered",
+        "canonical": "#fc7f3f",
+        "purpose": "The Red List status tag's fill for EN, with ink code text; means the category and nothing else (The IUCN Exception).",
+        "scope": "iucn-status"
+      },
+      "iucn-vu": {
+        "role": "tertiary",
+        "displayName": "IUCN Vulnerable",
+        "canonical": "#f9e814",
+        "purpose": "The Red List status tag's fill for VU, with ink code text; means the category and nothing else (The IUCN Exception).",
+        "scope": "iucn-status"
+      },
+      "iucn-nt": {
+        "role": "tertiary",
+        "displayName": "IUCN Near Threatened",
+        "canonical": "#cce226",
+        "purpose": "The Red List status tag's fill for NT, with ink code text; means the category and nothing else (The IUCN Exception).",
+        "scope": "iucn-status"
+      },
+      "iucn-lc": {
+        "role": "tertiary",
+        "displayName": "IUCN Least Concern",
+        "canonical": "#60c659",
+        "purpose": "The Red List status tag's fill for LC, with ink code text; means the category and nothing else (The IUCN Exception).",
+        "scope": "iucn-status"
+      },
+      "iucn-dd": {
+        "role": "tertiary",
+        "displayName": "IUCN Data Deficient",
+        "canonical": "#d1d1c6",
+        "purpose": "The Red List status tag's fill for DD, with ink code text; means the category and nothing else (The IUCN Exception).",
+        "scope": "iucn-status"
       }
     },
     "typographyMeta": {
@@ -199,18 +248,17 @@
       }
     },
     "shadows": [],
-    "motion": [
-      {
-        "name": "compare-reveal",
-        "value": "420ms cubic-bezier(0.16, 1, 0.3, 1)",
-        "purpose": "One-time clip reveal (12px shift) of the second comparison column; none under prefers-reduced-motion."
-      }
-    ],
+    "motion": [],
     "breakpoints": [
       {
         "name": "narrow",
         "value": "1180px",
-        "purpose": "Right rail drops below the reading column as two lists."
+        "purpose": "The photo column narrows from 300px to 240px, and three-column ruled rows become two."
+      },
+      {
+        "name": "masthead",
+        "value": "1024px",
+        "purpose": "The masthead stacks: the mark, the search full width, then the nav on its own scrolling row along the bottom edge."
       },
       {
         "name": "phone",
@@ -349,17 +397,17 @@
     "rules": [
       {
         "name": "The One Field Rule",
-        "body": "Ochre is the only saturated fill in the world. It marks where you are (band, current nav item, current comparison), what to do next (Compare) and where two taxa differ. Nothing else gets a coloured ground, except the IUCN status stamp (The IUCN Exception).",
+        "body": "Ochre is the only saturated fill in the world. It marks where you are (band, current nav item, current comparison), what to do next (Compare) and where two taxa differ. Nothing else gets a coloured ground, except the IUCN status stamp (The IUCN Exception, below).",
         "section": "colors"
       },
       {
         "name": "The Marks Not Colours Rule",
-        "body": "Agree, differs and unreviewed are drawn marks in ink: a ticked open circle for agree, a filled square with two paper bars for differs, a dashed open circle for unreviewed or not recorded. Never encode standing with green, red or amber.",
+        "body": "Agree, differs and unreviewed are drawn marks in ink: a ticked open circle for agree, a filled square carrying a paper not-equal sign (two bars struck through) for differs, a dashed open circle for unreviewed or not recorded. Never encode standing with green, red or amber.",
         "section": "colors"
       },
       {
         "name": "The IUCN Exception",
-        "body": "IUCN Red List status is the one categorical colour code allowed outside the One Field and Marks Not Colours rules (Jeff, 2026-11-21, decision 5604): the status tag takes the Red List category fill (EX ink, EW #542344, CR #d81e05 with paper text; EN #fc7f3f, VU #f9e814, NT #cce226, LC #60c659, DD #d1d1c6, NE paper with ink text), keeps its ink outline and square corners, and always shows the code with the colour.",
+        "body": "IUCN Red List status is the one categorical colour code allowed outside the One Field and Marks Not Colours rules. The Red List's category colours are a convention identifiers and botanists already read at a glance, and the colourless stamp made the codes too hard to tell apart (Jeff, 2026-11-21). The status tag takes the category's fill, keeps its 1.5px ink outline and square corners, and always shows the code with the colour, never colour alone; the category is spelled out in its title and for screen readers. Every page uses one component, `iucn_status`. The fills are the Red List's own, except EX (ink instead of pure black) and NE (paper, the plain stamp):",
         "section": "colors"
       },
       {
@@ -369,7 +417,7 @@
       },
       {
         "name": "The Botanical Italic Rule",
-        "body": "Scientific names are italic per botanical convention, in the serif, everywhere: titles, lists, breadcrumbs, tables, prose. Rank words (subg., sect., subsect., complex), authorities and the hybrid sign stay roman.",
+        "body": "Scientific names are italic per botanical convention, in the serif, everywhere: titles, lists, breadcrumbs, tables, prose. Rank words (subg., sect., subsect., complex), authorities and the hybrid sign stay roman, the sign spaced and held to its neighbours (*Quercus* × *bebbiana*). The genus is set at 400 and the epithets at 600, or all at 400 in running text; the authority follows in roman ink-3. Every name is one component, `sci_name`, so the same name looks the same everywhere at a given size.",
         "section": "typography"
       },
       {
@@ -378,14 +426,24 @@
         "section": "typography"
       },
       {
+        "name": "The Centred Column Rule",
+        "body": "A single-column page sits in one centred 960px column, and its title row and 2px rule run the column's width, not the window's. Prose and forms sit in a narrower centred column at their reading (720px) or form (760px) measure, the title row and its rule at that measure too, so the title and the text under it share one centred edge (Jeff, 2026-11-22); a row's name and its details never sit 1300px apart on a wide screen. The 1400px frame is only for pages whose content stands in columns side by side.",
+        "section": "layout"
+      },
+      {
         "name": "The One Template Rule",
         "body": "Every taxon page uses the same template. A section appears because its data exists, never because the Oak Compendium does or doesn't cover the taxon: the source comparison appears whenever there are two or more sources (never with only one), and look-alikes, hybrids and range appear when their data exists. A taxon the Oak Compendium doesn't cover yet gets the same full page plus the not-covered notice, never a poorer stub layout.",
         "section": "layout"
       },
       {
         "name": "The Statements On Rules Rule",
-        "body": "Statements stand on rules, never in boxes. No cards, no shadows, no tinted panels around content. The only bordered shapes are small: the Compare button, the status tag, photo frames and the dashed map slot.",
+        "body": "Statements stand on rules, never in boxes. No cards, no shadows, no tinted panels around content. The only bordered shapes are small: the Compare button, the status tag, photo frames and the dashed map slot, and the one panel that stands over the page, the dialog.",
         "section": "elevation"
+      },
+      {
+        "name": "The Field Face Rule",
+        "body": "A field takes the face of what goes in it. Prose fields, where someone writes sentences to be read (a description, notes, a source's account of the leaves, an article's content), are multi-line and set in Source Serif 4 400 16px, 1.6, as the text will read on the page. Every other field (names, authors, years, URLs, choices, tags, search, passwords and codes) is one line in Archivo 500 15px with lining tabular figures. So a textarea is serif and a text field, select or tag field is Archivo; a prose field is never a one-line input, and a one-line value never a textarea.",
+        "section": "components"
       }
     ],
     "dos": [
@@ -404,7 +462,7 @@
       "**Don't** borrow the dichotomous key's structure: no couplets, key numbering, dotted leaders, key path or life-size callouts.",
       "**Don't** encode agree, differs or unreviewed with colour.",
       "**Don't** put statements in boxes, cards, tinted panels or shadows.",
-      "**Don't** add a second saturated colour or use ochre as text on paper.",
+      "**Don't** add a second saturated colour or use ochre as text on paper. The IUCN status fills are the one exception, and only for the Red List category.",
       "**Don't** round corners.",
       "**Don't** set anything that is not Oak Compendium's verbatim wording in quotation marks or in a way that reads as its own text. Never label Oak Compendium's text with a person's name.",
       "**Don't** hide conflicts between sources behind tabs; mark them in place.",
@@ -416,7 +474,7 @@
       "rules": [
         {
           "name": "The Desk Density Rule",
-          "body": "13px with tight rows; slip heads, key caps and small marks at 11px. Never larger text or roomier spacing.",
+          "body": "The workbench is set at 13px with tight rows; slip heads, key caps and small marks at 11px. Never larger text or roomier spacing.",
           "section": "workbench"
         },
         {
@@ -426,17 +484,17 @@
         },
         {
           "name": "The Wayfinding Colour Rule",
-          "body": "Colour marks the frame and where you are, nothing else. States stay drawn marks in ink.",
+          "body": "Colour marks the frame (top bar, cover, kraft, stock, seams) and where you are (the ochre underline and bar), nothing else. States (filled, half, open; checked, unchecked) stay drawn marks in ink.",
           "section": "workbench"
         },
         {
           "name": "The One Mono Rule",
-          "body": "Monospace is for the section editor's Markdown text, keys typed as code, and the navigator's filled, half and open marks.",
+          "body": "Monospace is for the section editor's Markdown text, keys typed as code, and the navigator's filled, half and open marks (so they keep one width); everything else is Archivo, and scientific names the serif italic.",
           "section": "workbench"
         },
         {
           "name": "The No Tracked Caps Rule",
-          "body": "Headings are sentence case, Archivo 700 13px (a pane title 16px); no uppercase or letter-spaced labels.",
+          "body": "Headings are sentence case, Archivo 700 13px (a pane's title 16px); no uppercase or letter-spaced labels.",
           "section": "workbench"
         }
       ]
