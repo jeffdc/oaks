@@ -5,7 +5,10 @@
 # Keep Elixir/OTP identical to CI and the dev toolchain (flake.nix; checked by
 # heartwood's check-toolchain), and the Alpine version identical to the runtime
 # stage below: the release links against that Alpine's OpenSSL and musl.
-FROM hexpm/elixir:1.19.6-erlang-28.5.0.8-alpine-3.24.3 AS builder
+# Both base images are pinned by digest as well as tag, since a registry can
+# put a different image behind a tag; changing a version means looking up the
+# new tag's digest too.
+FROM hexpm/elixir:1.19.6-erlang-28.5.0.8-alpine-3.24.3@sha256:3be21bc9786d36463b830789273e6255f01ffc098ca528a8251f618326c3c4c2 AS builder
 
 # Install build dependencies
 # vix (the image library's libvips binding) is compiled against Alpine's
@@ -69,7 +72,7 @@ RUN mix assets.deploy
 RUN mix release
 
 # Stage 2: Runtime
-FROM alpine:3.24.3 AS runtime
+FROM alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a AS runtime
 
 # Runtime dependencies (vips: resizing species photos into their variants)
 RUN apk add --no-cache libstdc++ openssl ncurses-libs sqlite su-exec vips
