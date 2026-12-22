@@ -54,7 +54,7 @@ defmodule OaksWeb.ArticleLive do
 
   def handle_event("delete", _params, socket) do
     if socket.assigns[:current_scope] do
-      case Articles.delete_article(socket.assigns.article) do
+      case Articles.delete_article(socket.assigns.current_scope, socket.assigns.article) do
         {:ok, _} ->
           {:noreply,
            socket

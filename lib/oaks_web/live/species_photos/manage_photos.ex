@@ -170,7 +170,9 @@ defmodule OaksWeb.SpeciesPhotos.ManagePhotos do
   def handle_event("reorder", %{"order" => order}, socket) when is_list(order) do
     # Refused orders (an ID not the species', a repeat) change nothing;
     # loading the photos again puts the rows back where they were.
-    if editor?(socket), do: Images.reorder(socket.assigns.species, order)
+    if editor?(socket),
+      do: Images.reorder(socket.assigns.species, order, socket.assigns.current_scope)
+
     {:noreply, load_images(socket)}
   end
 
@@ -199,7 +201,7 @@ defmodule OaksWeb.SpeciesPhotos.ManagePhotos do
     with true <- editor?(socket),
          %Image{id: id} <- socket.assigns.confirm_delete,
          %Image{} = image <- Images.get_species_image(socket.assigns.species, id) do
-      _ = Images.delete(image)
+      _ = Images.delete(image, socket.assigns.current_scope)
       {:noreply, socket |> assign(confirm_delete: nil) |> load_images()}
     else
       _ -> {:noreply, socket |> assign(confirm_delete: nil) |> load_images()}

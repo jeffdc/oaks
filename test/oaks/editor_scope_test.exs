@@ -1,12 +1,13 @@
 defmodule Oaks.EditorScopeTest do
   @moduledoc """
-  Every context write the workbench makes takes the scope first and
+  Every context write editors make takes the scope first and
   refuses without an editor's (`Oaks.Accounts.Scope.editor?/1`), changing
   nothing: W1's context half. The LiveView gate's half is
   `OaksWeb.Workbench.WritesTest`.
   """
   use Oaks.DataCase
 
+  import Oaks.ArticlesFixtures
   import Oaks.CitationsFixtures
   import Oaks.ClaimsFixtures
   import Oaks.MaterialsFixtures
@@ -18,6 +19,8 @@ defmodule Oaks.EditorScopeTest do
   import Oaks.VocabularyFixtures
 
   alias Oaks.Accounts.Scope
+  alias Oaks.Articles
+  alias Oaks.Articles.Article
   alias Oaks.Citations
   alias Oaks.Citations.Citation
   alias Oaks.Claims
@@ -61,6 +64,7 @@ defmodule Oaks.EditorScopeTest do
     observation_tag = observation_tag_fixture(observation, "exemplar", {:part, shown.id})
 
     %{
+      article: article_fixture(),
       species: species,
       character: character,
       term: term,
@@ -167,7 +171,10 @@ defmodule Oaks.EditorScopeTest do
       &Observations.remove_lookalike(&1, ctx.lookalike.id),
       &Observations.add_tag(&1, ctx.observation.id, "another"),
       &Observations.remove_tag(&1, ctx.observation_tag.id),
-      &Observations.add_from_inat(&1, 900_004, {:species, ctx.species.id})
+      &Observations.add_from_inat(&1, 900_004, {:species, ctx.species.id}),
+      &Articles.create_article(&1, %{title: "new article", author: "Jeff"}),
+      &Articles.update_article(&1, ctx.article, %{title: "renamed"}),
+      &Articles.delete_article(&1, ctx.article)
     ]
 
     before = counts()
@@ -199,10 +206,12 @@ defmodule Oaks.EditorScopeTest do
              Taxonomy.get_taxon_by_id(ctx.taxon.id)
 
     assert %{species_id: nil, set_aside: false} = Observations.get_observation(ctx.observation.id)
+    assert Repo.get!(Article, ctx.article.id).title == ctx.article.title
   end
 
   defp counts do
     for schema <- [
+          Article,
           Claim,
           ClaimValue,
           ValueTag,

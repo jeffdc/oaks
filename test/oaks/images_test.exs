@@ -501,7 +501,7 @@ defmodule Oaks.ImagesTest do
     end
   end
 
-  describe "update_caption/3 and reorder/2" do
+  describe "update_caption/3 and reorder/3" do
     setup ctx do
       images =
         for photo <- ctx.observation.photos,
@@ -536,18 +536,20 @@ defmodule Oaks.ImagesTest do
     test "reorders, keeping unlisted photos after the listed ones", %{images: [a, b]} = ctx do
       c = import_photo(ctx.species, observation(), ctx.scope)
 
-      assert :ok = Images.reorder(ctx.species, ["#{b.id}", a.id])
+      assert :ok = Images.reorder(ctx.species, ["#{b.id}", a.id], ctx.scope)
       assert Enum.map(Images.list_for_editor(ctx.species), & &1.id) == [b.id, a.id, c.id]
     end
 
-    test "refuses another species' photos, repeats and junk", %{images: [a, b]} = ctx do
+    test "refuses another species' photos, repeats, junk and a logged-out caller",
+         %{images: [a, b]} = ctx do
       stranger = import_photo(species_fixture(), ctx.observation, ctx.scope)
 
       for ids <- [[a.id, stranger.id], [a.id, a.id], [a.id, "x"], [nil]] do
-        assert Images.reorder(ctx.species, ids) == {:error, :invalid_ids}, inspect(ids)
+        assert Images.reorder(ctx.species, ids, ctx.scope) == {:error, :invalid_ids}, inspect(ids)
       end
 
-      assert Images.reorder(ctx.species, :nope) == {:error, :invalid_ids}
+      assert Images.reorder(ctx.species, :nope, ctx.scope) == {:error, :invalid_ids}
+      assert Images.reorder(ctx.species, [b.id, a.id], nil) == {:error, :unauthorized}
       assert Enum.map(Images.list_for_editor(ctx.species), & &1.id) == [a.id, b.id]
     end
 
@@ -558,7 +560,7 @@ defmodule Oaks.ImagesTest do
     end
   end
 
-  describe "delete/1" do
+  describe "delete/2" do
     setup ctx do
       image = import_photo(ctx.species, ctx.observation, ctx.scope)
       :ok = run_import(image)
@@ -566,7 +568,7 @@ defmodule Oaks.ImagesTest do
     end
 
     test "hides the photo at once and records its files before any are removed", ctx do
-      assert {:ok, _} = Images.delete(ctx.image)
+      assert {:ok, _} = Images.delete(ctx.image, ctx.scope)
 
       assert reload(ctx.image) == nil
       assert Images.list_for_editor(ctx.species) == []
@@ -580,12 +582,18 @@ defmodule Oaks.ImagesTest do
       assert length(stored_paths()) == 5
       assert_enqueued(worker: CleanupWorker, args: %{cleanup_id: cleanup.id})
 
-      assert Images.delete(ctx.image) == {:error, :not_found}
+      assert Images.delete(ctx.image, ctx.scope) == {:error, :not_found}
+    end
+
+    test "refuses a logged-out caller, changing nothing", ctx do
+      assert Images.delete(ctx.image, nil) == {:error, :unauthorized}
+      assert reload(ctx.image)
+      assert cleanups_for(ctx.image) == []
     end
 
     test "cleanup deletes every file, then invalidates them and waits for that to complete",
          ctx do
-      {:ok, _} = Images.delete(ctx.image)
+      {:ok, _} = Images.delete(ctx.image, ctx.scope)
       [cleanup] = cleanups_for(ctx.image)
       paths = cleanup.paths
 
@@ -610,7 +618,7 @@ defmodule Oaks.ImagesTest do
     end
 
     test "storage and CDN failures are recorded and retried, across a restart", ctx do
-      {:ok, _} = Images.delete(ctx.image)
+      {:ok, _} = Images.delete(ctx.image, ctx.scope)
       [cleanup] = cleanups_for(ctx.image)
 
       stub(MockAdapter, :delete, fn _path -> {:error, :access_denied} end)
@@ -640,7 +648,7 @@ defmodule Oaks.ImagesTest do
     end
 
     test "a photo can be imported again after deletion, with new paths", ctx do
-      {:ok, _} = Images.delete(ctx.image)
+      {:ok, _} = Images.delete(ctx.image, ctx.scope)
 
       again = import_photo(ctx.species, ctx.observation, ctx.scope)
       :ok = run_import(again)
@@ -661,7 +669,7 @@ defmodule Oaks.ImagesTest do
       # Delete the photo while the run is writing its first file.
       stub(MockAdapter, :put, fn path, data, type ->
         if String.ends_with?(path, "_original.jpg") do
-          {:ok, _} = Images.delete(reload(image))
+          {:ok, _} = Images.delete(reload(image), ctx.scope)
           [cleanup] = cleanups_for(image)
           send(test_pid, {:cleanup_while_running, run_cleanup(cleanup)})
         end

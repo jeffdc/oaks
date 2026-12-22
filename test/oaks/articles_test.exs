@@ -5,6 +5,7 @@ defmodule Oaks.ArticlesTest do
 
   use Oaks.DataCase
 
+  import Oaks.AccountsFixtures, only: [editor_scope_fixture: 0]
   import Oaks.ArticlesFixtures
 
   alias Oaks.Articles
@@ -87,7 +88,7 @@ defmodule Oaks.ArticlesTest do
     end
   end
 
-  describe "create_article/1" do
+  describe "create_article/2" do
     test "creates article with valid attributes" do
       title = "Test Article #{System.unique_integer([:positive])}"
 
@@ -99,7 +100,7 @@ defmodule Oaks.ArticlesTest do
         "is_published" => "true"
       }
 
-      assert {:ok, article} = Articles.create_article(attrs)
+      assert {:ok, article} = Articles.create_article(editor_scope_fixture(), attrs)
       assert article.title == title
       assert article.slug == Articles.generate_slug(title)
       assert article.author == "Tester"
@@ -113,29 +114,32 @@ defmodule Oaks.ArticlesTest do
       existing = article_fixture()
 
       assert {:ok, article} =
-               Articles.create_article(%{"title" => existing.title, "author" => "Someone"})
+               Articles.create_article(editor_scope_fixture(), %{
+                 "title" => existing.title,
+                 "author" => "Someone"
+               })
 
       assert article.slug == existing.slug <> "-2"
     end
 
     test "returns error for missing required fields" do
-      assert {:error, changeset} = Articles.create_article(%{})
+      assert {:error, changeset} = Articles.create_article(editor_scope_fixture(), %{})
       assert %{title: _, author: _} = errors_on(changeset)
     end
 
     test "does not set published_at when is_published is false" do
       attrs = %{"title" => "Draft", "author" => "Me", "is_published" => "false"}
-      assert {:ok, article} = Articles.create_article(attrs)
+      assert {:ok, article} = Articles.create_article(editor_scope_fixture(), attrs)
       assert article.published_at == nil
     end
   end
 
-  describe "update_article/2" do
+  describe "update_article/3" do
     test "updates article fields" do
       article = article_fixture()
 
       assert {:ok, updated} =
-               Articles.update_article(article, %{
+               Articles.update_article(editor_scope_fixture(), article, %{
                  "title" => "Updated Title",
                  "is_published" => "true"
                })
@@ -148,7 +152,9 @@ defmodule Oaks.ArticlesTest do
       article = article_fixture(is_published: false)
       title = "Section Notes #{System.unique_integer([:positive])}"
 
-      {:ok, updated} = Articles.update_article(article, %{"title" => title})
+      {:ok, updated} =
+        Articles.update_article(editor_scope_fixture(), article, %{"title" => title})
+
       assert updated.slug == Articles.generate_slug(title)
     end
 
@@ -157,7 +163,9 @@ defmodule Oaks.ArticlesTest do
       assert article.published_at == nil
 
       assert {:ok, updated} =
-               Articles.update_article(article, %{"is_published" => "true"})
+               Articles.update_article(editor_scope_fixture(), article, %{
+                 "is_published" => "true"
+               })
 
       assert updated.published_at != nil
       assert updated.is_published == true
@@ -167,7 +175,7 @@ defmodule Oaks.ArticlesTest do
       article = article_fixture()
 
       assert {:ok, updated} =
-               Articles.update_article(article, %{
+               Articles.update_article(editor_scope_fixture(), article, %{
                  "content" => "New content",
                  "is_published" => "true"
                })
@@ -176,10 +184,10 @@ defmodule Oaks.ArticlesTest do
     end
   end
 
-  describe "delete_article/1" do
+  describe "delete_article/2" do
     test "deletes an article" do
       article = article_fixture()
-      assert {:ok, _} = Articles.delete_article(article)
+      assert {:ok, _} = Articles.delete_article(editor_scope_fixture(), article)
       assert nil == Articles.get_article_by_slug(article.slug)
     end
   end
@@ -229,7 +237,11 @@ defmodule Oaks.ArticlesTest do
 
   describe "slug edge cases on create" do
     defp create(title) do
-      Articles.create_article(%{"title" => title, "author" => "Jeff", "content" => "x"})
+      Articles.create_article(editor_scope_fixture(), %{
+        "title" => title,
+        "author" => "Jeff",
+        "content" => "x"
+      })
     end
 
     test "falls back to a generic slug when the title has no Latin letters" do
@@ -263,7 +275,7 @@ defmodule Oaks.ArticlesTest do
     test "updated tags are the ones the returned article shows" do
       article = article_fixture(tags: ["old"])
 
-      {:ok, updated} = Articles.update_article(article, %{tags: ["new"]})
+      {:ok, updated} = Articles.update_article(editor_scope_fixture(), article, %{tags: ["new"]})
 
       assert Articles.tags(updated) == ["new"]
     end

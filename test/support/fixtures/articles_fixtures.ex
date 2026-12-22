@@ -3,11 +3,12 @@ defmodule Oaks.ArticlesFixtures do
   Articles for tests (`Oaks.Articles`).
   """
 
+  alias Oaks.AccountsFixtures
   alias Oaks.Articles
   alias Oaks.Articles.Article
 
   @doc """
-  Creates an article through `Articles.create_article/1`, which sets its
+  Creates an article, as an editor, through `Articles.create_article/2`, which sets its
   slug and timestamps. Defaults: a unique `title`, `author: "Jeff"`,
   `content: "Body"`, no tags, published. Pass `tags` as a list.
   """
@@ -21,7 +22,8 @@ defmodule Oaks.ArticlesFixtures do
       is_published: true
     }
 
-    {:ok, article} = defaults |> Map.merge(Map.new(attrs)) |> Articles.create_article()
+    attrs = Map.merge(defaults, Map.new(attrs))
+    {:ok, article} = Articles.create_article(AccountsFixtures.editor_scope_fixture(), attrs)
     article
   end
 end

@@ -122,7 +122,7 @@ defmodule OaksWeb.ArticleFormLive do
   end
 
   defp save_article(socket, :new, params) do
-    case Articles.create_article(params) do
+    case Articles.create_article(socket.assigns.current_scope, params) do
       {:ok, article} ->
         {:noreply,
          socket
@@ -135,7 +135,7 @@ defmodule OaksWeb.ArticleFormLive do
   end
 
   defp save_article(socket, :edit, params) do
-    case Articles.update_article(socket.assigns.article, params) do
+    case Articles.update_article(socket.assigns.current_scope, socket.assigns.article, params) do
       {:ok, article} ->
         {:noreply,
          socket
