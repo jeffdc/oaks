@@ -12,18 +12,24 @@ resource "aws_s3_bucket" "litestream_backups" {
   bucket = var.s3_bucket_name
 }
 
-# Never versioned: Litestream keeps its own generations. "Disabled" is only
-# valid for a bucket that has never had versioning on.
+# Versioned so the server's own key can't destroy the backups: Litestream's
+# key may delete objects, which only hides them behind a delete marker, but not
+# object versions (no s3:DeleteObjectVersion below). A server that was taken
+# over could delete the database and its backups together otherwise. Once on,
+# versioning can only be suspended, never turned off.
 resource "aws_s3_bucket_versioning" "litestream_backups" {
   bucket = aws_s3_bucket.litestream_backups.id
 
   versioning_configuration {
-    status = "Disabled"
+    status = "Enabled"
   }
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "litestream_backups" {
   bucket = aws_s3_bucket.litestream_backups.id
+
+  # Versioning must be on before noncurrent-version rules mean anything.
+  depends_on = [aws_s3_bucket_versioning.litestream_backups]
 
   rule {
     id     = "expire-old-generations"
@@ -32,6 +38,30 @@ resource "aws_s3_bucket_lifecycle_configuration" "litestream_backups" {
     # Litestream manages its own generations; clean up anything older than 30 days
     expiration {
       days = 30
+    }
+  }
+
+  # What Litestream deletes as it retires old snapshots and WAL segments stays
+  # recoverable for 30 days, then goes.
+  rule {
+    id     = "expire-noncurrent-versions"
+    status = "Enabled"
+
+    filter {}
+
+    noncurrent_version_expiration {
+      noncurrent_days = 30
+    }
+  }
+
+  rule {
+    id     = "remove-expired-delete-markers"
+    status = "Enabled"
+
+    filter {}
+
+    expiration {
+      expired_object_delete_marker = true
     }
   }
 }

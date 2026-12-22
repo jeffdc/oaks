@@ -9,11 +9,11 @@ The AWS resources the site uses, managed with OpenTofu. Everything is in `us-eas
 | Resource | Name | What |
 |---|---|---|
 | `aws_s3_bucket.litestream_backups` | `oaks-db-backups` | Litestream replication of `/data/oaks.db` (prefix `litestream/`, see `litestream.yml`) |
-| `aws_s3_bucket_versioning.litestream_backups` | | Versioning never enabled (`Disabled`); Litestream keeps its own generations |
-| `aws_s3_bucket_lifecycle_configuration.litestream_backups` | | Expires objects after 30 days |
+| `aws_s3_bucket_versioning.litestream_backups` | | Versioning on, so Litestream's key, which can't delete object versions, can't destroy the backups |
+| `aws_s3_bucket_lifecycle_configuration.litestream_backups` | | Expires objects after 30 days, expires noncurrent versions 30 days after they become noncurrent, removes expired delete markers |
 | `aws_s3_bucket_public_access_block.litestream_backups` | | All public access blocked |
 | `aws_iam_user.litestream` | `litestream-oaks` | The user Litestream signs in as |
-| `aws_iam_policy.litestream_backup` | `LitestreamOaksBackup` | Get, put, delete and list on the backups bucket only |
+| `aws_iam_policy.litestream_backup` | `LitestreamOaksBackup` | Get, put, delete and list on the backups bucket only; no `s3:DeleteObjectVersion` |
 | `aws_iam_user_policy_attachment.litestream` | | Attaches the policy to the user |
 | `aws_iam_access_key.litestream` | | Litestream's key, in Fly secrets as `LITESTREAM_ACCESS_KEY_ID` and `LITESTREAM_SECRET_ACCESS_KEY` |
 

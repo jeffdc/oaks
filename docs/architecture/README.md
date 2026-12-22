@@ -112,7 +112,7 @@ In outline (`mix xref graph` has the detail), the web layer depends on every con
 
 - **Logs**: JSON lines to stdout in production, with Fly's log stream the only sink. No log line carries personal data or secrets (W6): params are filtered, setup links aren't logged, and the formatter drops the request from crash reports.
 - **Metrics and alerts**: telemetry metrics are defined but not reported; `GET /health` runs `SELECT 1` for Fly's health check; nothing alerts.
-- **Backups**: Litestream streams the database to S3 continuously; the volume keeps a copy from before each migration; S3 versioning keeps deleted photos for a while. `make download-db` restores a local copy from the replica.
+- **Backups**: Litestream streams the database to S3 continuously; the volume keeps a copy from before each migration; S3 versioning keeps deleted photos, and the backup files Litestream deletes, for 30 days, beyond the reach of the server's own keys. `make download-db` restores a local copy from the replica.
 
 ## Rules
 
