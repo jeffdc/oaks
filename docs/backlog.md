@@ -31,7 +31,6 @@ The plans, in order:
 
 ## Ideas
 
-- **Upgrade heartwood to v0.2.5:** move `@heartwood_tag` in `mix.exs` and the `actions/changes` pins in `.github/workflows/ci.yml` and `security.yml` to `v0.2.5`; nothing else changes. It makes the reuse review's packet shorter to read: deleted files by their header only, no lockfile diffs, and a long diff in parts read in one batch ([changelog](https://github.com/jeffdc/heartwood/blob/main/guardrails/CHANGELOG.md)).
 - **Observations: tags that need structure, and what goes public.** Observations' tags are free words for now; one that turns out to need structure of its own (exemplar, look-alike evidence) is promoted later. Observations show only in the workbench; which of their data becomes public, and where, is undecided.
 - **Passkeys for editor login.** WebAuthn passkeys (for example the `wax_` library) alongside password and TOTP: phishing-resistant and quicker on a phone. Discussed and deferred when the login was built.
 - **Oak disease tolerance by species.** From someone who consults on oaks: which species struggle with which diseases. Red oaks in their area struggle with bacterial leaf scorch, but willow oak is much more tolerant, like the white oaks; *Q. lyrata* is reportedly highly tolerant of oak wilt. There is a good deal of misinformation about oak diseases, which often leads people to avoid planting oaks.
