@@ -34,7 +34,16 @@ defmodule Oaks.Markdown do
            sanitize: @sanitize_options
          ) do
       {:ok, html} -> html
-      {:error, _reason} -> content
+      {:error, _reason} -> escape(content)
     end
+  end
+
+  # Callers output the result with `raw/1`, so content that failed to render
+  # (invalid UTF-8, say) goes out as escaped text, never as it was written.
+  defp escape(content) do
+    content
+    |> String.replace_invalid()
+    |> Phoenix.HTML.html_escape()
+    |> Phoenix.HTML.safe_to_string()
   end
 end

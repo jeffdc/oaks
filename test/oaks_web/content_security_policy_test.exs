@@ -27,6 +27,13 @@ defmodule OaksWeb.ContentSecurityPolicyTest do
     assert {"content-security-policy", page_csp} in headers
   end
 
+  test "pages and error pages tell browsers to use HTTPS for a year", %{conn: conn} do
+    hsts = ["max-age=31536000"]
+
+    assert conn |> get(~p"/") |> get_resp_header("strict-transport-security") == hsts
+    assert conn |> get("/no-such-page") |> get_resp_header("strict-transport-security") == hsts
+  end
+
   test "API docs keep loading Swagger UI from its CDN", %{conn: conn} do
     assert conn |> get("/api/v1/docs") |> get_resp_header("content-security-policy") == []
   end

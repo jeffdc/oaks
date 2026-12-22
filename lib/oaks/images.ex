@@ -453,10 +453,16 @@ defmodule Oaks.Images do
   @doc """
   Puts a species' photos in the order of `image_ids`; photos not listed keep
   their order after the listed ones (one imported since the editor's page
-  loaded, say). Refuses IDs that aren't the species' photos, or repeats.
+  loaded, say). Refuses IDs that aren't the species' photos, or repeats, and
+  anyone but an editor.
   """
-  @spec reorder(Species.t() | integer(), [term()]) :: :ok | {:error, :invalid_ids}
-  def reorder(species, image_ids) when is_list(image_ids) do
+  @spec reorder(Species.t() | integer(), [term()], Scope.t() | nil) ::
+          :ok | {:error, :invalid_ids | :unauthorized}
+  def reorder(species, image_ids, scope) do
+    with {:ok, _editor} <- editor(scope), do: put_species_order(species, image_ids)
+  end
+
+  defp put_species_order(species, image_ids) when is_list(image_ids) do
     Repo.transaction(fn ->
       current = species |> species_images() |> select([i], i.id) |> Repo.all()
 
@@ -475,7 +481,7 @@ defmodule Oaks.Images do
     end
   end
 
-  def reorder(_species, _image_ids), do: {:error, :invalid_ids}
+  defp put_species_order(_species, _image_ids), do: {:error, :invalid_ids}
 
   # The IDs as integers, if each is one of `current` and none repeats.
   defp listed_ids(image_ids, current) do
@@ -502,9 +508,15 @@ defmodule Oaks.Images do
   @doc """
   Deletes a photo: its row goes and a cleanup of all its files is recorded,
   in one transaction. The files are removed after the transaction commits.
+  Refuses anyone but an editor.
   """
-  @spec delete(Image.t()) :: {:ok, Image.t()} | {:error, :not_found}
-  def delete(%Image{} = image) do
+  @spec delete(Image.t(), Scope.t() | nil) ::
+          {:ok, Image.t()} | {:error, :not_found | :unauthorized}
+  def delete(%Image{} = image, scope) do
+    with {:ok, _editor} <- editor(scope), do: remove_image(image)
+  end
+
+  defp remove_image(image) do
     Repo.transaction(fn ->
       case Repo.get(Image, image.id) do
         nil ->

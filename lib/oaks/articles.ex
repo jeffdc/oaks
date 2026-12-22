@@ -10,6 +10,7 @@ defmodule Oaks.Articles do
   import Ecto.Query
 
   alias Ecto.Multi
+  alias Oaks.Accounts.Scope
   alias Oaks.Articles.{Article, ArticleTag}
   alias Oaks.Repo
 
@@ -73,13 +74,18 @@ defmodule Oaks.Articles do
   # -- CRUD --
 
   @doc """
-  Creates an article from the given attributes.
+  Creates an article from the given attributes, as an editor.
 
   Auto-generates a unique slug from the title and sets timestamps.
   If `is_published` is true, sets `published_at`.
   """
-  @spec create_article(map()) :: {:ok, Article.t()} | {:error, Ecto.Changeset.t()}
-  def create_article(attrs) do
+  @spec create_article(Scope.t() | nil, map()) ::
+          {:ok, Article.t()} | {:error, :unauthorized | Ecto.Changeset.t()}
+  def create_article(scope, attrs) do
+    with :ok <- Scope.require_editor(scope), do: insert_article(attrs)
+  end
+
+  defp insert_article(attrs) do
     now = now_iso8601()
     title = attrs["title"] || attrs[:title] || ""
     slug = generate_unique_slug(title)
@@ -106,14 +112,19 @@ defmodule Oaks.Articles do
   end
 
   @doc """
-  Updates an article with the given attributes.
+  Updates an article with the given attributes, as an editor.
 
   Regenerates the slug when the title changes, but only for articles that
   have never been published, so shared links keep working. Sets
   `published_at` when transitioning from unpublished to published.
   """
-  @spec update_article(Article.t(), map()) :: {:ok, Article.t()} | {:error, Ecto.Changeset.t()}
-  def update_article(%Article{} = article, attrs) do
+  @spec update_article(Scope.t() | nil, Article.t(), map()) ::
+          {:ok, Article.t()} | {:error, :unauthorized | Ecto.Changeset.t()}
+  def update_article(scope, %Article{} = article, attrs) do
+    with :ok <- Scope.require_editor(scope), do: change_and_save(article, attrs)
+  end
+
+  defp change_and_save(article, attrs) do
     now = now_iso8601()
     attrs = stringify_keys(attrs)
 
@@ -201,11 +212,12 @@ defmodule Oaks.Articles do
   end
 
   @doc """
-  Deletes an article.
+  Deletes an article, as an editor.
   """
-  @spec delete_article(Article.t()) :: {:ok, Article.t()} | {:error, Ecto.Changeset.t()}
-  def delete_article(%Article{} = article) do
-    Repo.delete(article)
+  @spec delete_article(Scope.t() | nil, Article.t()) ::
+          {:ok, Article.t()} | {:error, :unauthorized | Ecto.Changeset.t()}
+  def delete_article(scope, %Article{} = article) do
+    with :ok <- Scope.require_editor(scope), do: Repo.delete(article)
   end
 
   @doc """

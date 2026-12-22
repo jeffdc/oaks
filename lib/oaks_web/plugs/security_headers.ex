@@ -40,9 +40,20 @@ defmodule OaksWeb.Plugs.SecurityHeaders do
     "frame-ancestors 'self'"
   ]
 
-  @headers %{"content-security-policy" => Enum.join(@content_security_policy, "; ")}
+  # Browsers that have seen the site once go straight to HTTPS for a year, so a
+  # later first request over plain HTTP can't be intercepted before the
+  # redirect. Browsers ignore it over HTTP, so local development is unaffected.
+  # It is sent here rather than by `force_ssl`, which the health checks rule out
+  # (config/prod.exs).
+  @headers %{
+    "content-security-policy" => Enum.join(@content_security_policy, "; "),
+    "strict-transport-security" => "max-age=31536000"
+  }
 
-  @doc "The headers this plug adds beyond Phoenix's defaults: the content security policy."
+  @doc """
+  The headers this plug adds beyond Phoenix's defaults: the content security
+  policy and HSTS.
+  """
   @spec headers() :: %{String.t() => String.t()}
   def headers, do: @headers
 

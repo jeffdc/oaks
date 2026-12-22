@@ -40,6 +40,8 @@ defmodule Oaks.INaturalist do
   # URL is stored with its import attempt and fetched later by a worker, so
   # nothing else should ever be fetched through it.
   @photo_hosts ["inaturalist-open-data.s3.amazonaws.com", "static.inaturalist.org"]
+  @max_photo_redirects 3
+  @max_photo_bytes 20_000_000
 
   @doc """
   The license an image stores for an iNat `license_code`. No code is iNat's
@@ -318,24 +320,58 @@ defmodule Oaks.INaturalist do
   @doc """
   Downloads a photo's bytes from one of iNaturalist's photo hosts.
 
-  Errors: `:invalid_url` for any other URL, `{:http_error, status}`, or the
+  A redirect is followed only to another of those hosts, and at most
+  #{@max_photo_redirects} times. A photo larger than #{div(@max_photo_bytes, 1_000_000)} MB is
+  refused, so one download can't exhaust the machine's memory.
+
+  Errors: `:invalid_url` for any other URL (or a redirect to one),
+  `:too_many_redirects`, `:too_large`, `{:http_error, status}`, or the
   transport's exception.
   """
   @spec download_photo(String.t()) :: {:ok, binary()} | {:error, term()}
-  def download_photo(url) when is_binary(url) do
+  def download_photo(url) when is_binary(url), do: download_photo(url, @max_photo_redirects)
+
+  defp download_photo(url, redirects_left) do
     if photo_url?(url) do
-      case Req.get(url, Client.request_options()) do
-        {:ok, %Req.Response{status: 200, body: body}} when is_binary(body) and body != "" ->
-          {:ok, body}
-
-        {:ok, %Req.Response{status: status}} ->
-          {:error, {:http_error, status}}
-
-        {:error, exception} ->
-          {:error, exception}
-      end
+      url
+      |> Req.get(Keyword.merge(Client.request_options(), redirect: false, into: &collect_photo/2))
+      |> photo_response(url, redirects_left)
     else
       {:error, :invalid_url}
+    end
+  end
+
+  defp photo_response({:ok, %Req.Response{} = response}, url, redirects_left) do
+    cond do
+      Req.Response.get_private(response, :too_large) -> {:error, :too_large}
+      response.status in [301, 302, 303, 307, 308] -> follow(response, url, redirects_left)
+      response.status == 200 and response.body != "" -> {:ok, response.body}
+      true -> {:error, {:http_error, response.status}}
+    end
+  end
+
+  defp photo_response({:error, exception}, _url, _redirects_left), do: {:error, exception}
+
+  defp follow(_response, _url, 0), do: {:error, :too_many_redirects}
+
+  defp follow(response, url, redirects_left) do
+    case Req.Response.get_header(response, "location") do
+      [location | _] ->
+        download_photo(URI.to_string(URI.merge(url, location)), redirects_left - 1)
+
+      [] ->
+        {:error, {:http_error, response.status}}
+    end
+  end
+
+  # Collects the body as it streams in, stopping once it passes the limit.
+  defp collect_photo({:data, data}, {request, response}) do
+    body = if is_binary(response.body), do: response.body <> data, else: data
+
+    if byte_size(body) > @max_photo_bytes do
+      {:halt, {request, Req.Response.put_private(%{response | body: ""}, :too_large, true)}}
+    else
+      {:cont, {request, %{response | body: body}}}
     end
   end
 

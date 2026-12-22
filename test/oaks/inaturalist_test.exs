@@ -161,12 +161,42 @@ defmodule Oaks.INaturalistTest do
       end
     end
 
+    test "follows a redirect only to another of iNaturalist's photo hosts" do
+      Req.Test.stub(INaturalist, fn conn ->
+        case conn.request_path do
+          "/moved" -> redirect(conn, "https://inaturalist-open-data.s3.amazonaws.com/photo.jpg")
+          "/relative" -> redirect(conn, "/photo.jpg")
+          "/away" -> redirect(conn, "https://example.com/photo.jpg")
+          "/loop" -> redirect(conn, "/loop")
+          "/photo.jpg" -> Plug.Conn.send_resp(conn, 200, "jpeg bytes")
+        end
+      end)
+
+      photo = &INaturalist.download_photo("https://static.inaturalist.org/" <> &1)
+
+      assert photo.("moved") == {:ok, "jpeg bytes"}
+      assert photo.("relative") == {:ok, "jpeg bytes"}
+      assert photo.("away") == {:error, :invalid_url}
+      assert photo.("loop") == {:error, :too_many_redirects}
+    end
+
+    test "refuses a photo over 20 MB" do
+      Req.Test.stub(INaturalist, &Plug.Conn.send_resp(&1, 200, :binary.copy("x", 20_000_001)))
+
+      assert INaturalist.download_photo("https://static.inaturalist.org/photos/1/original.jpg") ==
+               {:error, :too_large}
+    end
+
     test "reports HTTP errors" do
       stub_inat([], photo_status: %{1 => 404})
 
       assert INaturalist.download_photo("https://static.inaturalist.org/photos/1/original.jpg") ==
                {:error, {:http_error, 404}}
     end
+  end
+
+  defp redirect(conn, location) do
+    conn |> Plug.Conn.put_resp_header("location", location) |> Plug.Conn.send_resp(302, "")
   end
 
   describe "format_creator/2" do

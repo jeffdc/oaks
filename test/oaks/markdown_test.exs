@@ -3,6 +3,14 @@ defmodule Oaks.MarkdownTest do
 
   alias Oaks.Markdown
 
+  test "escapes content it can't render, since callers output it raw" do
+    html = Markdown.render_html(<<"<script>alert('x')</script> ", 0xFF>>)
+
+    refute html =~ "<script>"
+    assert html =~ "&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt;"
+    assert String.valid?(html)
+  end
+
   test "renders links and bare URLs" do
     html =
       Markdown.render_html("See https://www.inaturalist.org/taxa/47851 and [alba](/species/alba)")
