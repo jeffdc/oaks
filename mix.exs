@@ -1,7 +1,7 @@
 defmodule Oaks.MixProject do
   use Mix.Project
 
-  @heartwood_tag "v0.2.6"
+  @heartwood_tag "v0.2.7"
 
   def project do
     [
