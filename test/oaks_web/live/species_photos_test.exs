@@ -56,6 +56,15 @@ defmodule OaksWeb.SpeciesPhotosTest do
   defp run_import(%Image{} = image),
     do: perform_job(ImportWorker, %{attempt_id: Repo.get!(Image, image.id).current_attempt_id})
 
+  # The page after its open dialog has followed a photo's change. The page
+  # refreshes the dialog with send_update/2, a second message to itself, and a
+  # render waits only for the messages sent before it: the first render waits
+  # for the change, the second for the refresh.
+  defp render_followed(view) do
+    render(view)
+    render(view)
+  end
+
   defp photo_ids(observation), do: Enum.map(observation.photos, &"#{&1.id}")
 
   describe "Add photos" do
@@ -87,7 +96,7 @@ defmodule OaksWeb.SpeciesPhotosTest do
 
       for image <- images, do: assert(:ok = run_import(image))
 
-      refute render(view) =~ "Adding…"
+      refute render_followed(view) =~ "Adding…"
       assert view |> element("#add-photos-progress") |> render() =~ "Added"
       assert length(Images.list_for_species(ctx.species)) == 2
 
@@ -128,7 +137,7 @@ defmodule OaksWeb.SpeciesPhotosTest do
       refute has_element?(view, "#add-photos-photos button", "Retry")
 
       :ok = run_import(failed_image)
-      assert render(view) =~ "Already added"
+      assert render_followed(view) =~ "Already added"
       refute has_element?(view, "#manage-photos-btn", "failed")
     end
 
@@ -166,6 +175,7 @@ defmodule OaksWeb.SpeciesPhotosTest do
 
       for image <- pending, do: assert(:ok = run_import(image))
 
+      render_followed(view)
       assert length(Images.list_for_species(ctx.species)) == 4
       assert view |> element("#add-photos-progress") |> render() =~ "Added"
       assert has_element?(view, "#species-photos .pv-badge", "1 / 4")
@@ -328,7 +338,7 @@ defmodule OaksWeb.SpeciesPhotosTest do
       assert has_element?(view, "#manage-photos-photo-#{three.id}", "Adding…")
 
       :ok = run_import(three)
-      assert render(view) =~ "janedoe - Jane Doe"
+      assert render_followed(view) =~ "janedoe - Jane Doe"
       refute has_element?(view, "#manage-photos-photo-#{three.id}", "Failed")
     end
 
