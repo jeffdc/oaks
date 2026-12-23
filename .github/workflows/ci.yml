@@ -44,7 +44,8 @@ jobs:
   # dev/guardrails/config.sh): one that changes only prose skips the jobs
   # below. They also run if this job fails, so a broken classifier never
   # skips them; a push or a schedule counts as changing everything. The
-  # action's tag moves with @heartwood_tag in mix.exs.
+  # action is cloned from heartwood at @heartwood_tag in mix.exs, the one
+  # place heartwood's version lives, so an upgrade never touches this file.
   changes:
     name: CI changes
     runs-on: ubuntu-latest
@@ -54,8 +55,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - name: Read heartwood's tag from mix.exs
+        shell: bash
+        run: |
+          tag=$(sed -n 's/^ *@heartwood_tag "\([^"]*\)"$/\1/p' mix.exs)
+          if [[ ! $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=mix.exs::mix.exs must set @heartwood_tag once, to a tag like v1.2.3"
+            exit 1
+          fi
+          echo "HEARTWOOD_TAG=$tag" >> "$GITHUB_ENV"
+      # The whole guardrails folder: the action runs bin/changes, which
+      # loads hooks/prose.sh.
+      - name: Clone heartwood at that tag
+        shell: bash
+        run: git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$HEARTWOOD_TAG" https://github.com/jeffdc/heartwood.git .heartwood
       - id: changes
-        uses: jeffdc/heartwood/guardrails/actions/changes@v0.2.7
+        uses: ./.heartwood/guardrails/actions/changes
 
   phoenix:
     name: Phoenix
